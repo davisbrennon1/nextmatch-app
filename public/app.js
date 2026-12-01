@@ -96,7 +96,22 @@ function weekKey(d = new Date()) { const x = startOfDay(d); x.setDate(x.getDate(
 function dayLabel(d) { const diff = Math.round((startOfDay(d) - startOfDay()) / 864e5); return diff === 0 ? 'Today' : diff === 1 ? 'Tomorrow' : d.toLocaleDateString('en-US', { weekday: diff < 7 ? 'long' : 'short', month: 'short', day: 'numeric' }) }
 const timeOf = d => d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
 function ago(d) { const s = (Date.now() - d) / 1000; return s < 60 ? 'now' : s < 3600 ? Math.floor(s / 60) + 'm' : s < 86400 ? Math.floor(s / 3600) + 'h' : s < 604800 ? Math.floor(s / 86400) + 'd' : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) }
-function countdown(d) { const ms = d - Date.now(); if (ms <= 0) return ['NOW', 'Game time']; const h = Math.floor(ms / 36e5), dd = Math.floor(h / 24); return dd > 0 ? [dd + 'D', (h % 24) + 'H to tip-off'] : [h + 'H', Math.floor(ms / 6e4) % 60 + 'M to tip-off'] }
+// Next-game countdown: days, hours, minutes and seconds, ticking every second.
+function cdParts(when) {
+  let s = Math.max(0, Math.floor((when - Date.now()) / 1000));
+  const d = Math.floor(s / 86400); s %= 86400; const h = Math.floor(s / 3600); s %= 3600;
+  return [[d, 'Days'], [h, 'Hrs'], [Math.floor(s / 60), 'Min'], [s % 60, 'Sec']];
+}
+const pad2 = n => String(n).padStart(2, '0');
+function cdHTML(when) {
+  if (when <= Date.now()) return '<b class="cd-now">Game time</b>';
+  return `<div class="cd-units">${cdParts(when).map(([n, l]) => `<div><b>${pad2(n)}</b><small>${l}</small></div>`).join('')}</div><small class="cd-cap">to tip-off</small>`;
+}
+setInterval(() => document.querySelectorAll('.cd[data-when]').forEach(el => {
+  const when = +el.dataset.when, live = when > Date.now();
+  if (!live || !el.querySelector('.cd-units')) { el.innerHTML = cdHTML(when); if (!live) el.removeAttribute('data-when'); return }
+  el.querySelectorAll('.cd-units b').forEach((b, i) => { const v = pad2(cdParts(when)[i][0]); if (b.textContent !== v) b.textContent = v });
+}), 1000);
 
 /* ================= State ================= */
 const S = {
@@ -771,7 +786,7 @@ function today() {
   const next = S.myGames.filter(g => g.status === 'open' && toDate(g.when) > new Date(Date.now() - 2 * 36e5)).sort((a, b) => toDate(a.when) - toDate(b.when))[0];
   const todays = S.games.filter(g => ok(g.hostUid) && dayLabel(toDate(g.when)) === 'Today');
   let ticket;
-  if (next) { const w = toDate(next.when), [cd, cdl] = countdown(w); ticket = `<section class="ticket ${sportCls(next.sport)}" aria-label="Your next game"><div class="main"><div class="label">Next up · ${esc(next.format)} ${esc(next.sport)}</div><h2>${esc(gameTitle(next))}</h2><div class="meta"><span>◷ ${dayLabel(w)}, ${timeOf(w)}</span><span>⌖ ${esc(next.venue)}</span><span>${next.players.length} in</span></div><div class="row"><button class="btn btn-primary btn-sm" onclick="startGame('${next.id}')">${ic('whistle', false, 'width="16" height="16"')} Open scoreboard</button><a class="btn btn-ghost btn-sm" href="${mapsLink(next)}" target="_blank" rel="noopener">Directions ↗</a><button class="btn btn-ghost btn-sm" onclick="openGame('${next.id}')">Details</button></div></div><div class="stub"><b style="font-family:var(--display)">${cd}</b><small>${cdl}</small></div></section>` }
+  if (next) { const w = toDate(next.when); ticket = `<section class="ticket ${sportCls(next.sport)}" aria-label="Your next game"><div class="main"><div class="label">Next up · ${esc(next.format)} ${esc(next.sport)}</div><h2>${esc(gameTitle(next))}</h2><div class="meta"><span>◷ ${dayLabel(w)}, ${timeOf(w)}</span><span>⌖ ${esc(next.venue)}</span><span>${next.players.length} in</span></div><div class="row"><button class="btn btn-primary btn-sm" onclick="startGame('${next.id}')">${ic('whistle', false, 'width="16" height="16"')} Open scoreboard</button><a class="btn btn-ghost btn-sm" href="${mapsLink(next)}" target="_blank" rel="noopener">Directions ↗</a><button class="btn btn-ghost btn-sm" onclick="openGame('${next.id}')">Details</button></div></div><div class="stub cd" data-when="${w.getTime()}" aria-label="Time until tip-off">${cdHTML(w.getTime())}</div></section>` }
   else ticket = `<section class="ticket"><div class="main"><div class="label">Next up</div><h2>No game on your <em>calendar.</em></h2><div class="meta"><span>Join a game below or post your own and see who shows up.</span></div><div class="row"><button class="btn btn-primary btn-sm" onclick="postGame()">＋ Post a game</button><button class="btn btn-ghost btn-sm" onclick="go('play',{play:'games'})">Browse games</button></div></div><div class="stub"><b style="font-family:var(--display)">0</b><small>Games booked</small></div></section>`;
   return `<div class="cols two"><div style="min-width:0"><div class="greet"><div><div class="label">${now.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}</div><h1 style="margin-top:6px">${hi}, <span>${esc(first())}.</span></h1></div></div><div style="margin-bottom:18px">${ticket}</div>${actionItems()}${challengesCard()}
   ${quickCard()}

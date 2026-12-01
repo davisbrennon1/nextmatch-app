@@ -421,3 +421,18 @@ body{background:radial-gradient(1200px 500px at 50% -120px,#d6ecfa,transparent 7
 .onb p{opacity:.9}
 .onb .btn-primary{background:#fff;color:var(--ice-deep)}
 .onb .chip.on{color:var(--ice-deep)}
+
+/* Next-up countdown to the second */
+.ticket .cd{min-width:150px}
+.cd-units{display:grid;grid-template-columns:repeat(2,auto);gap:10px 14px;justify-content:center}
+.cd-units div{display:grid;justify-items:center;gap:2px}
+.ticket .cd .cd-units b{font:900 34px/1 var(--display);font-variant-numeric:tabular-nums;min-width:2ch;text-align:center}
+.cd-units small,.cd-cap{font:600 9.5px var(--mono);letter-spacing:1px;opacity:.75;text-transform:uppercase}
+.cd-cap{margin-top:8px}
+.ticket .cd-now{font:900 30px/1 var(--display)}
+@media (max-width:560px){
+  .ticket .cd{justify-content:space-between;align-items:center}
+  .cd-units{grid-template-columns:repeat(4,auto);gap:0 18px;justify-content:start}
+  .ticket .cd .cd-units b{font-size:30px}
+  .cd-cap{margin-top:0}
+}
