@@ -835,13 +835,16 @@ function quickCard() {
 function today() {
   const now = new Date(), hr = now.getHours(), hi = hr < 12 ? 'Morning' : hr < 17 ? 'Afternoon' : 'Evening';
   const next = S.myGames.filter(g => g.status === 'open' && toDate(g.when) > new Date(Date.now() - 2 * 36e5)).sort((a, b) => toDate(a.when) - toDate(b.when))[0];
-  const todays = S.games.filter(g => ok(g.hostUid) && dayLabel(toDate(g.when)) === 'Today');
+  // Only games you can still join today: not started, not finished or cancelled, a spot left, and not a challenge held for someone else.
+  const openSpot = g => (g.home?.length || 0) < size(g) || (g.away?.length || 0) < size(g);
+  const heldForOther = g => g.challengedUid && !(g.away || []).length && g.challengedUid !== S.uid && g.hostUid !== S.uid;
+  const todays = S.games.filter(g => ok(g.hostUid) && dayLabel(toDate(g.when)) === 'Today' && g.status === 'open' && !started(g) && openSpot(g) && !heldForOther(g));
   let ticket;
   if (next) { const w = toDate(next.when); ticket = `<section class="ticket ${sportCls(next.sport)}" aria-label="Your next game"><div class="main"><div class="label">Next up · ${esc(next.format)} ${esc(next.sport)}</div><h2>${esc(gameTitle(next))}</h2><div class="meta"><span>◷ ${dayLabel(w)}, ${timeOf(w)}</span><span>⌖ ${esc(next.venue)}</span><span>${next.players.length} in</span></div><div class="row"><button class="btn btn-primary btn-sm" onclick="startGame('${next.id}')">${ic('whistle', false, 'width="16" height="16"')} Open scoreboard</button><a class="btn btn-ghost btn-sm" href="${mapsLink(next)}" target="_blank" rel="noopener">Directions ↗</a><button class="btn btn-ghost btn-sm" onclick="openGame('${next.id}')">Details</button></div></div><div class="stub cd" data-when="${w.getTime()}" aria-label="Time until tip-off">${cdHTML(w.getTime())}</div></section>` }
   else ticket = `<section class="ticket"><div class="main"><div class="label">Next up</div><h2>No game on your <em>calendar.</em></h2><div class="meta"><span>Join a game below or post your own and see who shows up.</span></div><div class="row"><button class="btn btn-primary btn-sm" onclick="postGame()">＋ Post a game</button><button class="btn btn-ghost btn-sm" onclick="go('play',{play:'games'})">Browse games</button></div></div><div class="stub"><b style="font-family:var(--display)">0</b><small>Games booked</small></div></section>`;
   return `<div class="cols two"><div style="min-width:0"><div class="greet"><div><div class="label">${now.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}${FEATURES.winter ? '<span class="winter-pill">❄ Winter Season</span>' : ''}</div><h1 style="margin-top:6px">${hi}, <span>${esc(first())}.</span></h1></div></div><div style="margin-bottom:18px">${ticket}</div>${actionItems()}${challengesCard()}
   ${quickCard()}
-  <div class="sec"><h2>Today in ${esc(myCity())}</h2><button class="link" onclick="go('play',{play:'games'})">All games →</button></div>${!S.loaded.games ? '<div class="loading">Loading games…</div>' : `<div class="games">${todays.map(gameRow).join('') || '<div class="empty">No games today yet. Post one and see who shows up.</div>'}</div>`}
+  <div class="sec"><h2>Today in ${esc(myCity())}</h2><button class="link" onclick="go('play',{play:'games'})">All games →</button></div>${!S.loaded.games ? '<div class="loading">Loading games…</div>' : `<div class="games">${todays.map(gameRow).join('') || '<div class="empty">No open games left today. Post one and see who shows up.</div>'}</div>`}
   ${rankChart()}
   ${window.innerWidth < 960 ? `<div style="display:grid;gap:18px;margin-top:22px">${seasonCard()}${FEATURES.workouts ? weekCard() : ''}</div>` : ''}
   <aside class="rail">${seasonCard()}${FEATURES.workouts ? weekCard() : ''}</aside></div>`;
