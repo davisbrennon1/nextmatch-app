@@ -392,7 +392,7 @@ function sheet(html, kind = '') { $('#overlay').innerHTML = `<div class="sheet-b
 function closeSheet() { commentSub?.(); commentSub = null; sheetSub?.(); sheetSub = null; S.sheetGame = null; $('#overlay').innerHTML = '' }
 document.addEventListener('keydown', e => { if (e.key === 'Escape') { if ($('#sb')) closeSheet(); else if ($('.reels')) closeOverlay() } });
 function go(tab, opts = {}) {
-  S.tab = tab; Object.assign(S, opts);
+  S.tab = tab; Object.assign(S, opts); $('#tabbar').classList.remove('hide');
   if (tab !== 'messages') { threadSub?.(); threadSub = null }
   if (tab !== 'team') { teamSubs.forEach(u => u()); teamSubs = []; teamInside = []; teamInsideId = null }
   if (tab !== 'league') { pageSubs.forEach(u => u()); pageSubs = [] }
@@ -418,7 +418,7 @@ window.addEventListener('hashchange', route);
 const TABS = [['today', 'Today'], ['play', 'Play'], ['create', ''], ['feed', 'Feed'], ['me', 'Me']];
 function shell() {
   const on = ['profile', 'team', 'league'].includes(S.tab) ? 'play' : S.tab;
-  $('#tabbar').innerHTML = `<div class="rail-brand wordmark">NextMatch<small>Sports &amp; Fitness</small></div>` + TABS.map(([k, l]) => k === 'create' ? `<button class="tab-create" aria-label="Create" onclick="openCreate()"><span>${ic('plus')}</span></button>` : `<button class="tab ${on === k ? 'on' : ''}" ${on === k ? 'aria-current="page"' : ''} onclick="go('${k}')">${ic(k)}<span>${l}</span></button>`).join('') + `<div class="rail-foot">Free friends beta · Texas · 18+<br>Points have no cash value.</div>`;
+  $('#tabbar').innerHTML = `<div class="rail-brand wordmark">NextMatch<small>Sports &amp; Fitness</small></div>` + TABS.map(([k, l]) => k === 'create' ? `<button class="tab-create" aria-label="Create" onclick="openCreate()"><span>${ic('plus')}</span></button>` : `<button class="tab ${on === k ? 'on' : ''}" aria-label="${l}" ${on === k ? 'aria-current="page"' : ''} onclick="go('${k}')">${ic(k)}<span>${l}</span></button>`).join('') + `<div class="rail-foot">Free friends beta · Texas · 18+<br>Points have no cash value.</div>`;
   const unread = S.convos.filter(c => isUnread(c) && !S.blocked.has(otherOf(c))).length, bell = S.notifs.filter(n => !n.read).length;
   $('#btn-msg').innerHTML = ic('msg') + (unread ? `<span class="badge-count">${unread}</span>` : '');
   $('#btn-bell').innerHTML = ic('bell') + (bell ? `<span class="badge-count">${bell > 9 ? '9+' : bell}</span>` : '');
@@ -1399,6 +1399,13 @@ function closeSB() { pauseQ(); G = null; closeOverlay() }
 /* ================= Header and startup ================= */
 $('#btn-msg').onclick = () => { S.thread = null; go('messages') };
 $('#btn-bell').onclick = () => openNotifs();
+// Phones: the floating bottom bar slides away while you scroll down and comes back when you scroll up.
+let lastY = scrollY;
+addEventListener('scroll', () => {
+  const y = scrollY, bar = $('#tabbar');
+  if (innerWidth >= 960 || y < 60) { bar.classList.remove('hide'); lastY = y; return }
+  if (y > lastY + 8) { bar.classList.add('hide'); lastY = y } else if (y < lastY - 8) { bar.classList.remove('hide'); lastY = y }
+}, { passive: true });
 $('#btn-search').innerHTML = ic('search') + '<span>Search courts, players, teams</span>';
 $('#btn-search').onclick = () => openSearch();
 $('#btn-settings').innerHTML = ic('settings');
