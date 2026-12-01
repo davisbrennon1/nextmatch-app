@@ -1,15 +1,24 @@
-# NextMatch
+# NextMatch Sports
 
-Pickup basketball and flag football across Texas. Anyone with the link can create
-a free account with **email, Google, or Apple**, then post and join games, report
-and confirm scores to earn player points, build teams with team chat, share
-highlights, message each other, get game reminders, and report or block players.
+Pickup basketball (1v1 to 5v5) and flag football (1v1 to 7v7). Anyone with the link can create
+a free account with **email, Google, or Apple**, then challenge other players, post and join
+games, report and confirm scores to earn player points, build teams with team chat, run
+tournaments with brackets, find and add courts and fields on the map, share highlights,
+message each other, get game reminders, and report or block players.
 
 It runs on **Firebase** (Google's free app platform): Firebase handles sign-in,
 the database, and the public website link. You don't need to run a server.
 
-You'll do this once. It takes about 20 minutes. Apple sign-in is optional and
+You'll do this once. It takes about 30 to 45 minutes. Apple sign-in is optional and
 takes longer (step 5).
+
+**Before you start you need:** a Google account, a computer (Mac or Windows; a phone or tablet
+can't do step 7), and a credit or debit card for step 4b (you shouldn't be charged at beta size).
+
+**Where's the app folder?** Unzip `nextmatch-sports.zip` into your **Downloads** folder. You'll get a
+folder called `nextmatch-sports`. The only file you edit is `public/config.js`: open it with
+**TextEdit** (Mac: right-click → Open With → TextEdit) or **Notepad** (Windows: right-click →
+Open with → Notepad).
 
 ---
 
@@ -140,11 +149,20 @@ npm install -g firebase-tools
 firebase login
 ```
 
-Go into this folder (replace the path with where you saved it):
+Go into the app folder. On a Mac:
 
 ```bash
-cd ~/Downloads/nextmatch
+cd ~/Downloads/nextmatch-sports
 ```
+
+On Windows:
+
+```bash
+cd %USERPROFILE%\Downloads\nextmatch-sports
+```
+
+Tip: if that says the folder can't be found, type `cd ` (with a space), drag the folder from
+Finder or File Explorer into the window, and press Enter.
 
 Link the folder to your project (pick your project from the list, and type
 `default` when asked for an alias):
@@ -214,9 +232,37 @@ Add to Home Screen) and open it from there. Apple only allows web alerts that wa
    that side gets the team score instead and career totals aren't changed.
 5. A disputed score awards nothing. Players talk it out and report again.
 
-## Seasons, tournaments and youth (little league)
+## Challenges
 
-Play → **Seasons** lists seasons and tournaments. **Anyone can organize one**: adult basketball,
+Tap **⚔ Challenge** on a player's profile (or pick an opponent team when posting a game). The
+challenged player, or the other team's captain, gets a notification and sees it under
+**Challenges for you** on the Today page with **Accept** and **Decline**. The other side is held for
+them until they answer. **Quick challenge** on Today posts an open game of any size in one tap.
+
+## Tournaments (entry fee, prize, bracket)
+
+Play → **Tournaments**. Anyone can create one and set an **entry fee per team** (adult tournaments
+only, $0 to $1,000), a **prize**, and the **most teams** (4, 8, 16 or 32). **The app doesn't take
+payments yet**: teams pay the organizer in person or by Cash App or Venmo, and the organizer ticks
+**Mark paid** for each team. The organizer makes a **bracket** (teams with more player points are
+seeded higher), taps the winner of each game, and marks the prize as handed over. Taking card
+payments and paying winners automatically would need a Stripe account, Stripe's approval and a
+lawyer's OK first.
+
+## Map: courts and fields
+
+The **Map** tab shows courts and fields in your city. **Anyone can add one**: name, type, sports,
+public or private, free or the price (per visit, day, month or year), address, a pin on the map,
+notes and up to 6 pictures. Each place shows its pictures, directions (Apple Maps on iPhone, iPad
+and Mac; Google Maps elsewhere) and **the players who've played there**. Only the person who added
+a place can edit or delete it. A place or picture reported by 3 different people is hidden
+automatically. Pictures are shrunk on the phone and saved in the database, so Storage (step 6) isn't
+needed. The street map comes from OpenStreetMap (set in `public/config.js` as `MAP_TILES`); if the
+app gets busy, switch to a paid map service there.
+
+## Seasons and youth (little league)
+
+Play → **Seasons** lists seasons. **Anyone can organize one**: adult basketball,
 adult flag football (7v7 and other sizes), youth tackle football, youth basketball, or youth flag
 football, with an age group for youth. Team captains ask to enter and the organizer approves.
 Captains of teams in a season schedule games between them. When both sides confirm a score,
@@ -256,8 +302,9 @@ never reset. The world view shows the top 100.
   Reports are private.
 - **Review reports** in Firebase → Firestore Database → `reports`. Each one shows who
   reported, the reason, details, and the id of what was reported.
-- A post reported by **3 different people** is hidden automatically (field `hidden: true`
-  on the post). To restore it, delete the `hidden` field in the console.
+- A post, map place or place picture reported by **3 different people** is hidden automatically
+  (field `hidden: true`). To restore it, delete the `hidden` field in the console
+  (`posts`, `places`, or `places → (place) → photos`).
 - **Blocking** hides that person's posts, games, comments and messages, and stops them
   messaging you or commenting on your posts. The blocked person isn't told.
 
@@ -282,7 +329,14 @@ never reset. The world view shows the top 100.
 ## What works today
 
 - Accounts with email + password (with password reset), Google, and Apple (once set up)
-- First-time profile setup with an 18+ confirmation
+- First-time profile setup with an 18+ confirmation and "in school / out of school"
+- Today page: next game with a live countdown, player card, TO-DO Basket, challenges, quick challenge
+- Challenges to a player or team, with accept and decline
+- Search for courts, fields, players and teams, with recent searches
+- Map of courts and fields that players add, with pictures, prices and who's played there
+- Tournaments with entry fee, prize, paid checklist and bracket
+- Facebook-style profiles with Posts, About, Games and Teams tabs
+- Winter theme with falling snow (switch off with `winter: false` in `public/config.js`)
 - Pickup and team games with home and away sides, roster limits, and team-only sides
 - Report → confirm → automatic player points, wins and losses (players and teams)
 - Teams: create, ask to join, captain approves or removes, team chat, team record
@@ -291,12 +345,12 @@ never reset. The world view shows the top 100.
 - Feed with highlights and workouts, likes, comments, and full-screen reels
 - Follow players, view their profiles, head-to-head record and upcoming games
 - Direct messages that update live, with unread dots
-- Weekly fitness challenges (one claim per challenge per week)
-- Tournament interest list
 - A courtside scoreboard that can submit its final score
 
 ## Not built yet
 
+- Taking payments in the app (tournament fees are collected outside the app for now)
+- Apple Maps on the Map tab (needs an Apple Developer account and a MapKit key)
 - Email notifications (alerts are in-app and push only)
 - Transferring team captain to someone else
 - A moderation screen inside the app (you review reports in the Firebase console)
