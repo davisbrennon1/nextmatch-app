@@ -192,3 +192,8 @@
 @media (max-width:359px){.topbar .city{padding:6px 9px}.topbar .city #cityname{font-size:12px}}
 /* Phones: tighter top bar so the city name has room. */
 @media (max-width:440px){.topbar-in{gap:6px;padding-left:max(12px,env(safe-area-inset-left,0px));padding-right:max(10px,env(safe-area-inset-right,0px))}.topbar .wordmark{font-size:19px}.topbar .wordmark small{font-size:7px}.topbar .top-actions{gap:0}.topbar .icon-btn{width:32px}.topbar .city{padding:6px 10px}}
+/* City box in the middle: exactly centered on wider screens; on phones, centered in the space
+   between the logo and the buttons (there isn't room to sit at the exact middle there). */
+.topbar .city{margin-inline:auto;justify-content:center;text-align:center}
+.topbar .top-actions{margin-left:0}
+@media (min-width:700px){.topbar-in{position:relative}.topbar .city{position:absolute;left:50%;transform:translateX(-50%);max-width:34%}.topbar .top-actions{margin-left:auto}}
