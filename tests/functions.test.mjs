@@ -105,6 +105,14 @@ check('two people reporting does not hide a post', !(await read('posts/p1')).hid
 await rep('carol');
 check('three different people hide it', !!(await waitFor(async () => (await read('posts/p1')).hidden)));
 
+console.log('— Reported places and pictures');
+await setDoc(doc(as('erin'), 'places/pl1'), { name: 'Fake Court', kind: 'Basketball court', sports: ['Basketball'], access: 'Public', cost: 'Free', price: 0, priceUnit: '', address: '1 Nowhere St, Austin', notes: '', city: 'Austin', lat: 30.2, lng: -97.7, addedBy: 'erin', addedByName: 'Erin', createdAt: serverTimestamp() });
+await setDoc(doc(as('erin'), 'places/pl1/photos/ph1'), { uid: 'erin', name: 'Erin', data: 'data:image/jpeg;base64,AAAA', at: serverTimestamp() });
+const repP = (by, targetType, targetId) => addDoc(collection(as(by), 'reports'), { by, targetType, targetId, targetUid: 'erin', reason: 'Spam or scam', details: '', at: serverTimestamp() });
+for (const by of ['alice', 'bob', 'carol']) { await repP(by, 'place', 'pl1'); await repP(by, 'photo', 'pl1/ph1') }
+check('three reports hide a place', !!(await waitFor(async () => (await read('places/pl1')).hidden)));
+check('three reports hide a picture', !!(await waitFor(async () => (await read('places/pl1/photos/ph1')).hidden)));
+
 console.log('— Game reminders');
 process.env.FIRESTORE_EMULATOR_HOST = '127.0.0.1:8080'; process.env.GCLOUD_PROJECT = 'demo-nextmatch';
 const { initializeApp } = require(require.resolve('firebase-admin/app', { paths: [new URL('../functions/', import.meta.url).pathname] }));

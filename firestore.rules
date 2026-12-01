@@ -192,7 +192,8 @@ service cloud.firestore {
 
       allow read: if signedIn();
       allow create: if signedIn()
-        && data().keys().hasOnly(['hostUid', 'hostName', 'sport', 'format', 'need', 'venue', 'venueLat', 'venueLng', 'city', 'when', 'home', 'away', 'players', 'status', 'homeTeamId', 'homeTeamName', 'awayTeamId', 'awayTeamName', 'leagueId', 'leagueName', 'challengedUid', 'createdAt'])
+        && data().keys().hasOnly(['hostUid', 'hostName', 'sport', 'format', 'need', 'venue', 'venueLat', 'venueLng', 'city', 'when', 'home', 'away', 'players', 'status', 'homeTeamId', 'homeTeamName', 'awayTeamId', 'awayTeamName', 'leagueId', 'leagueName', 'challengedUid', 'placeId', 'createdAt'])
+        && (!('placeId' in data()) || str(data().placeId, 1, 40))
         // A challenge to one player by name: a real player who isn't you and hasn't blocked you.
         && (!('challengedUid' in data()) || (data().challengedUid is string && data().challengedUid != me()
             && data().get('leagueId', null) == null
@@ -266,6 +267,51 @@ service cloud.firestore {
       allow delete: if signedIn() && resource.data.hostUid == me() && resource.data.status == 'open';
     }
 
+    // ───────── Courts and fields that players add (the Map tab) ─────────
+    // Anyone signed in can add one. Only the person who added it can edit or delete it.
+    // "hidden" is set only by the server, after several people report it.
+    match /places/{pid} {
+      function placeOk() {
+        return str(data().name, 2, 80)
+          && data().kind in ['Basketball court', 'Field', 'Sports court', 'Rec center', 'Park', 'Gym']
+          && data().sports is list && data().sports.size() >= 1 && data().sports.size() <= 2
+          && data().sports.hasOnly(['Basketball', 'Flag football'])
+          && data().access in ['Public', 'Private']
+          && ((data().cost == 'Free' && data().price == 0)
+            || (data().cost == 'Paid' && data().price is number && data().price > 0 && data().price <= 1000))
+          && data().priceUnit in ['', 'per visit', 'per day', 'per month', 'per year']
+          && str(data().address, 5, 140) && str(data().notes, 0, 300)
+          && data().lat is number && data().lat >= -90 && data().lat <= 90
+          && data().lng is number && data().lng >= -180 && data().lng <= 180
+          && (!('thumb' in data()) || (data().thumb is string && data().thumb.size() < 60000 && data().thumb.matches('data:image/jpeg;base64,[A-Za-z0-9+/=]+')));
+      }
+      allow read: if signedIn();
+      allow create: if signedIn()
+        && data().keys().hasOnly(['name', 'kind', 'sports', 'access', 'cost', 'price', 'priceUnit', 'address', 'notes', 'city', 'lat', 'lng', 'thumb', 'addedBy', 'addedByName', 'createdAt'])
+        && placeOk() && str(data().city, 2, 40)
+        && data().addedBy == me() && str(data().addedByName, 1, 40)
+        && data().createdAt == request.time;
+      allow update: if signedIn() && (
+        (resource.data.addedBy == me()
+          && changedOnly(['name', 'kind', 'sports', 'access', 'cost', 'price', 'priceUnit', 'address', 'notes', 'lat', 'lng', 'thumb'])
+          && placeOk())
+        // Anyone can give a place its first cover picture.
+        || (!('thumb' in resource.data) && changedOnly(['thumb']) && placeOk()));
+      allow delete: if signedIn() && resource.data.addedBy == me();
+
+      // Pictures of the court or field: anyone can add; the person who added it (or the place's owner) can remove it.
+      match /photos/{ph} {
+        allow read: if signedIn();
+        allow create: if signedIn()
+          && data().keys().hasOnly(['uid', 'name', 'data', 'at'])
+          && data().uid == me() && str(data().name, 1, 40)
+          && data().data is string && data().data.size() < 450000
+          && data().data.matches('data:image/jpeg;base64,[A-Za-z0-9+/=]+')
+          && data().at == request.time;
+        allow delete: if signedIn() && (resource.data.uid == me() || get(/databases/$(database)/documents/places/$(pid)).data.addedBy == me());
+      }
+    }
+
     // ───────── Feed ─────────
     match /posts/{pid} {
       allow read: if signedIn();
@@ -325,7 +371,7 @@ service cloud.firestore {
       allow create: if signedIn()
         && data().keys().hasOnly(['by', 'targetType', 'targetId', 'targetUid', 'reason', 'details', 'at'])
         && data().by == me()
-        && data().targetType in ['user', 'post', 'game', 'team', 'message']
+        && data().targetType in ['user', 'post', 'game', 'team', 'message', 'place', 'photo']
         && str(data().targetId, 1, 200)
         && str(data().targetUid, 0, 128)
         && data().reason in ['Harassment or hate', 'Spam or scam', 'Inappropriate content', 'Cheating or fake results', 'Unsafe at a game', 'Other']

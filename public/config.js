@@ -13,6 +13,10 @@ export const firebaseConfig = {
   appId: "1:000000000000:web:0000000000000000"
 };
 
+// Street map pictures for the Map tab (OpenStreetMap). Fine for a small app; if NextMatch gets busy,
+// switch to a map service with an account (for example MapTiler or Stadia Maps) and paste its tile link here.
+export const MAP_TILES = { url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', attribution: '© OpenStreetMap contributors' };
+
 export const FEATURES = {
   // Show "Continue with Google". Turn it on in Firebase → Authentication → Sign-in method.
   google: true,

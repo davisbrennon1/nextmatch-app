@@ -524,3 +524,74 @@ body{background:radial-gradient(1200px 500px at 50% -120px,#d6ecfa,transparent 7
 .pf-compose>span:nth-child(2){background:var(--surface-2);border-radius:999px;padding:10px 14px}
 .pf-compose svg{width:22px;height:22px;color:var(--brand)}
 @media (max-width:560px){.pf-wide{display:none}.pf-btns{gap:6px}.pf-cover{height:128px}.avatar.pf-pic{width:104px;height:104px;font-size:46px;margin-top:-54px}.pf-id h1{font-size:30px}.pf-btns .btn-ghost{padding-inline:12px}}
+
+/* ───────── Map tab ───────── */
+/* The parts of Leaflet's own stylesheet the map needs (Leaflet 1.9.4, BSD-2-Clause), kept here so no extra file loads. */
+.leaflet-pane,.leaflet-tile,.leaflet-marker-icon,.leaflet-marker-shadow,.leaflet-tile-container,.leaflet-pane>svg,.leaflet-pane>canvas,.leaflet-zoom-box,.leaflet-image-layer,.leaflet-layer{position:absolute;left:0;top:0}
+.leaflet-container{isolation:isolate;z-index:0;overflow:hidden;-webkit-tap-highlight-color:transparent;font:13px var(--body);outline-offset:1px}
+.leaflet-tile,.leaflet-marker-icon,.leaflet-marker-shadow{-webkit-user-select:none;user-select:none;-webkit-user-drag:none}
+.leaflet-tile{visibility:hidden}.leaflet-tile-loaded{visibility:inherit}
+.leaflet-container img.leaflet-tile,.leaflet-container .leaflet-marker-pane img,.leaflet-container .leaflet-tile-pane img{max-width:none!important;max-height:none!important;width:256px;height:256px;padding:0}
+.leaflet-container.leaflet-touch-zoom{touch-action:pan-x pan-y}
+.leaflet-container.leaflet-touch-drag{touch-action:pinch-zoom}
+.leaflet-container.leaflet-touch-drag.leaflet-touch-zoom{touch-action:none}
+.leaflet-pane{z-index:400}.leaflet-tile-pane{z-index:200}.leaflet-overlay-pane{z-index:400}.leaflet-shadow-pane{z-index:500}.leaflet-marker-pane{z-index:600}.leaflet-tooltip-pane{z-index:650}.leaflet-popup-pane{z-index:700}
+.leaflet-zoom-animated{transform-origin:0 0}
+.leaflet-zoom-anim .leaflet-zoom-animated{transition:transform .25s cubic-bezier(0,0,.25,1)}
+.leaflet-zoom-anim .leaflet-tile,.leaflet-pan-anim .leaflet-tile{transition:none}
+.leaflet-zoom-anim .leaflet-zoom-hide{visibility:hidden}
+.leaflet-interactive{cursor:pointer}.leaflet-grab{cursor:grab}.leaflet-dragging .leaflet-grab{cursor:grabbing}
+.leaflet-control{position:relative;z-index:800;pointer-events:auto;float:left;clear:both}
+.leaflet-top,.leaflet-bottom{position:absolute;z-index:1000;pointer-events:none}
+.leaflet-top{top:0}.leaflet-right{right:0}.leaflet-bottom{bottom:0}.leaflet-left{left:0}
+.leaflet-right .leaflet-control{float:right}
+.leaflet-top .leaflet-control{margin-top:10px}.leaflet-bottom .leaflet-control{margin-bottom:0}.leaflet-left .leaflet-control{margin-left:10px}.leaflet-right .leaflet-control{margin-right:0}
+.leaflet-bar{border-radius:10px;overflow:hidden;box-shadow:0 2px 8px #0b2a3f33}
+.leaflet-bar a{display:block;width:36px;height:36px;line-height:36px;text-align:center;text-decoration:none;background:var(--surface);color:var(--ink);font:700 20px/36px var(--body);border-bottom:1px solid var(--line)}
+.leaflet-bar a:last-child{border-bottom:0}
+.leaflet-bar a.leaflet-disabled{color:var(--muted);cursor:default}
+.leaflet-control-attribution{background:#ffffffcc;padding:0 6px;color:#333;font-size:10px}
+.leaflet-control-attribution a{color:inherit}
+
+.map-top{display:flex;justify-content:space-between;align-items:end;gap:12px;flex-wrap:wrap}
+.map-mount{isolation:isolate;position:relative;height:min(58vh,520px);border-radius:var(--r);overflow:hidden;border:1px solid var(--line);background:var(--surface-2)}
+.map-mount>.loading{padding-top:40%}
+.map-box{width:100%;height:100%;background:#e6f0f5}
+.map-box.small{height:220px;border-radius:12px;border:1px solid var(--line);overflow:hidden}
+.map-box.no-tiles{background-color:#e9f3f9;background-image:linear-gradient(#cfe3f0 1px,transparent 1px),linear-gradient(90deg,#cfe3f0 1px,transparent 1px);background-size:48px 48px}
+.map-note{font-size:12px;margin-top:6px}
+.pin{display:grid;place-items:center;width:34px;height:34px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:#fff;border:2px solid var(--sport);color:var(--sport);box-shadow:0 3px 8px #0b2a3f40;font-size:15px}
+.pin>*{transform:rotate(45deg)}
+.pin{line-height:1}.pin{text-indent:0}
+.pin.pin-c{background:var(--sport);color:#fff;border-color:#fff}
+.leaflet-marker-icon .pin{font-weight:700}
+.place-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:10px}
+.place-card{display:grid;grid-template-columns:72px minmax(0,1fr);gap:12px;align-items:center;text-align:left;padding:8px;border-radius:14px;background:var(--surface);border:1px solid var(--line);width:100%}
+.place-card:hover{border-color:var(--sport)}
+.place-card img,.place-card .pc-art{width:72px;height:72px;border-radius:10px;object-fit:cover}
+.place-card .pc-art{display:grid;place-items:center;background:color-mix(in srgb,var(--sport) 14%,var(--surface));color:var(--sport);font-size:28px}
+.place-card b{display:block;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.place-card small{display:block;font-size:12px;color:var(--muted);margin-top:2px}
+.pc-tags{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.pc-tags i{font-style:normal;font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;background:color-mix(in srgb,var(--flag) 14%,var(--surface));color:var(--flag)}
+.pc-tags i.priv{background:color-mix(in srgb,var(--live) 12%,var(--surface));color:var(--live)}
+.pc-tags i.paid{background:color-mix(in srgb,var(--gold) 16%,var(--surface));color:var(--gold)}
+.pc-tags.big{margin:10px 0 4px}.pc-tags.big i{font-size:13px;padding:5px 12px}
+.ph-strip{display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x mandatory;margin:4px -4px 0;padding:0 4px 4px}
+.ph-strip figure{flex:0 0 82%;max-width:420px;scroll-snap-align:start;margin:0;position:relative}
+.ph-strip img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:12px;display:block;background:var(--surface-2)}
+.ph-strip figcaption{position:absolute;left:8px;right:8px;bottom:8px;display:flex;justify-content:space-between;align-items:center;color:#fff;font-size:12px;font-weight:700;text-shadow:0 1px 3px #0009}
+.ph-more{background:#0b2a3f88;color:#fff;border-radius:999px;width:30px;height:30px;font-size:16px;text-shadow:none}
+.ph-empty{flex:1;aspect-ratio:16/7;border-radius:12px;display:grid;place-items:center;align-content:center;gap:6px;background:var(--surface-2);color:var(--muted);font-size:34px}
+.ph-empty span{font-size:13px}
+.ph-prev{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.ph-prev img{width:64px;height:64px;object-fit:cover;border-radius:8px}
+.pl-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.pl-chip{display:flex;gap:8px;align-items:center;padding:6px 8px;border-radius:12px;border:1px solid var(--line);text-align:left;min-width:0}
+.pl-chip span{min-width:0}.pl-chip b{display:block;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.pl-chip small{font-size:11px;color:var(--muted)}
+.seg{display:flex;gap:6px;margin-top:6px}
+.seg label{flex:1}
+.seg input{position:absolute;opacity:0;pointer-events:none}
+.seg span{display:block;text-align:center;padding:11px 8px;border-radius:12px;border:1.5px solid var(--line);font-weight:700;font-size:14px;cursor:pointer}
+.seg input:checked+span{border-color:var(--brand);background:color-mix(in srgb,var(--brand) 12%,var(--surface));color:var(--brand)}
+.seg input:focus-visible+span{outline:2px solid var(--brand);outline-offset:2px}
+.actions label.btn{display:inline-flex;align-items:center;gap:6px;cursor:pointer}.actions label.btn svg,.field label.btn svg{width:18px;height:18px}

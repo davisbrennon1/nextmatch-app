@@ -204,10 +204,12 @@ async function onTeamRequest(tid, uid, r) {
 }
 
 // Three different people reporting the same post hides it until you review it.
+// Posts, places and place photos reported by 3 different people are hidden until you review them.
 async function onReport(r) {
-  if (r.targetType !== 'post') return;
-  const q = await db().collection('reports').where('targetType', '==', 'post').where('targetId', '==', r.targetId).get();
-  if (new Set(q.docs.map(d => d.data().by)).size >= 3) await db().doc(`posts/${r.targetId}`).update({ hidden: true }).catch(() => { });
+  const path = { post: `posts/${r.targetId}`, place: `places/${r.targetId}`, photo: `places/${String(r.targetId).split('/')[0]}/photos/${String(r.targetId).split('/')[1]}` }[r.targetType];
+  if (!path || (r.targetType === 'photo' && !/^[^/]+\/[^/]+$/.test(r.targetId))) return;
+  const q = await db().collection('reports').where('targetType', '==', r.targetType).where('targetId', '==', r.targetId).get();
+  if (new Set(q.docs.map(d => d.data().by)).size >= 3) await db().doc(path).update({ hidden: true }).catch(() => { });
 }
 
 // Runs every 15 minutes: remind players about games starting in about an hour.

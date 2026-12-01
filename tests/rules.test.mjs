@@ -119,6 +119,33 @@ await t('search teams by name', assertSucceeds(getDocs(query(collection(B, 'team
 await t('signed-out cannot search players', assertFails(getDocs(query(collection(anon, 'users'), where('name', '>=', 'Ali'), limit(8)))));
 await t('challenge query', assertSucceeds(getDocs(query(collection(B, 'games'), where('challengedUid', '==', 'bob')))));
 
+console.log('— Places on the map');
+const place = (by, extra = {}) => ({ name: 'Pease Park Courts', kind: 'Basketball court', sports: ['Basketball'], access: 'Public', cost: 'Free', price: 0, priceUnit: '', address: '1100 Kingsbury St, Austin', notes: '', city: 'Austin', lat: 30.28, lng: -97.75, addedBy: by, addedByName: by, createdAt: serverTimestamp(), ...extra });
+const jpg = 'data:image/jpeg;base64,' + 'A'.repeat(200);
+await t('alice adds a place', assertSucceeds(setDoc(doc(A, 'places/pl1'), place('alice'))));
+await t('paid private place with price', assertSucceeds(setDoc(doc(A, 'places/pl2'), place('alice', { access: 'Private', cost: 'Paid', price: 12, priceUnit: 'per visit' }))));
+await t('paid place without a price refused', assertFails(setDoc(doc(A, 'places/px'), place('alice', { cost: 'Paid', price: 0 }))));
+await t('free place with a price refused', assertFails(setDoc(doc(A, 'places/px'), place('alice', { price: 5 }))));
+await t('place added as someone else refused', assertFails(setDoc(doc(A, 'places/px'), place('bob'))));
+await t('place marked hidden by a player refused', assertFails(setDoc(doc(A, 'places/px'), place('alice', { hidden: false }))));
+await t('place with a made-up sport refused', assertFails(setDoc(doc(A, 'places/px'), place('alice', { sports: ['Golf'] }))));
+await t('place with a bad location refused', assertFails(setDoc(doc(A, 'places/px'), place('alice', { lat: 200 }))));
+await t('bob cannot edit alice’s place', assertFails(updateDoc(doc(B, 'places/pl1'), { name: 'Bob’s court' })));
+await t('alice edits her place', assertSucceeds(updateDoc(doc(A, 'places/pl1'), { notes: 'Lights until 10 pm' })));
+await t('bob adds the first cover picture', assertSucceeds(updateDoc(doc(B, 'places/pl1'), { thumb: jpg })));
+await t('bob cannot replace the cover picture', assertFails(updateDoc(doc(B, 'places/pl1'), { thumb: jpg + 'B' })));
+await t('players cannot hide a place', assertFails(updateDoc(doc(A, 'places/pl1'), { hidden: true })));
+await t('bob adds a picture', assertSucceeds(setDoc(doc(B, 'places/pl1/photos/ph1'), { uid: 'bob', name: 'Bob', data: jpg, at: serverTimestamp() })));
+await t('picture that isn’t a JPEG refused', assertFails(setDoc(doc(B, 'places/pl1/photos/ph2'), { uid: 'bob', name: 'Bob', data: 'data:text/html;base64,AAAA', at: serverTimestamp() })));
+await t('picture posted as someone else refused', assertFails(setDoc(doc(B, 'places/pl1/photos/ph3'), { uid: 'carol', name: 'Carol', data: jpg, at: serverTimestamp() })));
+await t('carol cannot delete bob’s picture', assertFails(deleteDoc(doc(C, 'places/pl1/photos/ph1'))));
+await t('place owner can delete any picture of it', assertSucceeds(deleteDoc(doc(A, 'places/pl1/photos/ph1'))));
+await t('game linked to a place', assertSucceeds(setDoc(doc(A, 'games/gp1'), game('alice', { placeId: 'pl1', venue: 'Pease Park Courts' }))));
+await t('games at a place query', assertSucceeds(getDocs(query(collection(B, 'games'), where('placeId', '==', 'pl1')))));
+await t('report a place', assertSucceeds(addDoc(collection(C, 'reports'), { by: 'carol', targetType: 'place', targetId: 'pl1', targetUid: 'alice', reason: 'Spam or scam', details: '', at: serverTimestamp() })));
+await t('bob cannot delete alice’s place', assertFails(deleteDoc(doc(B, 'places/pl2'))));
+await t('alice deletes her place', assertSucceeds(deleteDoc(doc(A, 'places/pl2'))));
+
 console.log('— Results');
 await admin(db => setDoc(doc(db, 'games/g3'), { ...game('alice', { format: '2v2' }), home: ['alice', 'carol'], away: ['bob'], players: ['alice', 'carol', 'bob'] }));
 const report = (by, side, h, a) => ({ status: 'reported', report: { by, side, home: h, away: a, at: serverTimestamp() } });

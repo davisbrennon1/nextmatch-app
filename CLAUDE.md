@@ -38,10 +38,19 @@ The owner asked for a white and ice-blue winter look "for now". It is one block 
 are `FEATURES.winter` in `public/config.js`. Delete the block (and restore
 `#0c1217` in those two files) to go back to the orange look.
 
+## Map tab
+
+Courts and fields players add live in `places` (pictures in `places/{id}/photos`, shrunk to JPEG on the
+phone and stored in the database, so Firebase Storage isn't needed). The map uses Leaflet from cdnjs,
+loaded when the Map opens; its CSS is inlined in `styles.css`. Street map pictures come from
+`MAP_TILES` in `public/config.js` (OpenStreetMap); the preview sets it to `null` because artifacts
+can't load outside images, so pins show on a plain grid there. Places or pictures reported by 3
+people are hidden by the server (`onReport`).
+
 ## Checks before saving to GitHub
 
 - `node --check public/app.js`
-- `npm test` runs 183 security-rule checks and 51 server-code checks (needs Java and
+- `npm test` runs 206 security-rule checks and 53 server-code checks (needs Java and
   `npm install` in the root and in `functions/`). GitHub Actions runs the same on every push.
 - Pushing to `main` publishes the live site once the owner has finished the README's
   "Automatic publishing" setup. Server code is published by hand: `firebase deploy --only functions`.

@@ -10,6 +10,7 @@ export const firebaseConfig = { apiKey: 'preview', authDomain: 'preview', projec
 export const FEATURES = ${(fs.readFileSync(root + 'public/config.js', 'utf8').match(/export const FEATURES = (\{[\s\S]*?\n\});/) || [, '{}'])[1].replace(/pushKey: "[^"]*"/, 'pushKey: ""').replace(/uploads: true/, 'uploads: false')};
 export const CITIES = [];
 export const USE_EMULATORS = false;
+export const MAP_TILES = null; // the preview can't load street map pictures
 `);
 const html = fs.readFileSync(root + 'public/index.html', 'utf8');
 const body = html.match(/<body>([\s\S]*)<\/body>/)[1].replace(/<script type="module" src="app.js"><\/script>/, '').trim();

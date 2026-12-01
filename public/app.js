@@ -1,4 +1,4 @@
-import { firebaseConfig, FEATURES, CITIES, USE_EMULATORS } from './config.js';
+import { firebaseConfig, FEATURES, CITIES, USE_EMULATORS, MAP_TILES } from './config.js';
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
 import {
   getAuth, onAuthStateChanged, createUserWithEmailAndPassword, signInWithEmailAndPassword,
@@ -38,6 +38,7 @@ const I = {
   me: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
   msg: '<path d="M4 5h16v11H9l-5 4z"/>',
   settings: '<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>',
+  map: '<path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2z"/><path d="M9 4v14M15 6v14"/>',
   search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-4.5-4.5"/>',
   swords: '<path d="m5 3 14 18M19 3 5 21"/>',
   whistle: '<circle cx="9" cy="14" r="5"/><path d="M13 11h8v4h-6M9 9V5"/>',
@@ -132,7 +133,7 @@ const S = {
   uid: null, me: null, tab: 'today', play: 'games', feed: 'all', sport: 'All', fmt: 'All',
   games: [], posts: [], players: [], convos: [], following: new Set(), workouts: [],
   thread: null, msgs: [], profile: null, users: {}, profilePosts: {}, loaded: {},
-  myGames: [], challenges: [], world: {}, leagues: [], staffLeagues: [], leagueCache: {}, leagueStats: {}, leagueStand: {}, leagueGames: {}, leagueEntries: {}, kidsByTeam: {}, myKids: [], seasonsFilter: 'all', rankScope: 'city', rankPeriod: 'season', teams: [], myTeams: [], notifs: [], blocked: new Set(), team: null, teamMsgs: [], teamReqs: [], myReq: {}, gameCache: {}, teamCache: {}
+  myGames: [], challenges: [], places: [], placeCache: {}, world: {}, leagues: [], staffLeagues: [], leagueCache: {}, leagueStats: {}, leagueStand: {}, leagueGames: {}, leagueEntries: {}, kidsByTeam: {}, myKids: [], seasonsFilter: 'all', rankScope: 'city', rankPeriod: 'season', teams: [], myTeams: [], notifs: [], blocked: new Set(), team: null, teamMsgs: [], teamReqs: [], myReq: {}, gameCache: {}, teamCache: {}
 };
 let subs = [], citySubs = [], threadSub = null, commentSub = null, teamSubs = [], sheetSub = null, worldSubs = {}, leagueSubs = {}, pageSubs = [];
 const unsubAll = () => { [...subs, ...citySubs, ...teamSubs, ...pageSubs, ...Object.values(worldSubs), ...Object.values(leagueSubs).flat()].forEach(u => u()); worldSubs = {}; leagueSubs = {}; pageSubs = []; S.world = {}; S.leagueStats = {}; S.leagueStand = {}; S.leagueGames = {}; subs = []; citySubs = []; teamSubs = []; threadSub?.(); threadSub = null; sheetSub?.(); sheetSub = null };
@@ -380,6 +381,7 @@ function subscribeCity() {
   citySubs.forEach(u => u()); citySubs = []; S.loaded.games = S.loaded.players = false;
   const since = startOfDay(); since.setDate(since.getDate() - 3);
   citySubs.push(onSnapshot(query(collection(db, 'games'), where('city', '==', myCity()), where('when', '>=', Timestamp.fromDate(since)), orderBy('when'), limit(150)), q => { S.games = q.docs.map(d => ({ id: d.id, ...d.data() })); S.loaded.games = true; S.games.forEach(g => ensureUsers([...g.home, ...g.away])); renderSoon() }, fail('games')));
+  citySubs.push(onSnapshot(query(collection(db, 'places'), where('city', '==', myCity()), limit(300)), q => { S.places = q.docs.map(d => ({ id: d.id, ...d.data() })); renderSoon() }, fail('places')));
   citySubs.push(onSnapshot(query(collection(db, 'teams'), where('city', '==', myCity()), limit(100)), q => { S.teams = q.docs.map(d => ({ id: d.id, ...d.data() })); S.teams.forEach(t => S.teamCache[t.id] = t); S.loaded.teams = true; renderSoon() }, fail('teams')));
   citySubs.push(onSnapshot(query(collection(db, 'leagues'), where('city', '==', myCity()), limit(60)), q => { S.leagues = q.docs.map(d => ({ id: d.id, ...d.data() })); S.leagues.forEach(l => S.leagueCache[l.id] = l); S.loaded.leagues = true; renderSoon() }, fail('seasons')));
   citySubs.push(onSnapshot(query(collection(db, 'users'), where('city', '==', myCity()), limit(300)), q => { S.players = q.docs.map(d => ({ id: d.id, ...d.data() })); S.players.forEach(p => S.users[p.id] = p); S.loaded.players = true; renderSoon() }, fail('players')));
@@ -409,13 +411,14 @@ function routeTo(h) {
   const [kind, id] = String(h).split('/');
   if (kind === 'game' && id) openGame(id);
   else if (kind === 'team' && id) openTeam(id);
+  else if (kind === 'place' && id) { go('map'); openPlace(id) }
   else if (kind === 'league' && id) openLeague(id);
   else if (kind === 'chat' && id) openThread(id);
   else if (kind === 'notifications') openNotifs();
 }
 window.addEventListener('hashchange', route);
 
-const TABS = [['today', 'Today'], ['play', 'Play'], ['create', ''], ['feed', 'Feed'], ['me', 'Me']];
+const TABS = [['today', 'Today'], ['play', 'Play'], ['create', ''], ['map', 'Map'], ['feed', 'Feed'], ['me', 'Me']];
 function shell() {
   const on = ['profile', 'team', 'league'].includes(S.tab) ? 'play' : S.tab;
   $('#tabbar').innerHTML = `<div class="rail-brand wordmark">NextMatch<small>Sports &amp; Fitness</small></div>` + TABS.map(([k, l]) => k === 'create' ? `<button class="tab-create ${$('#fab') ? 'open' : ''}" aria-label="Create" aria-haspopup="menu" onclick="openCreate()"><span>${ic('plus')}</span></button>` : `<button class="tab ${on === k ? 'on' : ''}" aria-label="${l}" ${on === k ? 'aria-current="page"' : ''} onclick="go('${k}')">${ic(k)}<span>${l}</span></button>`).join('') + `<div class="rail-foot">Free friends beta · Texas · 18+<br>Points have no cash value.</div>`;
@@ -429,9 +432,10 @@ function render() {
   // Keep whatever someone is typing when live data re-renders the page.
   const a = document.activeElement, keep = a && a.id && $('#view').contains(a) ? { id: a.id, v: a.value, s: a.selectionStart } : null;
   shell();
-  const V = { today, play, feed, me: mePage, messages, profile: profilePage, team: teamPage, league: leaguePage }[S.tab] || today;
+  const V = { today, play, feed, map: mapPage, me: mePage, messages, profile: profilePage, team: teamPage, league: leaguePage }[S.tab] || today;
   $('#view').innerHTML = V();
   if (keep) { const el = document.getElementById(keep.id); if (el) { el.value = keep.v; el.focus(); try { el.setSelectionRange(keep.s, keep.s) } catch { } } }
+  if (S.tab === 'map') mountMap();
   if (S.tab === 'messages') { const b = $('#bubbles'); if (b) b.scrollTop = b.scrollHeight }
   if (S.tab === 'team') { const b = $('#teamchat'); if (b && !b.dataset.user) b.scrollTop = b.scrollHeight }
   if ($('#sb')?.dataset.kind === 'game' && !$('#sb').contains(document.activeElement)) drawGameSheet();
@@ -604,7 +608,7 @@ function loadVenues(city) {
     return (await httpsCallable(fns, 'venues')({ city })).data.venues || [];
   })().catch(e => { delete VENUES[city]; throw e });
 }
-const VENUE_ICON = { 'Basketball court': '◉', Field: '▭', 'Sports court': '◎', 'Rec center': '⌂', Park: '♣' };
+const VENUE_ICON = { 'Basketball court': '◉', Field: '▭', 'Sports court': '◎', 'Rec center': '⌂', Park: '♣', Gym: '⌂' };
 const milesBetween = (a, b, c, d) => { const r = Math.PI / 180, x = (d - b) * r * Math.cos((a + c) / 2 * r), y = (c - a) * r; return Math.sqrt(x * x + y * y) * 3959 };
 function bindVenueField(id, city, sportOf) {
   const input = document.getElementById(id), list = document.getElementById(id + '-list'), hint = document.getElementById(id + '-hint'), quick = document.getElementById(id + '-quick');
@@ -703,6 +707,7 @@ function postGame(vs = '', vsTeam = '', leagueId = '', vsUid = '', preset = null
       if (at) Object.assign(g, { awayTeamId: at, awayTeamName: L ? L.teamNames?.[at] || 'Team' : S.teamCache[at].name });
       if (L) Object.assign(g, { leagueId: L.id, leagueName: L.name });
       if (vsUid && !L) g.challengedUid = vsUid;
+      if (preset?.placeId && preset.venue && venue === preset.venue.name) g.placeId = preset.placeId;
       await addDoc(collection(db, 'games'), g); closeSheet(); go('play', { play: 'games', sport: 'All', fmt: 'All' }); toast(g.challengedUid ? 'Challenge sent to ' + vs.split(' ')[0] + '.' : at && !L ? 'Challenge sent to ' + g.awayTeamName + '.' : 'Game posted.');
     } catch (x) { console.error(x); err.hidden = false; err.textContent = 'Couldn’t post the game. Check your connection and try again.'; $('#pggo').disabled = false }
   };
@@ -802,6 +807,189 @@ function showVenue(v) {
   const sport = (v.sports || []).find(s => SPORTS.includes(s)) || (S.me.sports || [])[0];
   window._venue = v;
   sheet(`<button class="link" onclick="openSearch()">‹ Back to search</button><div class="label" style="margin-top:14px">${VENUE_ICON[v.kind] || '★'} ${esc(v.kind)}</div><h2 style="margin-top:6px">${esc(v.name)}</h2><div style="display:grid;gap:4px;font-size:14px;margin-top:10px">${v.park && !v.name.includes(v.park) ? `<span>In ${esc(v.park)}</span>` : ''}${v.address ? `<span>⌖ ${esc(v.address)}</span>` : ''}<span>${[(v.sports || []).join(' and '), v.count > 1 ? v.count + ' courts' : '', v.lit ? 'Has lights' : ''].filter(Boolean).join(' · ')}</span><a class="link" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(Number.isFinite(v.lat) ? v.lat + ',' + v.lng : v.name)}" target="_blank" rel="noopener">Directions ↗</a></div><div class="sec" style="margin-top:18px"><h2 style="font-size:20px">Upcoming games here</h2></div>${games.length ? `<div class="games">${games.map(gameRow).join('')}</div>` : '<div class="empty">No games posted here yet.</div>'}<div class="actions"><button class="btn btn-ghost" onclick="closeSheet()">Close</button><button class="btn btn-primary" onclick="postGame('','','','',{sport:'${sport}',venue:window._venue})">＋ Post a game here</button></div>`);
+}
+
+/* ================= Map: courts and fields around you ================= */
+// Places players add (collection "places", with photos in places/{id}/photos) plus the places found
+// automatically from OpenStreetMap (loadVenues). The map library (Leaflet) loads the first time the Map opens.
+const PLACE_KINDS = ['Basketball court', 'Field', 'Sports court', 'Rec center', 'Park', 'Gym'];
+const PRICE_UNITS = ['per visit', 'per day', 'per month', 'per year'];
+const MAP = { filter: 'all', map: null, el: null, layer: null, lib: null, venues: [], pick: null };
+const priceText = p => p.cost === 'Paid' ? `$${Number(p.price).toLocaleString('en-US', { maximumFractionDigits: 2 })} ${p.priceUnit || ''}`.trim() : 'Free';
+function loadLeaflet() {
+  return MAP.lib ??= new Promise((ok, bad) => {
+    if (window.L) return ok(window.L);
+    const s = document.createElement('script'); s.src = 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js';
+    s.onload = () => ok(window.L); s.onerror = () => { MAP.lib = null; bad(new Error('map')) }; document.head.appendChild(s);
+  });
+}
+async function cityCenter() { const list = await loadCities().catch(() => []); const c = list.find(x => x.name === myCity()); return c ? [c.lat, c.lng] : [30.2672, -97.7431] }
+function addTiles(L, m) {
+  if (MAP_TILES?.url) L.tileLayer(MAP_TILES.url, { maxZoom: 19, attribution: MAP_TILES.attribution || '' }).addTo(m);
+  else m.getContainer().classList.add('no-tiles');
+}
+const pinIcon = (L, p, community) => L.divIcon({ className: '', html: `<span class="pin ${community ? 'pin-c' : ''} ${sportCls((p.sports || [])[0])}"><b>${VENUE_ICON[p.kind] || '★'}</b></span>`, iconSize: [34, 34], iconAnchor: [17, 34] });
+// Community places, then the automatically found ones that nobody has added yet.
+function mapPlaces() {
+  const f = MAP.filter, mine = S.places.filter(p => !p.hidden && ok(p.addedBy));
+  const found = MAP.venues.filter(v => Number.isFinite(v.lat) && !mine.some(p => milesBetween(p.lat, p.lng, v.lat, v.lng) < 0.04)).map((v, i) => ({ ...v, id: 'osm' + i, osm: true, access: 'Public', cost: 'Free' }));
+  return [...mine, ...found].filter(p => f === 'all' || (f === 'hoops' && (p.sports || []).includes('Basketball')) || (f === 'flag' && (p.sports || []).includes('Flag football')) || (f === 'free' && p.cost === 'Free') || (f === 'public' && p.access === 'Public'));
+}
+function mapPage() {
+  const list = mapPlaces(), mine = list.filter(p => !p.osm);
+  const chip = (k, l) => `<button class="chip ${MAP.filter === k ? 'on' : ''}" aria-pressed="${MAP.filter === k}" onclick="mapFilter('${k}')">${l}</button>`;
+  const card = p => `<button class="place-card ${sportCls((p.sports || [])[0])}" onclick="openPlace('${p.id}')">${p.thumb ? `<img src="${esc(p.thumb)}" alt="">` : `<span class="pc-art">${VENUE_ICON[p.kind] || '★'}</span>`}<span style="min-width:0"><b>${esc(p.name)}</b><small>${esc(p.kind)} · ${esc((p.sports || []).join(' & '))}</small><span class="pc-tags"><i class="${p.access === 'Private' ? 'priv' : ''}">${esc(p.access || 'Public')}</i><i class="${p.cost === 'Paid' ? 'paid' : ''}">${esc(priceText(p))}</i></span></span></button>`;
+  return `<div class="map-top"><div><h1>Map</h1><p class="muted" style="margin-top:4px">Courts and fields in ${esc(myCity())}</p></div><button class="btn btn-primary btn-sm" onclick="addPlace()">＋ Add a court or field</button></div>
+  <div class="chips" style="margin:14px 0 12px">${chip('all', 'All')}${chip('hoops', 'Basketball')}${chip('flag', 'Flag football')}${chip('free', 'Free')}${chip('public', 'Public')}</div>
+  <div id="mapmount" class="map-mount"><div class="loading">Loading map…</div></div>
+  ${MAP_TILES?.url ? '' : '<p class="muted map-note">Preview: the street map appears in the live app. Pins are in their real spots.</p>'}
+  <div class="sec"><h2>Added by players</h2><span class="label">${mine.length}</span></div>${mine.length ? `<div class="place-list">${mine.map(card).join('')}</div>` : '<div class="empty">No courts or fields added here yet. Be the first: tap “Add a court or field”.</div>'}
+  ${list.length > mine.length ? `<div class="sec"><h2>Found on the map</h2><span class="label">${list.length - mine.length}</span></div><div class="place-list">${list.filter(p => p.osm).slice(0, 12).map(card).join('')}</div>` : ''}`;
+}
+function mapFilter(k) { MAP.filter = k; render() }
+// The map itself is kept between redraws of the page and moved back into place each time.
+async function mountMap() {
+  const mount = $('#mapmount'); if (!mount) return;
+  let L; try { L = await loadLeaflet() } catch { mount.innerHTML = '<div class="empty">Couldn’t load the map. Check your connection.</div>'; return }
+  if (!$('#mapmount')) return;
+  if (!MAP.el) {
+    MAP.el = document.createElement('div'); MAP.el.className = 'map-box';
+    mount.replaceChildren(MAP.el);
+    MAP.map = L.map(MAP.el, { zoomControl: true, attributionControl: !!MAP_TILES?.url }).setView(await cityCenter(), 12);
+    addTiles(L, MAP.map); MAP.layer = L.layerGroup().addTo(MAP.map); MAP.city = myCity();
+    loadVenues(myCity()).then(v => { MAP.venues = v; if (S.tab === 'map') render() }).catch(() => { });
+  } else { mount.replaceChildren(MAP.el); if (MAP.city !== myCity()) { MAP.city = myCity(); MAP.venues = []; MAP.map.setView(await cityCenter(), 12); loadVenues(myCity()).then(v => { MAP.venues = v; if (S.tab === 'map') render() }).catch(() => { }) } }
+  MAP.map.invalidateSize();
+  MAP.layer.clearLayers();
+  mapPlaces().forEach(p => L.marker([p.lat, p.lng], { icon: pinIcon(L, p, !p.osm), title: p.name, zIndexOffset: p.osm ? 0 : 500 }).on('click', () => openPlace(p.id)).addTo(MAP.layer));
+}
+const placeById = id => S.places.find(p => p.id === id) || mapPlaces().find(p => p.id === id) || S.placeCache?.[id];
+
+async function openPlace(id) {
+  const p = placeById(id); if (!p) return;
+  if (MAP.map && S.tab === 'map') MAP.map.panTo([p.lat, p.lng]);
+  window._venue = { name: p.name, kind: p.kind, sports: p.sports, lat: p.lat, lng: p.lng };
+  const sport = (p.sports || []).find(s => SPORTS.includes(s)) || (S.me.sports || [])[0];
+  const mine = p.addedBy === S.uid, tags = `<span class="pc-tags big"><i class="${p.access === 'Private' ? 'priv' : ''}">${p.access === 'Private' ? '🔒 Private' : 'Public'}</i><i class="${p.cost === 'Paid' ? 'paid' : ''}">${p.cost === 'Paid' ? esc(priceText(p)) + ' to get in' : 'Free to play'}</i></span>`;
+  const body = photos => `<div class="ph-strip">${photos.length ? photos.map(ph => `<figure><img src="${esc(ph.data)}" alt="Photo of ${esc(p.name)} by ${esc(ph.name)}" loading="lazy"><figcaption>${esc(ph.name)}${p.osm ? '' : ` <button class="ph-more" aria-label="Options for this photo" onclick="photoMenu('${p.id}','${ph.id}','${ph.uid}')">⋯</button>`}</figcaption></figure>`).join('') : `<div class="ph-empty">${VENUE_ICON[p.kind] || '★'}<span>No pictures yet</span></div>`}</div>
+    <div style="display:flex;justify-content:space-between;gap:10px;align-items:start;margin-top:14px"><div style="min-width:0"><div class="label">${VENUE_ICON[p.kind] || '★'} ${esc(p.kind)} · ${esc((p.sports || []).join(' & '))}</div><h2 style="margin-top:6px">${esc(p.name)}</h2></div>${p.osm ? '' : `<button class="more" aria-label="More options" onclick="placeMenu('${p.id}')">⋯</button>`}</div>
+    ${tags}
+    <div class="pf-row"><span class="pf-ic">⌖</span><span>${esc(p.address || p.park || 'No address yet')} · <a class="link" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(p.lat + ',' + p.lng)}" target="_blank" rel="noopener">Directions ↗</a></span></div>
+    ${p.notes ? `<div class="pf-row"><span class="pf-ic">✎</span><span>${esc(p.notes)}</span></div>` : ''}
+    ${p.osm ? `<div class="result-box" style="margin-top:12px"><div class="label">Found on the map</div><p>Know this place? Add pictures, the address, and whether it’s public or costs money.</p><button class="btn btn-primary btn-sm" style="margin-top:10px" onclick="addPlace(window._venue)">＋ Add pictures and details</button></div>` : `<div class="pf-row"><span class="pf-ic">${ic('users')}</span><span>Added by <button class="link" onclick="closeSheet();openProfile('${p.addedBy}')">${esc(mine ? 'you' : p.addedByName)}</button></span></div>`}
+    <div class="sec" style="margin-top:16px"><h2 style="font-size:20px">Players who’ve played here</h2></div><div id="pl-players"><p class="muted" style="font-size:13px">Looking up games…</p></div>
+    <div class="actions">${p.osm ? '' : `<label class="btn btn-ghost" for="ph-add">${ic('camera')} Add pictures<input id="ph-add" type="file" accept="image/*" multiple hidden></label>`}<button class="btn btn-primary" onclick="postGame('','','','',{sport:'${sport}',venue:window._venue,placeId:'${p.osm ? '' : p.id}'})">＋ Post a game here</button></div>`;
+  sheet(body([]), 'place');
+  const draw = photos => { const b = $('#sheetbody'); if (!b || $('#sb')?.dataset.kind !== 'place') return; b.innerHTML = body(photos); bindPhotoAdd(p); playersHere(p) };
+  if (p.osm) return draw([]);
+  draw([]);
+  try { const r = await getDocs(query(collection(db, 'places', p.id, 'photos'), orderBy('at', 'desc'), limit(12))); draw(r.docs.map(d => ({ id: d.id, ...d.data() })).filter(x => !x.hidden && ok(x.uid))) } catch (e) { console.error(e) }
+}
+// Everyone who has been in a game here that has already started: games linked to the place, or with the same place name.
+async function playersHere(p) {
+  const box = $('#pl-players'); if (!box) return;
+  try {
+    const qs = [getDocs(query(collection(db, 'games'), where('venue', '==', p.name), limit(60)))];
+    if (!p.osm) qs.push(getDocs(query(collection(db, 'games'), where('placeId', '==', p.id), limit(60))));
+    const seen = new Map(); (await Promise.all(qs)).forEach(r => r.docs.forEach(d => seen.set(d.id, { id: d.id, ...d.data() })));
+    const games = [...seen.values()].filter(g => toDate(g.when) <= new Date() && g.status !== 'declined');
+    const count = {}; games.forEach(g => [...(g.home || []), ...(g.away || [])].forEach(u => count[u] = (count[u] || 0) + 1));
+    const ids = Object.keys(count).filter(ok).sort((a, b) => count[b] - count[a]);
+    await ensureUsers(ids);
+    const el = $('#pl-players'); if (!el) return;
+    el.innerHTML = ids.length ? `<p class="muted" style="font-size:13px;margin-bottom:8px">${games.length} game${games.length === 1 ? '' : 's'} played here by ${ids.length} player${ids.length === 1 ? '' : 's'}</p><div class="pl-grid">${ids.slice(0, 24).map(u => `<button class="pl-chip" onclick="closeSheet();openProfile('${u}')">${avatar(nameOf(u), 'sm')}<span><b>${esc(nameOf(u))}</b><small>${count[u]} game${count[u] === 1 ? '' : 's'}</small></span></button>`).join('')}</div>` : '<p class="muted" style="font-size:13px">No games played here yet. Post one and be the first.</p>';
+  } catch (e) { console.error(e); box.innerHTML = '<p class="muted" style="font-size:13px">Couldn’t load players right now.</p>' }
+}
+// Pictures are shrunk on the phone before saving (about 1000 px, JPEG), so they load fast and fit the database.
+function shrinkPhoto(file, max = 1000, quality = 0.72) {
+  return new Promise((done, fail) => {
+    const img = new Image(), url = URL.createObjectURL(file);
+    img.onload = () => { const k = Math.min(1, max / Math.max(img.width, img.height)), c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url); let q = quality, out = c.toDataURL('image/jpeg', q); while (out.length > 440000 && q > 0.3) { q -= 0.12; out = c.toDataURL('image/jpeg', q) } done(out) };
+    img.onerror = () => { URL.revokeObjectURL(url); fail(new Error('Not a picture')) }; img.src = url;
+  });
+}
+async function savePhotos(placeId, files) {
+  let n = 0;
+  for (const f of [...files].slice(0, 6)) { try { const data = await shrinkPhoto(f); await addDoc(collection(db, 'places', placeId, 'photos'), { uid: S.uid, name: myName(), data, at: serverTimestamp() }); n++ } catch (e) { console.error(e) } }
+  return n;
+}
+function bindPhotoAdd(p) {
+  const input = $('#ph-add'); if (!input) return;
+  input.onchange = async () => {
+    if (!input.files.length) return; toast('Adding pictures…');
+    const n = await savePhotos(p.id, input.files);
+    if (n && !p.thumb) { try { const r = await getDocs(query(collection(db, 'places', p.id, 'photos'), orderBy('at', 'desc'), limit(1))); const d = r.docs[0]?.data(); if (d) await updateDoc(doc(db, 'places', p.id), { thumb: await thumbOf(d.data) }) } catch (e) { console.error(e) } }
+    toast(n ? `Added ${n} picture${n === 1 ? '' : 's'}.` : 'Couldn’t add those pictures.'); openPlace(p.id);
+  };
+}
+async function thumbOf(dataUrl) { const r = await fetch(dataUrl); return shrinkPhoto(await r.blob(), 240, 0.7) }
+
+function placeMenu(id) {
+  const p = placeById(id); if (!p) return;
+  const items = p.addedBy === S.uid
+    ? [`<button class="create-opt" onclick="addPlace(null,'${id}')"><span class="ic">✎</span><span><b>Edit details</b><small>Name, price, address and more</small></span></button>`, `<button class="create-opt" onclick="deletePlace('${id}')"><span class="ic">✕</span><span><b>Delete this place</b><small>Removes it from the map for everyone</small></span></button>`]
+    : [`<button class="create-opt" onclick="reportSheet('place','${id}','${p.addedBy}','this place')"><span class="ic">⚑</span><span><b>Report this place</b><small>Wrong, fake or inappropriate</small></span></button>`];
+  sheet(`<h2>Options</h2>${items.join('')}<div class="actions"><button class="btn btn-ghost" onclick="openPlace('${id}')">Back</button></div>`);
+}
+function photoMenu(placeId, photoId, uid) {
+  const p = placeById(placeId), can = uid === S.uid || p?.addedBy === S.uid;
+  sheet(`<h2>Picture</h2>${can ? `<button class="create-opt" onclick="deletePhoto('${placeId}','${photoId}')"><span class="ic">✕</span><span><b>Delete picture</b><small>Removes it for everyone</small></span></button>` : ''}${uid !== S.uid ? `<button class="create-opt" onclick="reportSheet('photo','${placeId}/${photoId}','${uid}','this picture')"><span class="ic">⚑</span><span><b>Report picture</b><small>Only the NextMatch team sees reports</small></span></button>` : ''}<div class="actions"><button class="btn btn-ghost" onclick="openPlace('${placeId}')">Back</button></div>`);
+}
+async function deletePhoto(placeId, photoId) { try { await deleteDoc(doc(db, 'places', placeId, 'photos', photoId)); toast('Picture deleted.'); openPlace(placeId) } catch (e) { console.error(e); toast('Couldn’t delete it.') } }
+async function deletePlace(id) { if (!confirmTwice('delplace-' + id, 'Tap Delete again to remove this place for everyone.')) return; try { await deleteDoc(doc(db, 'places', id)); closeSheet(); toast('Place deleted.') } catch (e) { console.error(e); toast('Couldn’t delete it.') } }
+function confirmTwice(key, msg) { if (window._confirm === key) { window._confirm = null; return true } window._confirm = key; toast(msg); setTimeout(() => { if (window._confirm === key) window._confirm = null }, 4000); return false }
+
+// Add (or edit) a court or field: details, a pin on a small map, and pictures.
+async function addPlace(prefill = null, editId = '') {
+  const e = editId ? placeById(editId) : null, v = e || prefill || {};
+  const seg = (name, opts, cur) => `<div class="seg" role="radiogroup">${opts.map(o => `<label><input type="radio" name="${name}" value="${o}" ${cur === o ? 'checked' : ''}><span>${o === 'Paid' ? 'Costs money' : o}</span></label>`).join('')}</div>`;
+  const sp = new Set(v.sports || [(S.me.sports || ['Basketball'])[0]].filter(s => s !== 'Football'));
+  sheet(`<h2>${e ? 'Edit place' : 'Add a court or field'}</h2><p class="muted">Help players find places to play. Everyone can see what you add.</p><form id="apf">
+  <label class="field" for="ap-name"><span>Name</span><input id="ap-name" required minlength="2" maxlength="80" placeholder="Like “Pease Park courts”" value="${esc(v.name || '')}"></label>
+  <div class="two-up"><label class="field" for="ap-kind"><span>Type</span><select id="ap-kind">${PLACE_KINDS.map(k => `<option ${(v.kind || 'Basketball court') === k ? 'selected' : ''}>${k}</option>`).join('')}</select></label>
+  <div class="field"><span>Sports</span><div class="chips" id="ap-sports">${['Basketball', 'Flag football'].map(s => `<button type="button" class="chip ${sp.has(s) ? 'on' : ''}" aria-pressed="${sp.has(s)}" data-s="${s}">${s}</button>`).join('')}</div></div></div>
+  <div class="field"><span>Who can play?</span>${seg('ap-access', ['Public', 'Private'], v.access || 'Public')}</div>
+  <div class="field"><span>Does it cost money to get in?</span>${seg('ap-cost', ['Free', 'Paid'], v.cost || 'Free')}</div>
+  <div class="two-up" id="ap-pricebox" ${v.cost === 'Paid' ? '' : 'hidden'}><label class="field" for="ap-price"><span>Price ($)</span><input id="ap-price" type="number" inputmode="decimal" min="0.5" max="1000" step="0.5" placeholder="5" value="${v.price || ''}"></label><label class="field" for="ap-unit"><span>How often</span><select id="ap-unit">${PRICE_UNITS.map(u => `<option ${v.priceUnit === u ? 'selected' : ''}>${u}</option>`).join('')}</select></label></div>
+  <label class="field" for="ap-addr"><span>Address</span><input id="ap-addr" required minlength="5" maxlength="140" autocomplete="street-address" placeholder="Street, city" value="${esc(v.address || '')}"></label>
+  <div class="field"><span>Where is it? Tap the map to drop the pin.</span><div id="ap-map" class="map-box small"></div><button type="button" class="link" id="ap-here" style="margin-top:6px">⌖ Use my location</button></div>
+  <label class="field" for="ap-notes"><span>Good to know (optional)</span><input id="ap-notes" maxlength="300" placeholder="Lights until 10 pm, bring your own ball…" value="${esc(v.notes || '')}"></label>
+  ${e ? '' : `<div class="field"><span>Pictures (up to 6)</span><label class="btn btn-ghost btn-sm" for="ap-photos" style="width:max-content">${ic('camera')} Choose pictures</label><input id="ap-photos" type="file" accept="image/*" multiple hidden><div class="ph-prev" id="ap-prev"></div></div>`}
+  <p id="ap-err" class="auth-err" hidden></p>
+  <div class="actions"><button type="button" class="btn btn-ghost" onclick="closeSheet()">Cancel</button><button class="btn btn-primary" id="ap-go">${e ? 'Save' : 'Add to the map'}</button></div></form>`, 'addplace');
+  $('#ap-sports').querySelectorAll('.chip').forEach(b => b.onclick = () => { b.classList.toggle('on'); b.setAttribute('aria-pressed', b.classList.contains('on')) });
+  document.querySelectorAll('input[name=ap-cost]').forEach(r => r.onchange = () => { $('#ap-pricebox').hidden = r.value !== 'Paid' || !r.checked });
+  let files = [];
+  $('#ap-photos') && ($('#ap-photos').onchange = ev => { files = [...ev.target.files].slice(0, 6); $('#ap-prev').innerHTML = files.map(f => `<img src="${URL.createObjectURL(f)}" alt="">`).join('') });
+  // Small map to place the pin.
+  let pin = Number.isFinite(v.lat) ? [v.lat, v.lng] : null, L;
+  try {
+    L = await loadLeaflet(); const start = pin || (MAP.map ? [MAP.map.getCenter().lat, MAP.map.getCenter().lng] : await cityCenter());
+    const m = L.map('ap-map', { attributionControl: !!MAP_TILES?.url }).setView(start, pin ? 16 : 13); addTiles(L, m);
+    let mk = pin ? L.marker(pin, { icon: pinIcon(L, v, true) }).addTo(m) : null;
+    const put = ll => { pin = [ll.lat, ll.lng]; if (mk) mk.setLatLng(ll); else mk = L.marker(ll, { icon: pinIcon(L, v, true) }).addTo(m) };
+    m.on('click', ev => put(ev.latlng)); setTimeout(() => m.invalidateSize(), 250);
+    $('#ap-here').onclick = () => navigator.geolocation ? navigator.geolocation.getCurrentPosition(pos => { const ll = L.latLng(pos.coords.latitude, pos.coords.longitude); put(ll); m.setView(ll, 17) }, () => toast('Couldn’t get your location. Tap the map instead.')) : toast('Tap the map instead.');
+  } catch { $('#ap-map').innerHTML = '<p class="muted" style="padding:12px">Couldn’t load the map.</p>' }
+  $('#apf').onsubmit = async ev => {
+    ev.preventDefault(); const err = $('#ap-err'), fail = t => { err.hidden = false; err.textContent = t };
+    const sports = [...document.querySelectorAll('#ap-sports .chip.on')].map(b => b.dataset.s), cost = document.querySelector('input[name=ap-cost]:checked').value, price = cost === 'Paid' ? Math.round(Number($('#ap-price').value) * 100) / 100 : 0;
+    if (!sports.length) return fail('Pick at least one sport.');
+    if (cost === 'Paid' && !(price > 0 && price <= 1000)) return fail('Enter the price in dollars, like 5.');
+    if (!pin) return fail('Tap the map to show where it is.');
+    const d = { name: $('#ap-name').value.trim(), kind: $('#ap-kind').value, sports, access: document.querySelector('input[name=ap-access]:checked').value, cost, price, priceUnit: cost === 'Paid' ? $('#ap-unit').value : '', address: $('#ap-addr').value.trim(), notes: $('#ap-notes').value.trim(), lat: +pin[0].toFixed(6), lng: +pin[1].toFixed(6) };
+    if (d.name.length < 2) return fail('Add the name of the place.');
+    if (d.address.length < 5) return fail('Add the address.');
+    $('#ap-go').disabled = true;
+    try {
+      if (e) { await updateDoc(doc(db, 'places', e.id), d); toast('Saved.'); return openPlace(e.id) }
+      if (files[0]) d.thumb = await shrinkPhoto(files[0], 240, 0.7);
+      const ref = await addDoc(collection(db, 'places'), { ...d, city: myCity(), addedBy: S.uid, addedByName: myName(), createdAt: serverTimestamp() });
+      S.placeCache = { ...S.placeCache, [ref.id]: { id: ref.id, ...d, city: myCity(), addedBy: S.uid, addedByName: myName() } };
+      if (files.length) { toast('Adding pictures…'); await savePhotos(ref.id, files) }
+      toast(d.name + ' is on the map.'); MAP.filter = 'all'; go('map'); openPlace(ref.id);
+    } catch (x) { console.error(x); fail('Couldn’t save. Check your connection and try again.'); $('#ap-go').disabled = false }
+  };
 }
 
 /* ================= Today ================= */
@@ -1475,4 +1663,4 @@ $('#citybtn').onclick = () => openCityPicker();
 let wide = window.innerWidth >= 960; window.addEventListener('resize', () => { if (wide !== (window.innerWidth >= 960)) { wide = !wide; render() } });
 
 // Inline onclick handlers in the templates call these.
-Object.assign(window, { pfTab, closeCreate, openSettings, openCityPicker, openSearch, closeSearch, pickPlayer, pickTeam, pickPlace, pickRecent, removeRecent, clearRecents, SEARCH, acceptChallenge, declineChallenge, createLeague, openLeague, enterLeague, approveEntry, declineEntry, shareLeague, addKid, approveKid, removeKid, go, render, S, routeTo, setCity, pickScorer, cancelPick, openCreate, openGame, joinGame, leaveGame, cancelGame, postGame, respond, newPost, doWorkout, like, deletePost, share, openComments, delComment, follow, openReels, closeOverlay, editMe, doSignOut, openProfile, openThread, startGame, clockToggle, addPts, undoPts, nextPer, finish, closeSB, reopenSB, submitFromSB, closeSheet, interest, createTeam, openTeam, requestJoin, cancelRequest, approve, decline, removeMember, leaveTeam, renameTeam, shareTeam, openNotifs, clearNotifs, enablePush, moreMenu, reportSheet, blockSheet, unblock, manageBlocked });
+Object.assign(window, { mapFilter, openPlace, addPlace, placeMenu, photoMenu, deletePhoto, deletePlace, pfTab, closeCreate, openSettings, openCityPicker, openSearch, closeSearch, pickPlayer, pickTeam, pickPlace, pickRecent, removeRecent, clearRecents, SEARCH, acceptChallenge, declineChallenge, createLeague, openLeague, enterLeague, approveEntry, declineEntry, shareLeague, addKid, approveKid, removeKid, go, render, S, routeTo, setCity, pickScorer, cancelPick, openCreate, openGame, joinGame, leaveGame, cancelGame, postGame, respond, newPost, doWorkout, like, deletePost, share, openComments, delComment, follow, openReels, closeOverlay, editMe, doSignOut, openProfile, openThread, startGame, clockToggle, addPts, undoPts, nextPer, finish, closeSB, reopenSB, submitFromSB, closeSheet, interest, createTeam, openTeam, requestJoin, cancelRequest, approve, decline, removeMember, leaveTeam, renameTeam, shareTeam, openNotifs, clearNotifs, enablePush, moreMenu, reportSheet, blockSheet, unblock, manageBlocked });
