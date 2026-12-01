@@ -114,6 +114,9 @@ await t('nobody joins a declined challenge', assertFails(updateDoc(doc(D, 'games
 await t('team challenge to North Loop', assertSucceeds(setDoc(doc(A, 'games/c3'), game('alice', { format: '3v3', homeTeamId: 't1', homeTeamName: 'Eastside', awayTeamId: 't2', awayTeamName: 'North Loop' }))));
 await t('carol (not North Loop captain) cannot decline', assertFails(updateDoc(doc(C, 'games/c3'), { status: 'declined', responseBy: 'carol' })));
 await t('North Loop captain declines', assertSucceeds(updateDoc(doc(B, 'games/c3'), { status: 'declined', responseBy: 'bob' })));
+await t('search players by name', assertSucceeds(getDocs(query(collection(B, 'users'), where('name', '>=', 'Ali'), where('name', '<', 'Ali\uf8ff'), limit(8)))));
+await t('search teams by name', assertSucceeds(getDocs(query(collection(B, 'teams'), where('name', '>=', 'East'), where('name', '<', 'East\uf8ff'), limit(8)))));
+await t('signed-out cannot search players', assertFails(getDocs(query(collection(anon, 'users'), where('name', '>=', 'Ali'), limit(8)))));
 await t('challenge query', assertSucceeds(getDocs(query(collection(B, 'games'), where('challengedUid', '==', 'bob')))));
 
 console.log('— Results');

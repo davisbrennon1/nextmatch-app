@@ -37,6 +37,7 @@ const I = {
   feed: '<rect x="4" y="3" width="16" height="18" rx="3"/><path d="m10 8.5 5 3.5-5 3.5z"/>',
   me: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
   msg: '<path d="M4 5h16v11H9l-5 4z"/>',
+  search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-4.5-4.5"/>',
   swords: '<path d="m5 3 14 18M19 3 5 21"/>',
   whistle: '<circle cx="9" cy="14" r="5"/><path d="M13 11h8v4h-6M9 9V5"/>',
   camera: '<path d="M4 7h4l2-3h4l2 3h4v12H4z"/><circle cx="12" cy="13" r="4"/>',
@@ -656,6 +657,7 @@ function postGame(vs = '', vsTeam = '', leagueId = '', vsUid = '', preset = null
   $('#pgl').onchange = () => { lid = $('#pgl').value; fill() };
   fill();
   const venueBox = bindVenueField('pgv', myCity(), () => $('#pgs').value);
+  if (preset?.venue) $('#pgv').value = preset.venue.name;
   $('#pg').onsubmit = async e => {
     e.preventDefault(); const when = new Date($('#pgd').value), venue = $('#pgv').value.trim(), err = $('#pgerr');
     if (venue.length < 2) { err.hidden = false; err.textContent = 'Add where you’re playing.'; return }
@@ -666,7 +668,7 @@ function postGame(vs = '', vsTeam = '', leagueId = '', vsUid = '', preset = null
     $('#pggo').disabled = true;
     try {
       const g = { hostUid: S.uid, hostName: myName(), sport: $('#pgs').value, format: $('#pgf').value, need: $('#pgn').value, venue, city: myCity(), when: Timestamp.fromDate(when), home: [S.uid], away: [], players: [S.uid], status: 'open', createdAt: serverTimestamp() };
-      const spot = venueBox.picked(); if (spot) Object.assign(g, { venueLat: spot.lat, venueLng: spot.lng });
+      const spot = venueBox.picked() || (preset?.venue && venue === preset.venue.name && Number.isFinite(preset.venue.lat) ? preset.venue : null); if (spot) Object.assign(g, { venueLat: spot.lat, venueLng: spot.lng });
       if (ht) Object.assign(g, { homeTeamId: ht, homeTeamName: S.teamCache[ht].name });
       if (at) Object.assign(g, { awayTeamId: at, awayTeamName: L ? L.teamNames?.[at] || 'Team' : S.teamCache[at].name });
       if (L) Object.assign(g, { leagueId: L.id, leagueName: L.name });
@@ -674,6 +676,65 @@ function postGame(vs = '', vsTeam = '', leagueId = '', vsUid = '', preset = null
       await addDoc(collection(db, 'games'), g); closeSheet(); go('play', { play: 'games', sport: 'All', fmt: 'All' }); toast(g.challengedUid ? 'Challenge sent to ' + vs.split(' ')[0] + '.' : at && !L ? 'Challenge sent to ' + g.awayTeamName + '.' : 'Game posted.');
     } catch (x) { console.error(x); err.hidden = false; err.textContent = 'Couldn’t post the game. Check your connection and try again.'; $('#pggo').disabled = false }
   };
+}
+
+/* ================= Search: courts and fields, players, teams ================= */
+// Players and teams: everyone in your city (already loaded) plus anyone whose name starts with what you typed.
+// Courts and fields: the places list for your city.
+const SEARCH = { q: '', kind: 'all', remote: {}, venues: [] };
+const titleCase = s => s.replace(/(^|\s)(\S)/g, (m, a, b) => a + b.toUpperCase());
+async function remoteNames(coll, q) {
+  const key = coll + ':' + q; if (key in SEARCH.remote) return SEARCH.remote[key];
+  const start = titleCase(q);
+  try { const r = await getDocs(query(collection(db, coll), where('name', '>=', start), where('name', '<', start + ''), limit(8))); return SEARCH.remote[key] = r.docs.map(d => ({ id: d.id, ...d.data() })) }
+  catch (e) { console.error(e); return [] }
+}
+const hit = (q, ...fields) => { const words = q.split(/\s+/).filter(Boolean); const hay = fields.filter(Boolean).join(' ').toLowerCase(); return words.every(w => hay.includes(w)) };
+const rank = (q, name) => (name.toLowerCase().startsWith(q) ? 0 : 1);
+function openSearch(kind = 'all') {
+  SEARCH.kind = kind;
+  sheet(`<div class="search-top"><label class="search-box" for="sq">${ic('search')}<input id="sq" type="search" placeholder="Courts, fields, players or teams" autocomplete="off" enterkeyhint="search" value="${esc(SEARCH.q)}" aria-label="Search"></label></div><div class="chips search-kinds" role="tablist">${[['all', 'All'], ['places', 'Courts & fields'], ['players', 'Players'], ['teams', 'Teams']].map(([k, l]) => `<button class="chip ${SEARCH.kind === k ? 'on' : ''}" data-k="${k}" role="tab" aria-selected="${SEARCH.kind === k}">${l}</button>`).join('')}</div><div id="sres" aria-live="polite"></div>`, 'search');
+  const input = $('#sq'); setTimeout(() => input.focus(), 50);
+  let timer; input.oninput = () => { clearTimeout(timer); timer = setTimeout(() => { SEARCH.q = input.value; drawSearch() }, 180) };
+  document.querySelectorAll('.search-kinds .chip').forEach(b => b.onclick = () => { SEARCH.kind = b.dataset.k; document.querySelectorAll('.search-kinds .chip').forEach(c => { c.classList.toggle('on', c === b); c.setAttribute('aria-selected', c === b) }); drawSearch() });
+  loadVenues(myCity()).then(v => { SEARCH.venues = v; drawSearch() }).catch(() => { SEARCH.venues = null; drawSearch() });
+  drawSearch();
+}
+async function drawSearch() {
+  const box = $('#sres'); if (!box) return;
+  const q = SEARCH.q.trim().toLowerCase(), k = SEARCH.kind, want = x => k === 'all' || k === x, cap = k === 'all' ? 4 : 20;
+  const placeRow = (v, i) => `<button class="s-row" onclick="openVenue(${i})"><span class="s-ic">${VENUE_ICON[v.kind] || '★'}</span><span><b>${esc(v.name)}</b><small>${esc(v.kind)}${v.park && !v.name.includes(v.park) ? ' · ' + esc(v.park) : ''}${v.lit ? ' · Lights' : ''}</small></span><em>›</em></button>`;
+  const venues = SEARCH.venues || [];
+  if (!q) {
+    box.innerHTML = want('places') ? `<div class="label s-head">Courts & fields in ${esc(myCity())}</div>${SEARCH.venues === null ? '<p class="muted s-note">Couldn’t load places right now.</p>' : venues.length ? venues.slice(0, k === 'all' ? 6 : 30).map(v => placeRow(v, venues.indexOf(v))).join('') : '<p class="muted s-note">Loading places…</p>'}` : `<p class="muted s-note">Type a name to search ${k === 'players' ? 'players' : 'teams'}.</p>`;
+    if (want('places') && k === 'all') box.innerHTML += '<p class="muted s-note">Type a name to search players and teams too.</p>';
+    return;
+  }
+  const places = want('places') ? venues.map((v, i) => [v, i]).filter(([v]) => hit(q, v.name, v.park, v.kind, (v.sports || []).join(' '))).sort((a, b) => rank(q, a[0].name) - rank(q, b[0].name)) : [];
+  const localP = want('players') ? S.players.filter(p => hit(q, p.name)) : [], localT = want('teams') ? S.teams.filter(t => hit(q, t.name, t.sport)) : [];
+  const render = (rp = [], rt = []) => {
+    const merge = (a, b) => { const m = new Map(); [...a, ...b].forEach(x => m.set(x.id, x)); return [...m.values()] };
+    const players = merge(localP, rp).filter(p => ok(p.id)).sort((a, b) => rank(q, a.name) - rank(q, b.name) || (b.rp || 0) - (a.rp || 0));
+    const teams = merge(localT, rt).filter(t => ok(t.captainUid)).sort((a, b) => rank(q, a.name) - rank(q, b.name));
+    const sec = (title, rows, all) => rows.length ? `<div class="label s-head">${title}${k === 'all' && rows.length > cap ? `<button class="link" onclick="SEARCH.kind='${all}';openSearch('${all}')">See all ${rows.length} →</button>` : ''}</div>${rows.slice(0, cap).join('')}` : '';
+    const html = sec('Courts & fields', places.map(([v, i]) => placeRow(v, i)), 'places')
+      + sec('Players', players.map(p => `<button class="s-row" onclick="closeSheet();openProfile('${p.id}')">${avatar(p.name)}<span><b>${esc(p.name)}${p.id === S.uid ? ' (you)' : ''}</b><small>${esc(p.city || '')} · ${esc((p.sports || []).join(' · '))}</small></span><em class="mono">${(p.rp || 0).toLocaleString()} pts</em></button>`), 'players')
+      + sec('Teams', teams.map(t => `<button class="s-row ${sportCls(t.sport)}" onclick="closeSheet();openTeam('${t.id}')"><span class="s-ic team">${ic('users')}</span><span><b>${esc(t.name)}</b><small>${esc(t.sport)} · ${esc(t.city)} · ${t.members.length} player${t.members.length === 1 ? '' : 's'}</small></span><em>›</em></button>`), 'teams');
+    box.innerHTML = html || `<p class="muted s-note">Nothing matches “${esc(SEARCH.q.trim())}”${k === 'places' ? ` in ${esc(myCity())}` : ''}. Check the spelling or try fewer letters.</p>`;
+  };
+  render();
+  if (q.length >= 2 && (want('players') || want('teams'))) {
+    const [rp, rt] = await Promise.all([want('players') ? remoteNames('users', q) : [], want('teams') ? remoteNames('teams', q) : []]);
+    if (SEARCH.q.trim().toLowerCase() === q && SEARCH.kind === k && $('#sres')) render(rp, rt);
+  }
+}
+function openVenue(i) {
+  const v = (SEARCH.venues || [])[i]; if (!v) return;
+  const near = g => g.venue.toLowerCase() === v.name.toLowerCase() || (Number.isFinite(g.venueLat) && milesBetween(g.venueLat, g.venueLng, v.lat, v.lng) < 0.15);
+  const games = S.games.filter(g => g.status === 'open' && toDate(g.when) >= new Date() && ok(g.hostUid) && near(g)).slice(0, 6);
+  const sport = (v.sports || []).find(s => SPORTS.includes(s)) || (S.me.sports || [])[0];
+  window._venue = v;
+  sheet(`<button class="link" onclick="openSearch(SEARCH.kind)">‹ Back to search</button><div class="label" style="margin-top:14px">${VENUE_ICON[v.kind] || '★'} ${esc(v.kind)}</div><h2 style="margin-top:6px">${esc(v.name)}</h2><div style="display:grid;gap:4px;font-size:14px;margin-top:10px">${v.park && !v.name.includes(v.park) ? `<span>In ${esc(v.park)}</span>` : ''}${v.address ? `<span>⌖ ${esc(v.address)}</span>` : ''}<span>${[(v.sports || []).join(' and '), v.count > 1 ? v.count + ' courts' : '', v.lit ? 'Has lights' : ''].filter(Boolean).join(' · ')}</span><a class="link" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(v.lat + ',' + v.lng)}" target="_blank" rel="noopener">Directions ↗</a></div><div class="sec" style="margin-top:18px"><h2 style="font-size:20px">Upcoming games here</h2></div>${games.length ? `<div class="games">${games.map(gameRow).join('')}</div>` : '<div class="empty">No games posted here yet.</div>'}<div class="actions"><button class="btn btn-ghost" onclick="closeSheet()">Close</button><button class="btn btn-primary" onclick="postGame('','','','',{sport:'${sport}',venue:window._venue})">＋ Post a game here</button></div>`);
 }
 
 /* ================= Today ================= */
@@ -1261,8 +1322,10 @@ function closeSB() { pauseQ(); G = null; closeOverlay() }
 /* ================= Header and startup ================= */
 $('#btn-msg').onclick = () => { S.thread = null; go('messages') };
 $('#btn-bell').onclick = () => openNotifs();
+$('#btn-search').innerHTML = ic('search') + '<span>Search courts, players, teams</span>';
+$('#btn-search').onclick = () => openSearch();
 $('#citybtn').onclick = () => openCityPicker();
 let wide = window.innerWidth >= 960; window.addEventListener('resize', () => { if (wide !== (window.innerWidth >= 960)) { wide = !wide; render() } });
 
 // Inline onclick handlers in the templates call these.
-Object.assign(window, { acceptChallenge, declineChallenge, createLeague, openLeague, enterLeague, approveEntry, declineEntry, shareLeague, addKid, approveKid, removeKid, go, render, S, routeTo, setCity, pickScorer, cancelPick, openCreate, openGame, joinGame, leaveGame, cancelGame, postGame, respond, newPost, doWorkout, like, deletePost, share, openComments, delComment, follow, openReels, closeOverlay, editMe, doSignOut, openProfile, openThread, startGame, clockToggle, addPts, undoPts, nextPer, finish, closeSB, reopenSB, submitFromSB, closeSheet, interest, createTeam, openTeam, requestJoin, cancelRequest, approve, decline, removeMember, leaveTeam, renameTeam, shareTeam, openNotifs, clearNotifs, enablePush, moreMenu, reportSheet, blockSheet, unblock, manageBlocked });
+Object.assign(window, { openSearch, openVenue, SEARCH, acceptChallenge, declineChallenge, createLeague, openLeague, enterLeague, approveEntry, declineEntry, shareLeague, addKid, approveKid, removeKid, go, render, S, routeTo, setCity, pickScorer, cancelPick, openCreate, openGame, joinGame, leaveGame, cancelGame, postGame, respond, newPost, doWorkout, like, deletePost, share, openComments, delComment, follow, openReels, closeOverlay, editMe, doSignOut, openProfile, openThread, startGame, clockToggle, addPts, undoPts, nextPer, finish, closeSB, reopenSB, submitFromSB, closeSheet, interest, createTeam, openTeam, requestJoin, cancelRequest, approve, decline, removeMember, leaveTeam, renameTeam, shareTeam, openNotifs, clearNotifs, enablePush, moreMenu, reportSheet, blockSheet, unblock, manageBlocked });
