@@ -11,6 +11,8 @@ const venues = require('./venues');
 
 setGlobalOptions({ region: 'us-central1', maxInstances: 10 });
 
+exports.gameCreated = onDocumentCreated('games/{gid}', ev => lib.onGameCreated(ev.data.data(), ev.data.ref));
+
 exports.gameUpdated = onDocumentUpdated('games/{gid}', ev =>
   lib.onGameUpdated(ev.data.before.data(), ev.data.after.data(), ev.data.after.ref));
 

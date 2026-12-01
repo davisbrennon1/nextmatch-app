@@ -138,6 +138,8 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
 .fmt small{display:block;font:600 10px var(--mono);color:var(--muted);letter-spacing:.8px;margin-top:3px}
 .game h3{font-size:19px}
 .game .sub{font-size:13px;color:var(--muted);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chal{grid-template-columns:62px minmax(0,1fr)}.chal .row{grid-column:2;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.quick{display:grid;gap:14px}.quick-row{display:grid;gap:8px}.quick-row .label{color:var(--sport)}.qc{border-color:var(--sport);color:var(--ink);font-weight:700;min-width:54px;justify-content:center}.qc:hover{background:var(--sport);color:#fff}
 .game .right{text-align:right;display:grid;gap:6px;justify-items:end}
 .time{font:600 13px var(--mono)}
 .rp{font:700 12px var(--body);color:var(--gold)}
@@ -363,7 +365,7 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
   h1{font-size:38px}
   .hl-grid{grid-template-columns:repeat(2,1fr)}.hl-grid .hl:nth-child(3){display:none}
   .ticket{grid-template-columns:minmax(0,1fr)}.ticket .stub{flex-direction:row;gap:10px;border-left:0;border-top:2px dashed color-mix(in srgb,var(--bg) 30%,transparent);justify-content:flex-start;padding:12px 20px}.ticket .stub b{font-size:28px}.ticket::before,.ticket::after{display:none}
-  .game{grid-template-columns:50px minmax(0,1fr) auto;gap:10px;padding:12px 14px}.fmt{font-size:24px}
+  .game{grid-template-columns:50px minmax(0,1fr) auto;gap:10px;padding:12px 14px}.chal{grid-template-columns:50px minmax(0,1fr)}.fmt{font-size:24px}
   .tour{grid-template-columns:84px minmax(0,1fr)}
   .pcard h1{font-size:38px}.pcard .num{font-size:110px}
   .pcard .pc-stats b{font-size:21px}

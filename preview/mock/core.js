@@ -202,6 +202,7 @@ const human = () => auth.currentUser?.uid;
 const later = (ms, fn) => setTimeout(fn, ms);
 function trigger(path, before, after) {
   const seg = path.split('/');
+  if (seg[0] === 'games' && seg.length === 2 && !before && after) gameCreated(path, after);
   if (seg[0] === 'games' && seg.length === 2 && before && after) gameChanged(path, before, after);
   if (seg[0] === 'teams' && seg[2] === 'requests' && seg.length === 4 && !before && after) joinRequested(seg[1], seg[3], after);
   if (seg[0] === 'conversations' && seg[2] === 'messages' && !before && after) messageSent(seg[1], after);
@@ -223,9 +224,22 @@ function kidAdded(tid, kid, k) {
   notify([t.captainUid], { type: 'team', title: `${k.parentName} added ${k.name} to ${t.name}`, body: 'Open the team to approve the player.', link: 'team/' + tid });
   if (BOTS.has(t.captainUid) && t.captainUid !== human()) later(2500, () => { const d = get(`teams/${tid}/kids/${kid}`); if (d) put(`teams/${tid}/kids/${kid}`, { ...d, status: 'approved' }) });
 }
+// Mirrors onGameCreated: a challenge to a player or a team reaches them. Sample players answer after a moment.
+function gameCreated(path, g) {
+  if (g.leagueId) return;
+  const id = path.split('/')[1], link = 'game/' + id, body = `${g.format} ${g.sport} at ${g.venue}, ${whenText(g)}. Open it to accept or decline.`;
+  const t = !g.challengedUid && g.awayTeamId && get('teams/' + g.awayTeamId), to = g.challengedUid || t?.captainUid; if (!to) return;
+  notify([to], { type: 'challenge', title: g.challengedUid ? `${g.hostName} challenged you` : `${g.homeTeamName || g.hostName} challenged ${t.name}`, body, link });
+  if (BOTS.has(to) && to !== human()) later(3000, () => {
+    const now = get(path); if (!now || now.status !== 'open' || now.away.length) return;
+    const after = to === 'sam' ? { ...now, status: 'declined', responseBy: to } : { ...now, away: [to], players: [...now.players, to] };
+    put(path, after); trigger(path, now, after);
+  });
+}
 function gameChanged(path, b, g) {
   const id = path.split('/')[1], link = 'game/' + id, title = `${g.format} at ${g.venue}`;
   (g.players || []).filter(u => !(b.players || []).includes(u) && u !== g.hostUid).forEach(u => notify([g.hostUid], { type: 'join', title: `${nameOf(u)} joined your game`, body: `${title}, ${whenText(g)}. ${g.players.length} in so far.`, link }));
+  if (b.status === 'open' && g.status === 'declined') notify([g.hostUid], { type: 'challenge', title: `${nameOf(g.responseBy)} declined your challenge`, body: `${title}, ${whenText(g)}. Try another time or challenge someone else.`, link });
   if (b.status !== 'reported' && g.status === 'reported') {
     const r = g.report, other = r.side === 'home' ? g.away : g.home;
     notify(other, { type: 'confirm', title: 'Confirm the final score', body: `${nameOf(r.by)} reported ${sideName(g, 'home')} ${r.home}, ${sideName(g, 'away')} ${r.away}. Confirm it or dispute it.`, link });
@@ -349,6 +363,10 @@ function seed() {
   game('pickup3', { hostUid: 'tyler', hostName: 'Tyler Brooks', format: '3v3', need: 'Need players', venue: 'Pan Am Recreation Center', when: at(0, 23, 30) > Timestamp.fromMillis(now + H) ? at(0, 23, 30) : at(1, 19), home: ['tyler', 'sam'], away: ['devin'] });
   game('teamgame', { hostUid: 'you', hostName: 'Jordan Davis', format: '3v3', need: 'Team challenge', venue: 'Pan Am Recreation Center', when: at(2, 18), home: ['you', 'tyler'], away: ['marcus'], homeTeamId: 'eastside', homeTeamName: 'Eastside Buckets', awayTeamId: 'northloop', awayTeamName: 'North Loop Ballers' });
   game('outlaws', { sport: 'Flag football', hostUid: 'riley', hostName: 'Riley Ortiz', format: '5v5', need: 'Need players', venue: 'Zilker Metropolitan Park', when: at(1, 10), home: ['riley', 'andre'] });
+  // Challenges waiting for you on the Today page: one to you by name, one to your team.
+  game('chal-marcus', { hostUid: 'marcus', hostName: 'Marcus Williams', format: '1v1', need: 'Challenge: Jordan Davis', venue: 'Pease Park Courts', when: at(1, 18, 30), home: ['marcus'], challengedUid: 'you', createdAt: ts(now - 2 * H) });
+  game('chal-flag', { sport: 'Flag football', hostUid: 'chris', hostName: 'Chris Evans', format: '1v1', need: 'Challenge: Jordan Davis', venue: 'Zilker Metropolitan Park', when: at(2, 17), home: ['chris'], challengedUid: 'you', createdAt: ts(now - 5 * H) });
+  game('chal-team', { hostUid: 'marcus', hostName: 'Marcus Williams', format: '3v3', need: 'Team challenge', venue: 'Givens District Park', when: at(3, 19), home: ['marcus', 'devin'], homeTeamId: 'northloop', homeTeamName: 'North Loop Ballers', awayTeamId: 'eastside', awayTeamName: 'Eastside Buckets', createdAt: ts(now - 6 * H) });
   game('devin2v2', { hostUid: 'devin', hostName: 'Devin Carter', format: '2v2', need: 'Open challenge', venue: 'Givens District Park', when: at(3, 18), home: ['devin'] });
   game('dallas1', { city: 'Dallas, TX', hostUid: 'kendra', hostName: 'Kendra Reed', format: '2v2', need: 'Need players', venue: 'Fair Park Courts', when: at(1, 18), home: ['kendra', 'jaylen'] });
   game('houston1', { city: 'Houston, TX', sport: 'Flag football', hostUid: 'omar', hostName: 'Omar Haddad', format: '5v5', need: 'Open challenge', venue: 'Memorial Park', when: at(2, 10), home: ['omar', 'lucia'] });
@@ -406,6 +424,7 @@ function seed() {
   game('fh-next', { hostUid: 'you', hostName: 'Jordan Davis', format: '5v5', need: 'Season game', venue: 'Pan American Recreation Center', when: at(4, 19), home: ['you', 'tyler', 'sam'], away: ['marcus', 'devin'], homeTeamId: 'eastside', homeTeamName: 'Eastside Buckets', awayTeamId: 'northloop', awayTeamName: 'North Loop Ballers', leagueId: 'fallhoops', leagueName: 'ATX Fall Hoops League' });
   game('yfb-now', { sport: 'Football', hostUid: 'you', hostName: 'Jordan Davis', format: '11v11', need: 'Season game', venue: 'House Park', when: ts(now - 4 * H), home: ['you'], away: ['marcus'], homeTeamId: 'eagles12', homeTeamName: 'Eastside Eagles 12U', awayTeamId: 'panthers12', awayTeamName: 'North Austin Panthers 12U', leagueId: 'youthfb12', leagueName: 'Austin Youth Football 12U' });
   game('yfb-last', { sport: 'Football', hostUid: 'marcus', hostName: 'Marcus Williams', format: '11v11', need: 'Season game', venue: 'House Park', when: ts(now - 7 * D), home: ['marcus'], away: ['you'], homeTeamId: 'panthers12', homeTeamName: 'North Austin Panthers 12U', awayTeamId: 'eagles12', awayTeamName: 'Eastside Eagles 12U', leagueId: 'youthfb12', leagueName: 'Austin Youth Football 12U', status: 'final', awarded: true, report: { by: 'marcus', side: 'home', home: 14, away: 21, at: ts(now - 7 * D) }, final: { home: 14, away: 21, winner: 'away', pts: 100, earned: { home: 14, away: 121 }, players: {}, youth: true } });
+  n('n5', 'challenge', 'Marcus Williams challenged you', '1v1 Basketball at Pease Park Courts. Open it to accept or decline.', 'game/chal-marcus', false, 2 * H);
   n('n4', 'team', 'Chris Evans added Leo M. to Eastside Eagles 12U', 'Open the team to approve the player.', 'team/eagles12', false, H);
   const wk = (() => { const d = new Date(now); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return d.toISOString().slice(0, 10) })();
   put(`users/you/workouts/${wk}_handles`, { challenge: 'handles', week: wk, fp: 75, at: ts(now - 2 * H) });

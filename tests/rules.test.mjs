@@ -99,6 +99,23 @@ await t('carol (Eastside) joins home', assertSucceeds(updateDoc(doc(C, 'games/g2
 await t('dave (no team) cannot join a team side', assertFails(updateDoc(doc(D, 'games/g2'), { away: arrayUnion('dave'), players: arrayUnion('dave') })));
 await t('bob (North Loop) joins away', assertSucceeds(updateDoc(doc(B, 'games/g2'), { away: arrayUnion('bob'), players: arrayUnion('bob') })));
 
+console.log('— Challenges');
+await t('alice challenges bob by name', assertSucceeds(setDoc(doc(A, 'games/c1'), game('alice', { challengedUid: 'bob', need: 'Challenge: bob' }))));
+await t('challenging yourself refused', assertFails(setDoc(doc(A, 'games/cx'), game('alice', { challengedUid: 'alice' }))));
+await t('challenging a made-up player refused', assertFails(setDoc(doc(A, 'games/cx'), game('alice', { challengedUid: 'nobody' }))));
+await t('dave cannot take bob’s challenge spot', assertFails(updateDoc(doc(D, 'games/c1'), { away: arrayUnion('dave'), players: arrayUnion('dave') })));
+await t('dave cannot decline bob’s challenge', assertFails(updateDoc(doc(D, 'games/c1'), { status: 'declined', responseBy: 'dave' })));
+await t('host cannot mark own challenge declined', assertFails(updateDoc(doc(A, 'games/c1'), { status: 'declined', responseBy: 'alice' })));
+await t('bob accepts by joining', assertSucceeds(updateDoc(doc(B, 'games/c1'), { away: arrayUnion('bob'), players: arrayUnion('bob') })));
+await t('cannot decline after accepting', assertFails(updateDoc(doc(B, 'games/c1'), { status: 'declined', responseBy: 'bob' })));
+await t('alice challenges bob again', assertSucceeds(setDoc(doc(A, 'games/c2'), game('alice', { challengedUid: 'bob' }))));
+await t('bob declines', assertSucceeds(updateDoc(doc(B, 'games/c2'), { status: 'declined', responseBy: 'bob' })));
+await t('nobody joins a declined challenge', assertFails(updateDoc(doc(D, 'games/c2'), { home: arrayUnion('dave'), players: arrayUnion('dave') })));
+await t('team challenge to North Loop', assertSucceeds(setDoc(doc(A, 'games/c3'), game('alice', { format: '3v3', homeTeamId: 't1', homeTeamName: 'Eastside', awayTeamId: 't2', awayTeamName: 'North Loop' }))));
+await t('carol (not North Loop captain) cannot decline', assertFails(updateDoc(doc(C, 'games/c3'), { status: 'declined', responseBy: 'carol' })));
+await t('North Loop captain declines', assertSucceeds(updateDoc(doc(B, 'games/c3'), { status: 'declined', responseBy: 'bob' })));
+await t('challenge query', assertSucceeds(getDocs(query(collection(B, 'games'), where('challengedUid', '==', 'bob')))));
+
 console.log('— Results');
 await admin(db => setDoc(doc(db, 'games/g3'), { ...game('alice', { format: '2v2' }), home: ['alice', 'carol'], away: ['bob'], players: ['alice', 'carol', 'bob'] }));
 const report = (by, side, h, a) => ({ status: 'reported', report: { by, side, home: h, away: a, at: serverTimestamp() } });
@@ -154,6 +171,7 @@ await t('alice blocks bob', assertSucceeds(setDoc(doc(A, 'users/alice/blocked/bo
 await t('bob cannot see alice’s block list', assertFails(getDoc(doc(B, 'users/alice/blocked/bob'))));
 await t('blocked bob cannot message alice', assertFails(addDoc(collection(B, 'conversations', cid, 'messages'), { uid: 'bob', text: 'hey', at: serverTimestamp() })));
 await t('blocked bob cannot bump the convo', assertFails(setDoc(doc(B, 'conversations', cid), convo('bob', 'hey'), { merge: true })));
+await t('blocked bob cannot challenge alice', assertFails(setDoc(doc(B, 'games/cb'), game('bob', { challengedUid: 'alice' }))));
 await t('blocked bob cannot comment on alice’s post', assertFails(addDoc(collection(B, 'posts/p1/comments'), { uid: 'bob', name: 'Bob', text: 'hey', at: serverTimestamp() })));
 await t('carol can still message alice', assertSucceeds(addDoc(collection(C, 'conversations', 'alice_carol', 'messages'), { uid: 'carol', text: 'hi', at: serverTimestamp() })));
 await t('alice unblocks bob', assertSucceeds(deleteDoc(doc(A, 'users/alice/blocked/bob'))));

@@ -88,6 +88,15 @@ check('an old season’s totals restart with the new game', er4.seasonKey !== '1
 check('a second game this season adds to the season total', dv4.seasonRp === 20 + 121 && dv4.seasonWins === 1, JSON.stringify([dv4.seasonRp, dv4.seasonWins]));
 check('fallback points are not added to career totals', ((await read('users/dave')).scored || 0) === daveScoredBefore, JSON.stringify(await read('users/dave')));
 
+console.log('— Challenges');
+check('team challenge tells the other captain', !!(await waitFor(async () => (await notifs('bob')).find(n => n.type === 'challenge' && /Eastside challenged North Loop/.test(n.title)))));
+await setDoc(doc(as('dave'), 'games/ch1'), { hostUid: 'dave', hostName: 'Dave', sport: 'Basketball', format: '1v1', need: 'Challenge: Erin', venue: 'Givens', city: 'Austin', when, home: ['dave'], away: [], players: ['dave'], status: 'open', challengedUid: 'erin', createdAt: serverTimestamp() });
+const chN = await waitFor(async () => (await notifs('erin')).find(n => n.type === 'challenge'));
+check('challenged player is told', !!chN && chN.title === 'Dave challenged you' && chN.link === 'game/ch1', JSON.stringify(chN));
+await updateDoc(doc(as('erin'), 'games/ch1'), { status: 'declined', responseBy: 'erin' });
+const decN = await waitFor(async () => (await notifs('dave')).find(n => n.type === 'challenge'));
+check('host is told about a decline', !!decN && /Erin declined your challenge/.test(decN.title), JSON.stringify(decN));
+
 console.log('— Reported posts');
 await setDoc(doc(as('erin'), 'posts/p1'), { uid: 'erin', name: 'Erin', city: 'Austin', kind: 'Highlight', caption: 'spam spam', sport: 'Basketball', art: 'ball', mediaUrl: null, mediaType: null, likedBy: [], createdAt: serverTimestamp() });
 const rep = by => addDoc(collection(as(by), 'reports'), { by, targetType: 'post', targetId: 'p1', targetUid: 'erin', reason: 'Spam or scam', details: '', at: serverTimestamp() });

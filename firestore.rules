@@ -192,7 +192,11 @@ service cloud.firestore {
 
       allow read: if signedIn();
       allow create: if signedIn()
-        && data().keys().hasOnly(['hostUid', 'hostName', 'sport', 'format', 'need', 'venue', 'venueLat', 'venueLng', 'city', 'when', 'home', 'away', 'players', 'status', 'homeTeamId', 'homeTeamName', 'awayTeamId', 'awayTeamName', 'leagueId', 'leagueName', 'createdAt'])
+        && data().keys().hasOnly(['hostUid', 'hostName', 'sport', 'format', 'need', 'venue', 'venueLat', 'venueLng', 'city', 'when', 'home', 'away', 'players', 'status', 'homeTeamId', 'homeTeamName', 'awayTeamId', 'awayTeamName', 'leagueId', 'leagueName', 'challengedUid', 'createdAt'])
+        // A challenge to one player by name: a real player who isn't you and hasn't blocked you.
+        && (!('challengedUid' in data()) || (data().challengedUid is string && data().challengedUid != me()
+            && data().get('leagueId', null) == null
+            && exists(/databases/$(database)/documents/users/$(data().challengedUid)) && !blockedBy(data().challengedUid)))
         // Season or tournament games: both teams must be in it, playing its sport.
         && (data().get('leagueId', null) == null || (str(data().leagueName, 1, 60)
             && data().homeTeamId in leagueDoc(data().leagueId).teamIds && data().awayTeamId in leagueDoc(data().leagueId).teamIds
@@ -219,10 +223,19 @@ service cloud.firestore {
           && toggledSelf('players')
           && data().home.size() <= size() && data().away.size() <= size()
           && ((added('home') == [me()].toSet() && same('away') && inTeam(resource.data.get('homeTeamId', null)))
-            || (added('away') == [me()].toSet() && same('home') && inTeam(resource.data.get('awayTeamId', null)))
+            || (added('away') == [me()].toSet() && same('home') && inTeam(resource.data.get('awayTeamId', null))
+                // A challenged player gets first claim on the other side.
+                && (resource.data.get('challengedUid', null) == null || resource.data.away.size() > 0 || me() == resource.data.challengedUid))
             || (me() != resource.data.hostUid
                 && ((removed('home') == [me()].toSet() && same('away'))
                   || (removed('away') == [me()].toSet() && same('home'))))))
+        // The challenged player (or the challenged team's captain) says no before anyone has taken the other side.
+        || (resource.data.status == 'open'
+          && changedOnly(['status', 'responseBy'])
+          && data().status == 'declined' && data().responseBy == me()
+          && resource.data.away.size() == 0 && resource.data.get('leagueId', null) == null
+          && (resource.data.get('challengedUid', null) == me()
+            || (resource.data.get('awayTeamId', null) != null && teamDoc(resource.data.awayTeamId).captainUid == me())))
         // After start time, a player reports the final score for both sides to see.
         || (resource.data.status in ['open', 'disputed']
           && changedOnly(['status', 'report', 'responseBy'])

@@ -128,12 +128,26 @@ async function awardResult(ref) {
   });
 }
 
+// A new game that names an opponent: tell the challenged player, or the challenged team's captain.
+async function onGameCreated(g, ref) {
+  if (g.leagueId) return;
+  const link = `game/${ref.id}`, body = `${g.format} ${g.sport} at ${g.venue}, ${when(g)}. Open it to accept or decline.`;
+  if (g.challengedUid) return notify([g.challengedUid], { type: 'challenge', title: `${g.hostName} challenged you`, body, link });
+  if (g.awayTeamId) {
+    const t = (await db().doc(`teams/${g.awayTeamId}`).get()).data();
+    if (t) await notify([t.captainUid], { type: 'challenge', title: `${g.homeTeamName || g.hostName} challenged ${t.name}`, body, link });
+  }
+}
+
 async function onGameUpdated(before, after, ref) {
   const g = after, link = `game/${ref.id}`, title = `${g.format} at ${g.venue}`;
   const labels = { home: await sideLabel(g, 'home'), away: await sideLabel(g, 'away') }, sideName = (_, side) => labels[side];
   const joined = (g.players || []).filter(u => !(before.players || []).includes(u) && u !== g.hostUid);
   for (const u of joined) await notify([g.hostUid], { type: 'join', title: `${await nameOf(u)} joined your game`, body: `${title}, ${when(g)}. ${g.players.length} in so far.`, link });
 
+  if (before.status === 'open' && g.status === 'declined') {
+    await notify([g.hostUid], { type: 'challenge', title: `${await nameOf(g.responseBy)} declined your challenge`, body: `${title}, ${when(g)}. Try another time or challenge someone else.`, link });
+  }
   if (before.status !== 'reported' && g.status === 'reported') {
     const r = g.report, other = r.side === 'home' ? g.away : g.home;
     await notify(other, { type: 'confirm', title: 'Confirm the final score', body: `${await nameOf(r.by)} reported ${sideName(g, 'home')} ${r.home}, ${sideName(g, 'away')} ${r.away}. Confirm it or dispute it.`, link });
@@ -211,4 +225,4 @@ async function sendReminders(now = new Date()) {
   return sent;
 }
 
-module.exports = { onLeagueEntry, onLeagueUpdated, onKidAdded, WIN_POINTS, earnedFor, splitResult, seasonKey, awardResult, onGameUpdated, onDirectMessage, onTeamMessage, onTeamRequest, onReport, sendReminders, notify };
+module.exports = { onGameCreated, onLeagueEntry, onLeagueUpdated, onKidAdded, WIN_POINTS, earnedFor, splitResult, seasonKey, awardResult, onGameUpdated, onDirectMessage, onTeamMessage, onTeamRequest, onReport, sendReminders, notify };
