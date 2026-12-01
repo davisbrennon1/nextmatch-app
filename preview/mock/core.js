@@ -430,6 +430,13 @@ function seed() {
   put(`users/you/workouts/${wk}_handles`, { challenge: 'handles', week: wk, fp: 75, at: ts(now - 2 * H) });
 }
 seed();
+// Sample recent searches for the search page (only if this browser has none yet).
+try { if (localStorage.getItem('nm_recentSearch_you') == null) localStorage.setItem('nm_recentSearch_you', JSON.stringify([
+  { t: 'player', id: 'marcus', name: 'Marcus Williams', sub: 'Austin, TX', at: Date.now() - 36e5 },
+  { t: 'q', name: 'zilker', at: Date.now() - 72e5 },
+  { t: 'team', id: 'northloop', name: 'North Loop Ballers', sub: 'Basketball', at: Date.now() - 864e5 },
+  { t: 'place', name: 'Pease Park courts', sub: 'Basketball court', v: SAMPLE_VENUES['Austin, TX'][0], at: Date.now() - 2 * 864e5 }
+])) } catch { }
 auth.currentUser = { uid: 'you', email: 'jordan@example.com', displayName: 'Jordan Davis' };
 
 /* ───────── Preview panel ───────── */
