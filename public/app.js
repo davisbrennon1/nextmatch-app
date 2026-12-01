@@ -242,7 +242,7 @@ function renderGate(msg = '', ok = false) {
   const m = gateMode;
   const title = m === 'signup' ? 'Find a game <span>tonight.</span>' : m === 'reset' ? 'Reset your <span>password.</span>' : 'Welcome <span>back.</span>';
   const sub = m === 'signup' ? 'Pickup basketball and flag football across Texas. Make a free account to join games, post highlights and climb your city.' : m === 'reset' ? 'Enter your account email. We’ll send you a link to set a new password.' : 'Sign in to see who’s playing near you.';
-  showGate(`<div class="wordmark"><i></i>NextMatch Sports</div><h1>${title}</h1><p>${sub}</p>
+  showGate(`<div class="wordmark">NextMatch<small>Sports &amp; Fitness</small></div><h1>${title}</h1><p>${sub}</p>
   ${m !== 'reset' ? `<div class="auth-sso">${FEATURES.google ? `<button type="button" class="sso sso-google" data-sso="google">${GOOGLE_G}Continue with Google</button>` : ''}${FEATURES.apple ? `<button type="button" class="sso sso-apple" data-sso="apple">${APPLE}Continue with Apple</button>` : ''}</div>${FEATURES.google || FEATURES.apple ? '<div class="or">OR WITH EMAIL</div>' : ''}` : ''}
   <form id="authform" novalidate>
     <label class="field" for="a-email"><span>Email</span><input id="a-email" type="email" autocomplete="email" required maxlength="120" value="${esc(gateEmail)}"></label>
@@ -285,7 +285,7 @@ function renderSetup(user, msg = '') {
   // Keep what they already typed when showing an error.
   const draft = $('#setupform') ? { name: $('#s-name').value, city: $('#s-city').value, sports: [...document.querySelectorAll('#s-sports .chip.on')].map(b => b.dataset.s), adult: $('#s-adult').checked, school: $('#s-school').value } : { name: (user.displayName || '').slice(0, 40), city: '', sports: ['Basketball'], adult: false, school: '' };
   const picked = new Set(draft.sports);
-  showGate(`<div class="wordmark"><i></i>NextMatch Sports</div><h1>Set up your <span>player card.</span></h1><p>This is what other players see. You can change it later.</p>
+  showGate(`<div class="wordmark">NextMatch<small>Sports &amp; Fitness</small></div><h1>Set up your <span>player card.</span></h1><p>This is what other players see. You can change it later.</p>
   <form id="setupform">
     <label class="field" for="s-name"><span>Player name</span><input id="s-name" required minlength="2" maxlength="40" autocomplete="nickname" value="${esc(draft.name)}"></label>
     <label class="field" for="s-city"><span>Home city</span></label>${cityField('s-city', draft.city)}
@@ -322,7 +322,7 @@ onAuthStateChanged(auth, async user => {
   try {
     const snap = await getDoc(doc(db, 'users', user.uid));
     if (!snap.exists()) renderSetup(user); else enterApp(user, snap.data());
-  } catch (err) { console.error(err); showGate(`<div class="wordmark"><i></i>NextMatch Sports</div><h1>Can’t <span>connect.</span></h1><p>Check your internet connection, then refresh the page.</p>`) }
+  } catch (err) { console.error(err); showGate(`<div class="wordmark">NextMatch<small>Sports &amp; Fitness</small></div><h1>Can’t <span>connect.</span></h1><p>Check your internet connection, then refresh the page.</p>`) }
 });
 
 function enterApp(user, data) {
@@ -387,7 +387,7 @@ window.addEventListener('hashchange', route);
 const TABS = [['today', 'Today'], ['play', 'Play'], ['create', ''], ['feed', 'Feed'], ['me', 'Me']];
 function shell() {
   const on = ['profile', 'team', 'league'].includes(S.tab) ? 'play' : S.tab;
-  $('#tabbar').innerHTML = `<div class="rail-brand wordmark"><i></i>NextMatch</div>` + TABS.map(([k, l]) => k === 'create' ? `<button class="tab-create" aria-label="Create" onclick="openCreate()"><span>${ic('plus')}</span></button>` : `<button class="tab ${on === k ? 'on' : ''}" ${on === k ? 'aria-current="page"' : ''} onclick="go('${k}')">${ic(k)}<span>${l}</span></button>`).join('') + `<div class="rail-foot">Free friends beta · Texas · 18+<br>Points have no cash value.</div>`;
+  $('#tabbar').innerHTML = `<div class="rail-brand wordmark">NextMatch<small>Sports &amp; Fitness</small></div>` + TABS.map(([k, l]) => k === 'create' ? `<button class="tab-create" aria-label="Create" onclick="openCreate()"><span>${ic('plus')}</span></button>` : `<button class="tab ${on === k ? 'on' : ''}" ${on === k ? 'aria-current="page"' : ''} onclick="go('${k}')">${ic(k)}<span>${l}</span></button>`).join('') + `<div class="rail-foot">Free friends beta · Texas · 18+<br>Points have no cash value.</div>`;
   const unread = S.convos.filter(c => isUnread(c) && !S.blocked.has(otherOf(c))).length, bell = S.notifs.filter(n => !n.read).length;
   $('#btn-msg').innerHTML = ic('msg') + (unread ? `<span class="badge-count">${unread}</span>` : '');
   $('#btn-bell').innerHTML = ic('bell') + (bell ? `<span class="badge-count">${bell > 9 ? '9+' : bell}</span>` : '');

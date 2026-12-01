@@ -129,7 +129,9 @@
 .city-sug p{padding:10px 12px;font-size:14px}
 @media (max-width:959px){.topbar .city #cityname{max-width:96px}}
 @media (max-width:959px){.topbar .city{font-size:13px;gap:4px;padding:6px 10px}}
-@media (max-width:400px){.topbar .wordmark{font-size:0;gap:0}}
+@media (max-width:400px){.topbar .wordmark{font-size:21px}.topbar .city #cityname{max-width:70px}}
+.topbar .wordmark{flex-shrink:0}.topbar .city{white-space:nowrap;min-width:0}
+@media (max-width:359px){.topbar .wordmark{font-size:18px}.topbar .city #cityname{max-width:48px}.topbar .city{padding:6px 8px}}
 .city-opt em{font-style:normal;font-weight:500;color:var(--muted)}
 /* Rankings filters */
 .rank-filters{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px}

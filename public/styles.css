@@ -48,10 +48,9 @@ textarea{min-height:96px;resize:vertical}
 .topbar{position:sticky;top:env(safe-area-inset-top,0px);z-index:20;background:color-mix(in srgb,var(--bg) 90%,transparent);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
 body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:30;background:var(--bg)}
 .topbar-in{max-width:1180px;margin:0 auto;display:flex;align-items:center;gap:12px;height:62px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
-.wordmark{font:900 24px/1 var(--display);letter-spacing:.5px;text-transform:uppercase;display:flex;align-items:center;gap:8px}
-.wordmark i{display:inline-block;width:20px;height:20px;border-radius:50%;background:var(--brand);position:relative;overflow:hidden}
-.wordmark i::before,.wordmark i::after{content:"";position:absolute;background:var(--bg)}
-.wordmark i::before{left:9px;top:0;width:2px;height:100%}.wordmark i::after{top:9px;left:0;height:2px;width:100%}
+/* Logo: heavy italic "NextMatch" with a small spaced-out tagline underneath. */
+.wordmark{display:inline-flex;flex-direction:column;align-items:flex-start;gap:4px;font:italic 900 26px/.9 var(--body);letter-spacing:-.05em;white-space:nowrap}
+.wordmark small{font:700 8.5px/1 var(--body);font-style:normal;letter-spacing:.3em;text-transform:uppercase;color:color-mix(in srgb,var(--muted) 70%,var(--bg));margin-left:.15em}
 .city{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:var(--muted);border:1.5px solid var(--line);border-radius:999px;padding:6px 12px}
 .city select{background:none;border:0;padding:0;width:auto;font-weight:700;color:var(--ink);font-size:13px}
 .top-actions{margin-left:auto;display:flex;gap:6px;align-items:center}
@@ -88,8 +87,8 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
   .rail{display:flex;flex-direction:column;gap:18px}
 }
 .rail-brand,.rail-foot{display:none}
-@media (max-width:959px){.topbar-in{gap:8px}.wordmark{font-size:21px}.city{padding:5px 10px;font-size:0;gap:0}.city select{max-width:96px}.top-actions{gap:0}.icon-btn{width:38px;height:38px}}
-@media (max-width:359px){.topbar .wordmark{font-size:0;gap:0}}
+@media (max-width:959px){.topbar-in{gap:8px}.wordmark{font-size:23px}.city{padding:5px 10px;font-size:0;gap:0}.city select{max-width:96px}.top-actions{gap:0}.icon-btn{width:38px;height:38px}}
+@media (max-width:359px){.topbar .wordmark{font-size:20px}.topbar .wordmark small{display:none}}
 
 /* ---------- Cards & lists ---------- */
 .card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:18px;min-width:0}
@@ -346,7 +345,7 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
 /* ---------- Onboarding ---------- */
 .onb{position:fixed;inset:0;z-index:70;background:var(--ink);color:var(--bg);overflow:auto}
 .onb-in{max-width:520px;margin:0 auto;min-height:100%;display:flex;flex-direction:column;justify-content:center;padding-block:40px;padding-left:max(20px,env(safe-area-inset-left,0px));padding-right:max(20px,env(safe-area-inset-right,0px))}
-.onb .wordmark i::before,.onb .wordmark i::after{background:var(--ink)}
+.onb .wordmark{font-size:40px}.onb .wordmark small{font-size:11px;color:#ffffffb3}
 .onb h1{font-size:68px;margin:28px 0 12px;line-height:.88}
 .onb h1 span{color:var(--brand)}
 .onb p{opacity:.75;font-size:16px}
@@ -398,8 +397,6 @@ body{background:radial-gradient(1200px 500px at 50% -120px,#d6ecfa,transparent 7
 .pcard .stripe{background:repeating-linear-gradient(115deg,transparent 0 46px,#ffffff1c 46px 50px)}
 .pcard .btn-primary{color:var(--ice-deep)}
 .onb{background:linear-gradient(180deg,var(--ice-deep),#2b8fd2 55%,#8fd2f5);color:#fff}
-.onb .wordmark i{background:#fff}
-.onb .wordmark i::before,.onb .wordmark i::after{background:#2b8fd2}
 .avatar{background:color-mix(in srgb,var(--av,#33414d) 30%,#1672b6)}
 .qc:hover{background:var(--sport);color:#fff}
 .onb h1 span{color:#c9ecff}
