@@ -1282,23 +1282,54 @@ async function block(uid, quiet = false) {
 async function unblock(uid) { try { await deleteDoc(doc(db, 'users', S.uid, 'blocked', uid)); closeSheet(); toast('Unblocked.') } catch (e) { console.error(e) } }
 
 /* ================= Me and other players ================= */
-function playerCard(p, buttons) {
-  const rp = p.rp || 0;
-  return `<section class="pcard"><div class="stripe"></div><div class="num">${String(rp % 90 + 1)}</div><div class="label">${esc(p.city || '')} · ${esc((p.sports || []).join(' · '))}${p.school ? ' · ' + esc(p.school) : ''}</div><h1>${esc(p.name)}</h1><span class="tier">★ ${tierOf(rp).name}</span><div class="pc-stats"><div><b>${rp.toLocaleString()}</b><span>Player pts</span></div><div><b>${p.wins || 0}–${p.losses || 0}</b><span>Record</span></div><div><b>${(p.scored || 0).toLocaleString()}</b><span>Pts scored</span></div><div><b>${p.id === S.uid && FEATURES.workouts ? fpTotal() : (p.id === S.uid ? S.myTeams.length : S.teams.filter(t => t.members.includes(p.id)).length)}</b><span>${p.id === S.uid && FEATURES.workouts ? 'Fitness' : 'Teams'}</span></div></div><div class="row">${buttons}</div></section>`;
-}
 function resultRow(g) { const sd = sideOf(g), f = g.final, won = f.winner === sd; return `<button class="result" style="width:100%;text-align:left" onclick="openGame('${g.id}')"><span class="wl ${f.winner ? (won ? 'w' : 'l') : 'l'}">${f.winner ? (won ? 'W' : 'L') : 'D'}</span><div style="min-width:0"><strong>${f[sd]}–${f[other(sd)]} vs ${esc(sideName(g, other(sd)))}</strong><small>${esc(g.format)} · You scored ${scoredBy(g, S.uid, sd)} · +${earnedBy(g, S.uid, sd)} pts</small></div><span class="mono muted" style="font-size:12px">${toDate(g.when).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</span></button>` }
+/* ================= Profiles (yours on Me, and other players'), laid out like a Facebook profile ================= */
+// Cover banner, big round picture, name and stats, buttons, then tabs: Posts (details + posts), About, Games, Teams.
+function pfTab(t) { S.pfTab = t; render() }
+const joinedText = p => p.createdAt ? 'Joined ' + toDate(p.createdAt).toLocaleDateString('en-US', { month: 'long', year: 'numeric' }) : '';
+function pfRank(p) { const inCity = S.players.some(x => x.id === p.id); return inCity ? '#' + (S.players.filter(x => (x.rp || 0) > (p.rp || 0)).length + 1) : '' }
+function pfTeams(p, me) { return me ? S.myTeams : S.teams.filter(t => t.members.includes(p.id)) }
+function pfHeader(p, me, buttons) {
+  const rp = p.rp || 0, rank = pfRank(p), teams = pfTeams(p, me);
+  return `<section class="pf-head"><div class="pf-cover ${sportCls((p.sports || [])[0])}"><svg viewBox="0 0 400 160" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><g fill="none" stroke="#fff" stroke-width="2" opacity=".22"><circle cx="200" cy="80" r="42"/><line x1="200" y1="0" x2="200" y2="160"/><rect x="0" y="40" width="70" height="80"/><rect x="330" y="40" width="70" height="80"/><path d="M0 18h40a90 90 0 0 1 0 124H0M400 18h-40a90 90 0 0 0 0 124h40"/></g></svg><span class="pf-tier">★ ${tierOf(rp).name}</span></div>
+  <div class="pf-id">${avatar(p.name, 'pf-pic')}<h1>${esc(p.name)}</h1>
+  <p class="pf-stats"><b>${rp.toLocaleString()}</b> player pts · <b>${p.wins || 0}–${p.losses || 0}</b> record${rank ? ` · <b>${rank}</b> in ${esc((p.city || '').split(',')[0])}` : ''}</p>
+  <p class="pf-sub">${esc(p.city || '')} · ${esc((p.sports || []).join(' · '))}${p.school ? ' · ' + esc(p.school) : ''}${teams.length ? ` · ${teams.length} team${teams.length === 1 ? '' : 's'}` : ''}</p>
+  <div class="pf-btns">${buttons}</div></div>
+  <div class="pf-tabs" role="tablist">${[['posts', 'Posts'], ['about', 'About'], ['games', 'Games'], ['teams', 'Teams']].map(([k, l]) => `<button role="tab" aria-selected="${S.pfTab === k}" class="${S.pfTab === k ? 'on' : ''}" onclick="pfTab('${k}')">${l}</button>`).join('')}</div></section>`;
+}
+function pfDetails(p, me, extra = '') {
+  const teams = pfTeams(p, me), rank = pfRank(p), row = (icon, html) => `<div class="pf-row"><span class="pf-ic">${icon}</span><span>${html}</span></div>`;
+  return `<section class="card pf-card"><div class="pf-card-top"><h2>Details</h2>${me ? '<button class="link" onclick="editMe()">Edit details</button>' : ''}</div>
+  ${row('⌖', `Plays in <b>${esc(p.city || '—')}</b>`)}
+  ${row(ic('play'), `Plays <b>${esc((p.sports || []).join(' and ') || '—')}</b>`)}
+  ${p.school ? row('✎', `<b>${esc(p.school)}</b>`) : ''}
+  ${row('★', `<b>${tierOf(p.rp || 0).name}</b> · ${(p.rp || 0).toLocaleString()} player points${rank ? ` · ${rank} in the city` : ''}`)}
+  ${teams.length ? row(ic('users'), `On ${teams.map(t => `<button class="link" onclick="openTeam('${t.id}')">${esc(t.name)}</button>`).join(', ')}`) : ''}
+  ${joinedText(p) ? row(ic('today'), joinedText(p)) : ''}${extra}</section>`;
+}
+function pfStats(p) {
+  return `<section class="card pf-card"><h2>Stats</h2><div class="pf-grid"><div><b>${(p.rp || 0).toLocaleString()}</b><span>Player points</span></div><div><b>${p.wins || 0}–${p.losses || 0}</b><span>Record</span></div><div><b>${(p.scored || 0).toLocaleString()}</b><span>Points scored</span></div><div><b>${(p.seasonKey === SEASON.key ? p.seasonRp || 0 : 0).toLocaleString()}</b><span>${SEASON.label.split(' ')[0]} season pts</span></div></div></section>`;
+}
+const pfTeamList = (teams, me) => `<section class="card pf-card"><h2>Teams</h2>${teams.map(t => `<div class="team-row ${sportCls(t.sport)}">${avatar(t.name)}<div style="min-width:0"><strong>${esc(t.name)}</strong><small>${esc(t.sport)} · ${t.captainUid === (me ? S.uid : '') ? 'Captain · ' : ''}${t.members.length} players</small></div><button class="btn btn-ghost btn-sm" onclick="openTeam('${t.id}')">Open</button></div>`).join('') || '<p class="muted" style="font-size:13px;margin-top:8px">Not on a team yet.</p>'}${me ? `<button class="btn btn-ghost btn-sm" style="width:100%;margin-top:10px" onclick="go('play',{play:'teams'})">Find or create a team</button>` : ''}</section>`;
+
 function mePage() {
+  if (S.pfFor !== S.uid) { S.pfFor = S.uid; S.pfTab = 'posts' }
+  const me = { ...S.me, id: S.uid }, tab = S.pfTab || 'posts';
   const myPosts = visiblePosts(S.posts.filter(p => p.uid === S.uid)), upcoming = S.myGames.filter(g => g.status === 'open' && toDate(g.when) >= startOfDay()).sort((a, b) => toDate(a.when) - toDate(b.when)), done = S.myGames.filter(g => g.status === 'final');
-  return `<div class="cols two"><div style="min-width:0">${playerCard({ ...S.me, id: S.uid }, `<button class="btn btn-primary btn-sm" onclick="editMe()">Edit profile</button><button class="btn btn-ghost btn-sm" onclick="share()">Invite friends</button>`)}<div class="sec"><h2>Your games</h2></div><div class="games">${upcoming.map(gameRow).join('') || '<div class="empty">You haven’t joined any upcoming games.</div>'}</div><div class="sec"><h2>Results</h2></div><section class="card">${done.map(resultRow).join('') || '<p class="muted" style="font-size:13px">Confirmed results show up here.</p>'}</section><div class="sec"><h2>Your posts</h2><button class="link" onclick="newPost('Highlight')">＋ New</button></div>${myPosts.map(postCard).join('') || '<div class="empty">Share your first highlight.</div>'}</div><aside class="rail">${meSide()}</aside>${window.innerWidth < 960 ? `<div style="display:grid;gap:18px">${meSide()}</div>` : ''}</div>`;
+  const head = pfHeader(me, true, `<button class="btn btn-primary btn-sm pf-main" onclick="editMe()">✎ Edit profile</button><button class="btn btn-ghost btn-sm" onclick="share()">Invite friends</button><button class="btn btn-ghost btn-sm" aria-label="Settings" onclick="openSettings()">${ic('settings')}</button>`);
+  let body;
+  if (tab === 'about') body = pfDetails(me, true) + pfStats(me) + myKidsCard() + `<section class="card pf-card"><h2>Settings</h2>${settingsRows()}</section>`;
+  else if (tab === 'games') body = `<div class="sec"><h2>Upcoming</h2></div><div class="games">${upcoming.map(gameRow).join('') || '<div class="empty">You haven’t joined any upcoming games.</div>'}</div><div class="sec"><h2>Results</h2></div><section class="card">${done.map(resultRow).join('') || '<p class="muted" style="font-size:13px">Confirmed results show up here.</p>'}</section>`;
+  else if (tab === 'teams') body = pfTeamList(S.myTeams, true) + myKidsCard();
+  else body = pfDetails(me, true) + `<button class="card pf-compose" onclick="newPost('Highlight')">${avatar(me.name)}<span>How did your last run go?</span>${ic('camera')}</button><div class="sec"><h2>Posts</h2></div>${myPosts.map(postCard).join('') || '<div class="empty">Share your first highlight.</div>'}`;
+  return `<div class="pf">${head}<div class="pf-body">${body}</div></div>`;
 }
 const teamLoads = new Set();
 function teamName(tid) { const t = S.teamCache[tid] || S.myTeams.find(x => x.id === tid); if (!t && !teamLoads.has(tid)) { teamLoads.add(tid); getDoc(doc(db, 'teams', tid)).then(d => { if (d.exists()) { S.teamCache[tid] = { id: tid, ...d.data() }; renderSoon() } }).catch(() => { }) } return t?.name || 'Team' }
 function myKidsCard() {
   if (!S.myKids.length) return '';
   return `<section class="card"><div class="label">My kids</div>${S.myKids.map(k => `<div class="team-row"><span class="jersey">${esc(k.jersey || '—')}</span><div style="min-width:0"><strong>${esc(k.name)}</strong><small>${esc(teamName(k.teamId))} · ${k.status === 'approved' ? 'On the roster' : 'Waiting for coach'}</small></div><button class="btn btn-ghost btn-sm" onclick="openTeam('${k.teamId}')">Team</button></div>`).join('')}<p class="muted youth-note">Their season points show in each season’s leaders, visible to you and their coaches.</p></section>`;
-}
-function meSide() {
-  return `${myKidsCard()}<section class="card"><div class="label">Your teams</div>${S.myTeams.map(t => `<div class="team-row ${sportCls(t.sport)}">${avatar(t.name)}<div style="min-width:0"><strong>${esc(t.name)}</strong><small>${t.captainUid === S.uid ? 'Captain' : 'Player'} · ${t.members.length} players</small></div><button class="btn btn-ghost btn-sm" onclick="openTeam('${t.id}')">Open</button></div>`).join('') || '<p class="muted" style="font-size:13px;margin-top:8px">No team yet.</p>'}<button class="btn btn-ghost btn-sm" style="width:100%;margin-top:10px" onclick="go('play',{play:'teams'})">Find or create a team</button></section><section class="card"><div class="label">Settings</div>${settingsRows()}</section>`;
 }
 // Shared by the Settings card on the Me page and the ⚙ button at the top right.
 function settingsRows() {
@@ -1332,11 +1363,20 @@ function profilePage() {
   const uid = S.profile, p = S.users[uid];
   if (!p) return '<div class="loading">Loading player…</div>';
   if (S.blocked.has(uid)) return `<button class="link" style="margin-bottom:14px" onclick="go('play')">‹ Back to Play</button><div class="empty">You blocked ${esc(p.name)}.<br><button class="btn btn-ghost btn-sm" style="margin-top:12px" onclick="unblock('${uid}')">Unblock</button></div>`;
-  const f = S.following.has(uid), theirs = visiblePosts(S.posts.filter(x => x.uid === uid).length ? S.posts.filter(x => x.uid === uid) : (S.profilePosts[uid] || []));
+  if (S.pfFor !== uid) { S.pfFor = uid; S.pfTab = 'posts' }
+  const tab = S.pfTab || 'posts', f = S.following.has(uid), theirs = visiblePosts(S.posts.filter(x => x.uid === uid).length ? S.posts.filter(x => x.uid === uid) : (S.profilePosts[uid] || []));
   const games = S.games.filter(g => g.players.includes(uid) && g.status === 'open' && toDate(g.when) >= startOfDay());
   const h2h = S.myGames.filter(g => g.status === 'final' && sideOf(g) && sideOf(g, uid) && sideOf(g) !== sideOf(g, uid));
-  const w = h2h.filter(g => g.final.winner === sideOf(g)).length, l = h2h.filter(g => g.final.winner && g.final.winner !== sideOf(g)).length;
-  return `<button class="link" style="margin-bottom:14px" onclick="go('play')">‹ Back to Play</button><div class="cols two"><div style="min-width:0">${playerCard(p, `<button class="btn btn-primary btn-sm" onclick="postGame('${esc(p.name).replace(/'/g, '&#39;')}','','','${uid}')">⚔ Challenge</button><button class="btn btn-ghost btn-sm" onclick="follow('${uid}')">${f ? 'Following' : 'Follow'}</button><button class="btn btn-ghost btn-sm" onclick="openThread('${uid}')">Message</button><button class="btn btn-ghost btn-sm" aria-label="More options" onclick="moreMenu('user','${uid}','${uid}')">⋯</button>`)}<div class="sec"><h2>Posts</h2></div>${theirs.map(postCard).join('') || '<div class="empty">No posts yet.</div>'}</div><aside class="rail"><section class="card"><div class="label">Head to head</div><h2 style="margin-top:8px">${w}–${l}</h2><p class="muted" style="font-size:13px;margin-top:6px">${h2h.length ? `Your confirmed games against ${esc(p.name.split(' ')[0])}.` : 'No confirmed games against each other yet.'}</p></section><section class="card"><div class="label">Upcoming games</div>${games.map(g => `<div class="team-row ${sportCls(g.sport)}"><span class="fmt" style="font-size:20px">${esc(g.format)}</span><div style="min-width:0"><strong>${esc(g.venue)}</strong><small>${dayLabel(toDate(g.when))}, ${timeOf(toDate(g.when))}</small></div><button class="btn btn-ghost btn-sm" onclick="openGame('${g.id}')">View</button></div>`).join('') || '<p class="muted" style="font-size:13px;margin-top:8px">No upcoming games in your city.</p>'}</section></aside></div>`;
+  const w = h2h.filter(g => g.final.winner === sideOf(g)).length, l = h2h.filter(g => g.final.winner && g.final.winner !== sideOf(g)).length, first = esc(p.name.split(' ')[0]);
+  const h2hRow = `<div class="pf-row"><span class="pf-ic">${ic('swords')}</span><span>${h2h.length ? `You’re <b>${w}–${l}</b> against ${first}` : `You haven’t played ${first} yet`}</span></div>`;
+  const head = pfHeader({ ...p, id: uid }, false, `<button class="btn btn-primary btn-sm pf-main" onclick="postGame('${esc(p.name).replace(/'/g, '&#39;')}','','','${uid}')">⚔ Challenge</button><button class="btn btn-ghost btn-sm" onclick="follow('${uid}')">${f ? '✓ Following' : '＋ Follow'}</button><button class="btn btn-ghost btn-sm" aria-label="Message" onclick="openThread('${uid}')">${ic('msg')}<span class="pf-wide">Message</span></button><button class="btn btn-ghost btn-sm" aria-label="More options" onclick="moreMenu('user','${uid}','${uid}')">⋯</button>`);
+  const upcoming = `<div class="games">${games.map(gameRow).join('') || '<div class="empty">No upcoming games in your city.</div>'}</div>`;
+  let body;
+  if (tab === 'about') body = pfDetails({ ...p, id: uid }, false, h2hRow) + pfStats(p);
+  else if (tab === 'games') body = `<div class="sec"><h2>Upcoming</h2></div>${upcoming}<div class="sec"><h2>Head to head</h2></div><section class="card">${h2h.map(resultRow).join('') || `<p class="muted" style="font-size:13px">No confirmed games against ${first} yet.</p>`}</section>`;
+  else if (tab === 'teams') body = pfTeamList(pfTeams({ id: uid }, false), false);
+  else body = pfDetails({ ...p, id: uid }, false, h2hRow) + `<div class="sec"><h2>Posts</h2></div>${theirs.map(postCard).join('') || '<div class="empty">No posts yet.</div>'}`;
+  return `<button class="link" style="margin-bottom:12px" onclick="go('play')">‹ Back</button><div class="pf">${head}<div class="pf-body">${body}</div></div>`;
 }
 
 /* ================= Messages ================= */
@@ -1435,4 +1475,4 @@ $('#citybtn').onclick = () => openCityPicker();
 let wide = window.innerWidth >= 960; window.addEventListener('resize', () => { if (wide !== (window.innerWidth >= 960)) { wide = !wide; render() } });
 
 // Inline onclick handlers in the templates call these.
-Object.assign(window, { closeCreate, openSettings, openCityPicker, openSearch, closeSearch, pickPlayer, pickTeam, pickPlace, pickRecent, removeRecent, clearRecents, SEARCH, acceptChallenge, declineChallenge, createLeague, openLeague, enterLeague, approveEntry, declineEntry, shareLeague, addKid, approveKid, removeKid, go, render, S, routeTo, setCity, pickScorer, cancelPick, openCreate, openGame, joinGame, leaveGame, cancelGame, postGame, respond, newPost, doWorkout, like, deletePost, share, openComments, delComment, follow, openReels, closeOverlay, editMe, doSignOut, openProfile, openThread, startGame, clockToggle, addPts, undoPts, nextPer, finish, closeSB, reopenSB, submitFromSB, closeSheet, interest, createTeam, openTeam, requestJoin, cancelRequest, approve, decline, removeMember, leaveTeam, renameTeam, shareTeam, openNotifs, clearNotifs, enablePush, moreMenu, reportSheet, blockSheet, unblock, manageBlocked });
+Object.assign(window, { pfTab, closeCreate, openSettings, openCityPicker, openSearch, closeSearch, pickPlayer, pickTeam, pickPlace, pickRecent, removeRecent, clearRecents, SEARCH, acceptChallenge, declineChallenge, createLeague, openLeague, enterLeague, approveEntry, declineEntry, shareLeague, addKid, approveKid, removeKid, go, render, S, routeTo, setCity, pickScorer, cancelPick, openCreate, openGame, joinGame, leaveGame, cancelGame, postGame, respond, newPost, doWorkout, like, deletePost, share, openComments, delComment, follow, openReels, closeOverlay, editMe, doSignOut, openProfile, openThread, startGame, clockToggle, addPts, undoPts, nextPer, finish, closeSB, reopenSB, submitFromSB, closeSheet, interest, createTeam, openTeam, requestJoin, cancelRequest, approve, decline, removeMember, leaveTeam, renameTeam, shareTeam, openNotifs, clearNotifs, enablePush, moreMenu, reportSheet, blockSheet, unblock, manageBlocked });
