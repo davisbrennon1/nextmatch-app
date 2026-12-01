@@ -371,3 +371,38 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
   .pcard .pc-stats b{font-size:21px}
 }
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
+
+/* ───────── Winter theme (white + ice blue) ─────────
+   Seasonal look the owner asked for. Delete this whole block to go back to the regular orange look.
+   It applies in light and dark mode alike. */
+:root,:root[data-theme="dark"]{
+  --bg:#f2f8fc;--surface:#ffffff;--surface-2:#e3f0f9;--line:#cde2f0;--ink:#0b2a3f;--muted:#4b677c;
+  --brand:#1672b6;--brand-ink:#ffffff;--hoops:#1672b6;--flag:#0b7680;--live:#c8203a;--gold:#8c6500;
+  --sb-bg:#06233a;--sb-panel:#0c3150;--sb-line:#1c4a6e;--sb-led:#8fd9ff;--sb-text:#f1f9ff;--sb-muted:#8eb3cc;
+  --ice:#5ab8ec;--ice-deep:#0d5a92;color-scheme:light
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#f2f8fc;--surface:#ffffff;--surface-2:#e3f0f9;--line:#cde2f0;--ink:#0b2a3f;--muted:#4b677c;
+  --brand:#1672b6;--brand-ink:#ffffff;--hoops:#1672b6;--flag:#0b7680;--live:#c8203a;--gold:#8c6500;color-scheme:light
+}}
+body{background:radial-gradient(1200px 500px at 50% -120px,#d6ecfa,transparent 70%),var(--bg);background-attachment:fixed}
+.topbar{background:color-mix(in srgb,#ffffff 82%,transparent)}
+/* Next-game ticket, player card and sign-in screen: frosted ice-blue instead of near-black. */
+.ticket{background:linear-gradient(135deg,var(--ice-deep),#2b8fd2 60%,var(--ice));color:#fff}
+.ticket .label{color:#d9effc}
+.ticket h2 em{color:#c9ecff}
+.ticket .btn-primary{background:#fff;color:var(--ice-deep)}
+.ticket .btn-ghost{color:#fff;border-color:#ffffff80}
+.ticket .stub{border-left-color:#ffffff66}
+.pcard{background:linear-gradient(160deg,#2b8fd2,var(--ice-deep) 75%)}
+.pcard .stripe{background:repeating-linear-gradient(115deg,transparent 0 46px,#ffffff1c 46px 50px)}
+.pcard .btn-primary{color:var(--ice-deep)}
+.onb{background:linear-gradient(180deg,var(--ice-deep),#2b8fd2 55%,#8fd2f5);color:#fff}
+.onb .wordmark i{background:#fff}
+.onb .wordmark i::before,.onb .wordmark i::after{background:#2b8fd2}
+.avatar{background:color-mix(in srgb,var(--av,#33414d) 30%,#1672b6)}
+.qc:hover{background:var(--sport);color:#fff}
+.onb h1 span{color:#c9ecff}
+.onb p{opacity:.9}
+.onb .btn-primary{background:#fff;color:var(--ice-deep)}
+.onb .chip.on{color:var(--ice-deep)}
