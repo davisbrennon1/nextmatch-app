@@ -771,7 +771,7 @@ function actionItems() {
     else if (['open', 'disputed'].includes(g.status) && started(g) && g.home.length && g.away.length && Date.now() - toDate(g.when) < 7 * 864e5) items.push(`<button class="todo" onclick="openGame('${g.id}')"><b>${g.status === 'disputed' ? 'Re-report the score' : 'How did it go?'}</b><span>Report the final score for ${esc(gameTitle(g))}</span><em>Report →</em></button>`);
   });
   S.myTeams.filter(t => t.captainUid === S.uid && t.pending).forEach(t => items.push(`<button class="todo" onclick="openTeam('${t.id}')"><b>Join requests</b><span>${esc(t.name)}</span><em>Review →</em></button>`));
-  return items.length ? `<div class="todos">${items.join('')}</div>` : '';
+  return items.length ? `<div class="sec" style="margin-top:0"><h2>TO-DO Basket</h2><span class="label">${items.length} to do</span></div><div class="todos">${items.join('')}</div>` : '';
 }
 function challengesCard() {
   const list = myChallenges();
