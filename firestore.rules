@@ -141,9 +141,20 @@ service cloud.firestore {
     // Standings and season stats are written only by the server.
     match /leagues/{lid} {
       function organizer() { return resource.data.organizerUid == me(); }
+      // Tournaments can show an entry fee (per team) and a prize. Money is handled outside the app for now.
+      // Only adult tournaments can have an entry fee; never seasons or youth events.
+      function feesOk() {
+        return data().get('entryFee', 0) is number && data().get('entryFee', 0) >= 0 && data().get('entryFee', 0) <= 1000
+          && (data().get('entryFee', 0) == 0 || (data().type == 'tournament' && data().division == 'adult'))
+          && data().get('prize', '') is string && data().get('prize', '').size() <= 80
+          && (data().get('prize', '') == '' || data().type == 'tournament')
+          && data().get('maxTeams', 64) in [4, 8, 16, 32, 64]
+          && data().teamIds.size() <= data().get('maxTeams', 64);
+      }
       allow read: if signedIn();
       allow create: if signedIn()
-        && data().keys().hasOnly(['type', 'division', 'sport', 'format', 'ageGroup', 'name', 'description', 'city', 'start', 'end', 'organizerUid', 'organizerName', 'teamIds', 'teamNames', 'staff', 'createdAt'])
+        && data().keys().hasOnly(['type', 'division', 'sport', 'format', 'ageGroup', 'name', 'description', 'city', 'start', 'end', 'organizerUid', 'organizerName', 'teamIds', 'teamNames', 'staff', 'entryFee', 'prize', 'maxTeams', 'createdAt'])
+        && feesOk()
         && data().type in ['season', 'tournament'] && data().division in ['adult', 'youth']
         && data().sport in sports() && data().format in formats()
         && (data().sport != 'Football' || data().division == 'youth')
@@ -153,7 +164,12 @@ service cloud.firestore {
         && data().organizerUid == me() && str(data().organizerName, 1, 40)
         && data().teamIds == [] && data().teamNames == {} && data().staff == [me()];
       allow update: if signedIn() && organizer()
-        && changedOnly(['name', 'description', 'start', 'end', 'teamIds', 'teamNames', 'staff', 'lastChange'])
+        && changedOnly(['name', 'description', 'start', 'end', 'teamIds', 'teamNames', 'staff', 'lastChange', 'entryFee', 'prize', 'maxTeams', 'paid', 'bracket', 'prizePaid'])
+        && feesOk()
+        // Organizer's checklist of teams that paid, the bracket (one entry per game), and whether the prize was handed over.
+        && data().get('paid', {}) is map && data().get('paid', {}).size() <= 64
+        && (data().get('bracket', null) == null || (data().bracket is list && data().bracket.size() <= 64))
+        && data().get('prizePaid', false) is bool
         && str(data().name, 3, 60) && str(data().description, 0, 500) && data().end > data().start
         && data().teamIds.size() <= 64 && me() in data().staff
         && ((same('teamIds') && same('staff'))

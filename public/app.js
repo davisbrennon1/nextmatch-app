@@ -1002,6 +1002,75 @@ async function addPlace(prefill = null, editId = '') {
   };
 }
 
+/* ================= Tournaments: entry fee, prize, bracket ================= */
+// Money is handled outside the app for now (cash, Cash App, Venmo): the organizer ticks off who paid and
+// marks the prize as handed over. The bracket is single elimination; the organizer taps each game's winner.
+const money = n => '$' + Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 2 });
+const feeText = l => l.entryFee > 0 ? `${money(l.entryFee)} per team` : 'Free to enter';
+function playTournaments() {
+  if (!S.loaded.leagues) return '<div class="loading">Loading tournaments…</div>';
+  const mine = myLeagues().filter(l => l.type === 'tournament'), ids = new Set(mine.map(l => l.id));
+  const others = S.leagues.filter(l => l.type === 'tournament' && !ids.has(l.id) && leagueStatus(l) !== 'Finished').sort((a, b) => toDate(a.start) - toDate(b.start));
+  return `<p class="muted" style="font-size:13px;margin:-4px 0 14px">Bracket tournaments for teams. Organizers can set an entry fee and a prize; fees are paid to the organizer outside the app for now.</p>
+  ${mine.length ? `<div class="label" style="margin:4px 0 8px">Yours</div><div class="league-grid">${mine.map(leagueCard).join('')}</div>` : ''}
+  <div class="label" style="margin:18px 0 8px">In ${esc(myCity())}</div><div class="league-grid">${others.map(leagueCard).join('') || '<div class="empty">No tournaments here yet. Start one: tap “＋ Create a tournament”.</div>'}</div>`;
+}
+// Bracket: a flat list of games {r: round, i: game number, a, b: team ids (first round only), w: winner}.
+function bracketSize(n) { let p = 2; while (p < n) p *= 2; return p }
+function makeBracket(l) {
+  const teams = [...(l.teamIds || [])].sort((x, y) => (S.teamCache[y]?.rp || 0) - (S.teamCache[x]?.rp || 0)), P = bracketSize(teams.length);
+  // Standard seeding so the best teams meet last: 1 v P, then the next pairs fill in from both ends.
+  let order = [1]; while (order.length < P) { const n = order.length * 2 + 1; order = order.flatMap(s => [s, n - s]) }
+  const games = [];
+  for (let i = 0; i < P / 2; i++) games.push({ r: 0, i, a: teams[order[2 * i] - 1] || '', b: teams[order[2 * i + 1] - 1] || '', w: '' });
+  for (let r = 1, n = P / 4; n >= 1; r++, n /= 2) for (let i = 0; i < n; i++) games.push({ r, i, a: '', b: '', w: '' });
+  return games;
+}
+// Works out who plays in every game from the first round and the winners picked so far.
+function bracketView(list) {
+  const rounds = []; list.forEach(g => (rounds[g.r] ??= [])[g.i] = { ...g });
+  rounds.forEach((games, r) => games.forEach((g, i) => {
+    if (r > 0) { const p = rounds[r - 1]; g.a = p[2 * i]?.win || ''; g.b = p[2 * i + 1]?.win || '' }
+    g.bye = r === 0 && (!g.a || !g.b) && (g.a || g.b);
+    g.win = g.bye ? (g.a || g.b) : (g.w && (g.w === g.a || g.w === g.b) ? g.w : '');
+  }));
+  return rounds;
+}
+const roundName = (r, total) => r === total - 1 ? 'Final' : r === total - 2 ? 'Semifinals' : r === total - 3 ? 'Quarterfinals' : `Round ${r + 1}`;
+function bracketHTML(l, org) {
+  if (!l.bracket?.length) return `<section class="card"><p class="muted" style="font-size:14px">${org ? ((l.teamIds || []).length >= 2 ? 'When all the teams are in, make the bracket. Teams with more player points are seeded higher.' : 'You need at least 2 teams to make a bracket.') : 'The bracket shows up here once the organizer makes it.'}</p>${org && (l.teamIds || []).length >= 2 ? `<button class="btn btn-primary btn-sm" style="margin-top:12px" onclick="setBracket('${l.id}')">Make the bracket</button>` : ''}</section>`;
+  const rounds = bracketView(l.bracket), champ = rounds[rounds.length - 1]?.[0]?.win, name = t => t ? esc(l.teamNames?.[t] || 'Team') : '<span class="muted">TBD</span>';
+  const side = (g, t, r) => `<div class="bk-team ${g.win && g.win === t ? 'won' : g.win && t ? 'lost' : ''} ${myTeamIds().has(t) ? 'mine' : ''}"><span>${name(t)}</span>${org && t && g.a && g.b && !g.bye ? `<button class="bk-pick" aria-label="${esc(l.teamNames?.[t] || 'Team')} won" onclick="pickWinner('${l.id}',${r},${g.i},'${t}')">${g.win === t ? '✓ Won' : 'Won?'}</button>` : g.win === t ? '<b>✓</b>' : ''}</div>`;
+  return `<div class="bracket">${rounds.map((games, r) => `<div class="bk-round"><div class="label">${roundName(r, rounds.length)}</div>${games.map(g => `<div class="bk-game">${g.bye ? `${side(g, g.a || g.b, r)}<div class="bk-team bye">Bye</div>` : side(g, g.a, r) + side(g, g.b, r)}</div>`).join('')}</div>`).join('')}
+  <div class="bk-round"><div class="label">Champion</div><div class="bk-champ ${champ ? 'on' : ''}">🏆<b>${champ ? esc(l.teamNames?.[champ] || 'Team') : 'To be decided'}</b>${l.prize ? `<small>Prize: ${esc(l.prize)}</small>` : ''}${champ && l.prize ? (org ? `<button class="btn btn-sm ${l.prizePaid ? 'btn-ghost' : 'btn-primary'}" onclick="togglePrizePaid('${l.id}')">${l.prizePaid ? '✓ Prize handed over' : 'Mark prize handed over'}</button>` : `<small>${l.prizePaid ? '✓ Prize handed over' : 'Prize not handed over yet'}</small>`) : ''}</div></div></div>
+  ${org ? `<button class="link" style="margin-top:8px" onclick="setBracket('${l.id}')">↺ Redo the bracket</button>` : ''}`;
+}
+async function setBracket(id) {
+  const l = S.leagueCache[id]; if (!l) return;
+  if (l.bracket?.length && !confirmTwice('bracket-' + id, 'Tap “Redo the bracket” again to start over. Winners picked so far are cleared.')) return;
+  try { await updateDoc(doc(db, 'leagues', id), { bracket: makeBracket(l), prizePaid: false }); toast('Bracket made.') } catch (e) { console.error(e); toast('Couldn’t make the bracket.') }
+}
+async function pickWinner(id, r, i, team) {
+  const l = S.leagueCache[id]; if (!l?.bracket) return;
+  const list = l.bracket.map(g => g.r === r && g.i === i ? { ...g, w: g.w === team ? '' : team } : g);
+  // Clear later picks that no longer make sense after a change.
+  const fixed = bracketView(list); const clean = list.map(g => ({ ...g, w: fixed[g.r][g.i].win && !fixed[g.r][g.i].bye ? fixed[g.r][g.i].win : '' }));
+  try { await updateDoc(doc(db, 'leagues', id), { bracket: clean, prizePaid: false }) } catch (e) { console.error(e); toast('Couldn’t save. Try again.') }
+}
+async function togglePaid(id, team) {
+  const l = S.leagueCache[id]; const paid = { ...(l.paid || {}) }; if (paid[team]) delete paid[team]; else paid[team] = true;
+  try { await updateDoc(doc(db, 'leagues', id), { paid }) } catch (e) { console.error(e); toast('Couldn’t save. Try again.') }
+}
+async function togglePrizePaid(id) { const l = S.leagueCache[id]; try { await updateDoc(doc(db, 'leagues', id), { prizePaid: !l.prizePaid }) } catch (e) { console.error(e); toast('Couldn’t save.') } }
+// The money card on a tournament page: fee, prize, spots, and who has paid.
+function tourMoneyHTML(l, org) {
+  const teams = l.teamIds || [], paid = l.paid || {}, nPaid = teams.filter(t => paid[t]).length, mine = teams.filter(t => myTeamIds().has(t));
+  return `<section class="card tour-money"><div class="tm-row"><div><span class="label">Entry fee</span><b>${feeText(l)}</b></div><div><span class="label">Prize</span><b>${esc(l.prize || 'Bragging rights')}</b></div><div><span class="label">Teams</span><b>${teams.length}${l.maxTeams && l.maxTeams < 64 ? ' / ' + l.maxTeams : ''}</b></div></div>
+  ${l.entryFee > 0 ? `<p class="muted" style="font-size:13px;margin-top:10px">Pay the entry fee to the organizer, ${esc(l.organizerName)}, in person or by Cash App or Venmo. The app doesn’t take payments yet.</p>
+  ${mine.map(t => `<div class="pill-note tm-me ${paid[t] ? 'ok' : ''}">${esc(l.teamNames?.[t] || 'Your team')}: ${paid[t] ? '✓ Paid' : 'Not paid yet'}</div>`).join('')}
+  ${org ? `<div class="label" style="margin-top:14px">Who has paid · ${nPaid} of ${teams.length} · ${money(nPaid * l.entryFee)} collected</div>${teams.map(t => `<div class="team-row">${avatar(l.teamNames?.[t] || 'T')}<div style="min-width:0"><strong>${esc(l.teamNames?.[t] || 'Team')}</strong><small>${paid[t] ? 'Paid ' + money(l.entryFee) : 'Not paid yet'}</small></div><button class="btn btn-sm ${paid[t] ? 'btn-ghost' : 'btn-primary'}" onclick="togglePaid('${l.id}','${t}')">${paid[t] ? '✓ Paid' : 'Mark paid'}</button></div>`).join('') || '<p class="muted" style="font-size:13px;margin-top:6px">No teams yet.</p>'}` : ''}` : ''}</section>`;
+}
+
 /* ================= Today ================= */
 function seasonCard() {
   const rp = S.me.rp || 0, t = tierOf(rp), pct = t.next ? Math.round((rp - t.min) / (t.next[1] - t.min) * 100) : 100, games = (S.me.wins || 0) + (S.me.losses || 0);
@@ -1064,10 +1133,10 @@ function rankChart() {
 
 /* ================= Play ================= */
 function play() {
-  const segs = [['games', 'Games'], ['players', 'Rankings'], ['leagues', 'Seasons'], ['teams', 'Teams']];
+  const segs = [['games', 'Games'], ['tours', 'Tournaments'], ['players', 'Rankings'], ['leagues', 'Seasons'], ['teams', 'Teams']];
   if (!segs.some(x => x[0] === S.play)) S.play = 'games';
-  const btn = S.play === 'teams' ? '<button class="btn btn-primary" onclick="createTeam()">＋ Create a team</button>' : S.play === 'leagues' ? '<button class="btn btn-primary" onclick="createLeague()">＋ Create a season</button>' : '<button class="btn btn-primary" onclick="postGame()">＋ Post a game</button>';
-  return `<div class="greet"><div><div class="label">${esc(myCity())} · ${SEASON.label}</div><h1 style="margin-top:6px">Play</h1></div>${btn}</div><div class="seg" role="tablist">${segs.map(([k, l]) => `<button role="tab" aria-selected="${S.play === k}" class="${S.play === k ? 'on' : ''}" onclick="S.play='${k}';render()">${l}</button>`).join('')}</div>${{ games: playGames, teams: playTeams, players: playPlayers, leagues: playLeagues }[S.play]()}`;
+  const btn = S.play === 'tours' ? '<button class="btn btn-primary" onclick="createLeague(\'tournament\')">＋ Create a tournament</button>' : S.play === 'teams' ? '<button class="btn btn-primary" onclick="createTeam()">＋ Create a team</button>' : S.play === 'leagues' ? '<button class="btn btn-primary" onclick="createLeague()">＋ Create a season</button>' : '<button class="btn btn-primary" onclick="postGame()">＋ Post a game</button>';
+  return `<div class="greet"><div><div class="label">${esc(myCity())} · ${SEASON.label}</div><h1 style="margin-top:6px">Play</h1></div>${btn}</div><div class="seg" role="tablist">${segs.map(([k, l]) => `<button role="tab" aria-selected="${S.play === k}" class="${S.play === k ? 'on' : ''}" onclick="S.play='${k}';render()">${l}</button>`).join('')}</div>${{ games: playGames, tours: playTournaments, teams: playTeams, players: playPlayers, leagues: playLeagues }[S.play]()}`;
 }
 function playGames() {
   if (!S.loaded.games) return '<div class="loading">Loading games…</div>';
@@ -1127,23 +1196,24 @@ const leagueStatus = l => { const now = Date.now(); return now < toDate(l.start)
 const shortDate = d => toDate(d).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 function leagueCard(l) {
   const mine = (l.teamIds || []).some(t => myTeamIds().has(t)), st = leagueStatus(l);
-  return `<button class="card league-card ${sportCls(l.sport)}" onclick="openLeague('${l.id}')"><span class="league-badge ${l.type}">${l.type === 'tournament' ? '🏆 Tournament' : '📅 Season'}</span><h3>${esc(l.name)}</h3><span class="sportbar"><span class="dot"></span>${esc(divisionLabel(l))}</span><small class="muted">${shortDate(l.start)} – ${shortDate(l.end)} · ${(l.teamIds || []).length} team${(l.teamIds || []).length === 1 ? '' : 's'} · ${st}${mine ? ' · <b>Your team is in</b>' : isStaff(l) ? ' · <b>You organize</b>' : ''}</small></button>`;
+  return `<button class="card league-card ${sportCls(l.sport)}" onclick="openLeague('${l.id}')"><span class="league-badge ${l.type}">${l.type === 'tournament' ? '🏆 Tournament' : '📅 Season'}</span><h3>${esc(l.name)}</h3><span class="sportbar"><span class="dot"></span>${esc(divisionLabel(l))}</span>${l.type === 'tournament' ? `<span class="tour-tags"><i>${l.entryFee > 0 ? money(l.entryFee) + ' entry' : 'Free entry'}</i>${l.prize ? `<i class="prize">🏆 ${esc(l.prize)}</i>` : ''}</span>` : ''}<small class="muted">${shortDate(l.start)} – ${shortDate(l.end)} · ${(l.teamIds || []).length}${l.type === 'tournament' && l.maxTeams && l.maxTeams < 64 ? '/' + l.maxTeams : ''} team${(l.teamIds || []).length === 1 ? '' : 's'} · ${st}${mine ? ' · <b>Your team is in</b>' : isStaff(l) ? ' · <b>You organize</b>' : ''}</small></button>`;
 }
 function playLeagues() {
   if (!S.loaded.leagues) return '<div class="loading">Loading seasons…</div>';
   const f = S.seasonsFilter, mine = myLeagues(), mineIds = new Set(mine.map(l => l.id));
-  const pass = l => f === 'all' || (f === 'youth' ? l.division === 'youth' : l.type === f);
+  const pass = l => l.type !== 'tournament' && (f === 'all' || f === 'tournament' || (f === 'youth' ? l.division === 'youth' : l.type === f));
   const others = S.leagues.filter(l => !mineIds.has(l.id) && pass(l) && leagueStatus(l) !== 'Finished').sort((a, b) => toDate(a.start) - toDate(b.start));
-  const chips = [['all', 'All'], ['season', 'Seasons'], ['tournament', 'Tournaments'], ['youth', 'Youth / little league']].map(([k, l]) => `<button class="chip ${f === k ? 'on' : ''}" onclick="S.seasonsFilter='${k}';render()">${l}</button>`).join('');
+  const chips = [['all', 'All seasons'], ['youth', 'Youth / little league']].map(([k, l]) => `<button class="chip ${f === k ? 'on' : ''}" onclick="S.seasonsFilter='${k}';render()">${l}</button>`).join('');
   return `<div class="toolbar"><div class="chips">${chips}</div></div>${mine.filter(pass).length ? `<div class="label" style="margin:4px 0 8px">Yours</div><div class="league-grid">${mine.filter(pass).map(leagueCard).join('')}</div>` : ''}<div class="label" style="margin:18px 0 8px">In ${esc(myCity())}</div><div class="league-grid">${others.map(leagueCard).join('') || `<div class="empty">No ${f === 'tournament' ? 'tournaments' : f === 'youth' ? 'youth seasons' : 'seasons'} here yet. Start one: tap <b>＋ Create a season</b>.</div>`}</div>`;
 }
-function createLeague() {
+function createLeague(preset = 'season') {
   const day = n => { const d = new Date(Date.now() + n * 864e5); return d.toISOString().slice(0, 10) };
-  sheet(`<h2>Create a season or tournament</h2><p class="muted">You’ll be the organizer. Team captains ask to enter and you approve them.</p><form id="cl"><div class="seg seg-sm" role="radiogroup" aria-label="Type" style="margin-top:12px"><button type="button" class="on" data-type="season" aria-pressed="true">📅 Season</button><button type="button" data-type="tournament" aria-pressed="false">🏆 Tournament</button></div><label class="field" for="cld"><span>Division</span><select id="cld">${DIVISIONS.map(d => `<option value="${d.id}">${d.label}</option>`).join('')}</select></label><label class="field" for="clf"><span>Game size</span><select id="clf"></select></label><label class="field" for="cla" id="cla-wrap" hidden><span>Age group</span><select id="cla">${AGE_GROUPS.map(a => `<option>${a}</option>`).join('')}</select></label><label class="field" for="cln"><span>Name</span><input id="cln" required minlength="3" maxlength="60" placeholder="e.g. ATX Fall Hoops League"></label><div class="two-up"><label class="field" for="cls"><span>Starts</span><input id="cls" type="date" required value="${day(7)}"></label><label class="field" for="cle"><span>Ends</span><input id="cle" type="date" required value="${day(70)}"></label></div><label class="field" for="clx"><span>About (optional)</span><textarea id="clx" maxlength="500" placeholder="Rules, game days, fees, where games are played…"></textarea></label><p id="clerr" class="auth-err" hidden></p><p class="muted" style="font-size:12px;margin-top:10px" id="clnote"></p><div class="actions"><button type="button" class="btn btn-ghost" onclick="closeSheet()">Cancel</button><button class="btn btn-primary" id="clgo">Create</button></div></form>`);
-  let type = 'season';
-  $('#cl .seg').onclick = e => { const b = e.target.closest('button'); if (!b) return; type = b.dataset.type; $('#cl .seg').querySelectorAll('button').forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b) }) };
+  sheet(`<h2>${preset === 'tournament' ? 'Create a tournament' : 'Create a season or tournament'}</h2><p class="muted">You’ll be the organizer. Team captains ask to enter and you approve them.</p><form id="cl"><div class="seg seg-sm" role="radiogroup" aria-label="Type" style="margin-top:12px"><button type="button" class="${preset === 'season' ? 'on' : ''}" data-type="season" aria-pressed="${preset === 'season'}">📅 Season</button><button type="button" class="${preset === 'tournament' ? 'on' : ''}" data-type="tournament" aria-pressed="${preset === 'tournament'}">🏆 Tournament</button></div><label class="field" for="cld"><span>Division</span><select id="cld">${DIVISIONS.map(d => `<option value="${d.id}">${d.label}</option>`).join('')}</select></label><label class="field" for="clf"><span>Game size</span><select id="clf"></select></label><label class="field" for="cla" id="cla-wrap" hidden><span>Age group</span><select id="cla">${AGE_GROUPS.map(a => `<option>${a}</option>`).join('')}</select></label><div id="cl-money" hidden><div class="two-up"><label class="field" for="clfee"><span>Entry fee per team ($)</span><input id="clfee" type="number" inputmode="decimal" min="0" max="1000" step="1" placeholder="0 = free"></label><label class="field" for="clmax"><span>Most teams</span><select id="clmax"><option>4</option><option selected>8</option><option>16</option><option>32</option></select></label></div><label class="field" for="clprize"><span>Prize (optional)</span><input id="clprize" maxlength="80" placeholder="Like “$200 to the winning team” or “Trophy”"></label><p class="muted" style="font-size:12px;margin-top:6px">Teams pay you the fee in person or by Cash App or Venmo. You tick off who paid in the app. Youth tournaments can’t charge a fee.</p></div><label class="field" for="cln"><span>Name</span><input id="cln" required minlength="3" maxlength="60" placeholder="e.g. ATX Fall Hoops League"></label><div class="two-up"><label class="field" for="cls"><span>Starts</span><input id="cls" type="date" required value="${day(7)}"></label><label class="field" for="cle"><span>Ends</span><input id="cle" type="date" required value="${day(70)}"></label></div><label class="field" for="clx"><span>About (optional)</span><textarea id="clx" maxlength="500" placeholder="Rules, game days, fees, where games are played…"></textarea></label><p id="clerr" class="auth-err" hidden></p><p class="muted" style="font-size:12px;margin-top:10px" id="clnote"></p><div class="actions"><button type="button" class="btn btn-ghost" onclick="closeSheet()">Cancel</button><button class="btn btn-primary" id="clgo">Create</button></div></form>`);
+  let type = preset;
+  const showMoney = () => { const d = DIVISIONS.find(x => x.id === $('#cld').value); $('#cl-money').hidden = !(type === 'tournament' && d.division === 'adult') };
+  $('#cl .seg').onclick = e => { const b = e.target.closest('button'); if (!b) return; type = b.dataset.type; $('#cl .seg').querySelectorAll('button').forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b) }); showMoney() };
   const fill = () => { const d = DIVISIONS.find(x => x.id === $('#cld').value); $('#clf').innerHTML = FORMATS[d.sport].filter(f => f !== '1v1').map(f => `<option ${f === d.format ? 'selected' : ''}>${f}</option>`).join(''); $('#cla-wrap').hidden = d.division !== 'youth'; $('#clnote').textContent = d.division === 'youth' ? 'Youth teams are run by adult coaches. Parents add their kids to a team and coaches approve them. Kids’ names and stats are only shown to their parents, their coaches and you.' : '' };
-  $('#cld').onchange = fill; fill();
+  $('#cld').onchange = () => { fill(); showMoney() }; fill(); showMoney();
   $('#cl').onsubmit = async e => {
     e.preventDefault(); const d = DIVISIONS.find(x => x.id === $('#cld').value), err = $('#clerr'), name = $('#cln').value.trim().replace(/\s+/g, ' ');
     const start = new Date($('#cls').value + 'T00:00'), end = new Date($('#cle').value + 'T23:59');
@@ -1153,6 +1223,7 @@ function createLeague() {
     try {
       const l = { type, division: d.division, sport: d.sport, format: $('#clf').value, name, description: $('#clx').value.trim(), city: myCity(), start: Timestamp.fromDate(start), end: Timestamp.fromDate(end), organizerUid: S.uid, organizerName: myName(), teamIds: [], teamNames: {}, staff: [S.uid], createdAt: serverTimestamp() };
       if (d.division === 'youth') l.ageGroup = $('#cla').value;
+      if (type === 'tournament' && d.division === 'adult') { const fee = Math.round(Number($('#clfee').value || 0)), prize = $('#clprize').value.trim(); if (!(fee >= 0 && fee <= 1000)) { err.hidden = false; err.textContent = 'The entry fee must be between $0 and $1,000.'; $('#clgo').disabled = false; return } Object.assign(l, { entryFee: fee, prize, maxTeams: +$('#clmax').value }) }
       const r = await addDoc(collection(db, 'leagues'), l); closeSheet(); openLeague(r.id); toast((type === 'tournament' ? 'Tournament' : 'Season') + ' created. Share it so teams can enter.');
     } catch (x) { console.error(x); err.hidden = false; err.textContent = 'Couldn’t create it. Check your connection and try again.'; $('#clgo').disabled = false }
   };
@@ -1207,13 +1278,15 @@ function leaguePage() {
   const games = S.leagueGames[l.id] || [], played = games.filter(g => g.status === 'final'), upcoming = games.filter(g => g.status !== 'final' && toDate(g.when) >= startOfDay());
   const entries = org ? (S.leagueEntries[l.id] || []).filter(e => !(l.teamIds || []).includes(e.id)) : [];
   const btns = [myIn.some(t => t.captainUid === S.uid) ? `<button class="btn btn-primary btn-sm" onclick="postGame('','','${l.id}')">⚔ Schedule a ${l.type} game</button>` : '',
-    eligible.length > pending.length ? `<button class="btn btn-primary btn-sm" onclick="enterLeague('${l.id}')">Enter my team</button>` : '',
+    eligible.length > pending.length && !(l.type === 'tournament' && l.maxTeams && (l.teamIds || []).length >= l.maxTeams) ? `<button class="btn btn-primary btn-sm" onclick="enterLeague('${l.id}')">Enter my team${l.entryFee > 0 ? ' · ' + money(l.entryFee) : ''}</button>` : '',
     pending.length ? `<span class="pill-note">⏳ ${esc(pending.map(t => t.name).join(', '))} waiting for approval</span>` : '',
     `<button class="btn btn-ghost btn-sm" onclick="shareLeague('${l.id}')">Share</button>`].join('');
   const hint = !myIn.length && !eligible.length && !org ? `<p class="muted" style="font-size:13px;margin-top:10px">${l.division === 'youth' ? 'Coaches: create a youth team for this age group (Play → Teams), then enter it here. Parents: ask your coach to enter, then add your kid on the team page.' : `To play, a team captain enters the team. Create a ${l.sport.toLowerCase()} team under Play → Teams.`}</p>` : '';
-  return `<button class="link" style="margin-bottom:14px" onclick="go('play',{play:'leagues'})">‹ Back to seasons</button><div class="cols two"><div style="min-width:0">
+  const tour = l.type === 'tournament', full = tour && l.maxTeams && (l.teamIds || []).length >= l.maxTeams;
+  return `<button class="link" style="margin-bottom:14px" onclick="go('play',{play:'${tour ? 'tours' : 'leagues'}'})">‹ Back to ${tour ? 'tournaments' : 'seasons'}</button><div class="cols two"><div style="min-width:0">
   <section class="pcard"><div class="stripe"></div><div class="label">${l.type === 'tournament' ? '🏆 Tournament' : '📅 Season'} · ${esc(divisionLabel(l))}</div><h1>${esc(l.name)}</h1><span class="tier">${leagueStatus(l)} · ${shortDate(l.start)} – ${shortDate(l.end)}</span><div class="pc-stats"><div><b>${(l.teamIds || []).length}</b><span>Teams</span></div><div><b>${played.length}</b><span>Played</span></div><div><b>${upcoming.length}</b><span>Upcoming</span></div><div><b>${esc(l.city.split(',')[0])}</b><span>City</span></div></div><div class="row">${btns}</div></section>${hint}
-  ${entries.length ? `<div class="sec"><h2>Teams asking to enter</h2></div><section class="card">${entries.map(e => `<div class="team-row">${avatar(e.teamName)}<div style="min-width:0"><strong>${esc(e.teamName)}</strong><small>Captain ${esc(e.captainName)}</small></div><span style="display:flex;gap:6px"><button class="btn btn-sm btn-primary" onclick="approveEntry('${l.id}','${e.id}')">Approve</button><button class="btn btn-sm btn-ghost" onclick="declineEntry('${l.id}','${e.id}')">Decline</button></span></div>`).join('')}</section>` : ''}
+  ${tour ? tourMoneyHTML(l, org) + `<div class="sec"><h2>Bracket</h2></div>${bracketHTML(l, org)}` : ''}
+  ${entries.length ? `<div class="sec"><h2>Teams asking to enter</h2>${full ? '<span class="label">Full</span>' : ''}</div><section class="card">${entries.map(e => `<div class="team-row">${avatar(e.teamName)}<div style="min-width:0"><strong>${esc(e.teamName)}</strong><small>Captain ${esc(e.captainName)}</small></div><span style="display:flex;gap:6px"><button class="btn btn-sm btn-primary" onclick="approveEntry('${l.id}','${e.id}')">Approve</button><button class="btn btn-sm btn-ghost" onclick="declineEntry('${l.id}','${e.id}')">Decline</button></span></div>`).join('')}</section>` : ''}
   <div class="sec"><h2>Standings</h2></div><section class="card">${standingsHTML(l)}</section>
   <div class="sec"><h2>${l.division === 'youth' ? 'Top players' : 'Leaders'}</h2><button class="link" onclick="S.rankScope='league:${l.id}';go('play',{play:'players'})">Full rankings →</button></div>${leadersHTML(l, 10)}
   <div class="sec"><h2>Schedule</h2></div><div class="games">${upcoming.map(gameRow).join('') || `<div class="empty" style="border:0">No upcoming games. Captains of teams in this ${l.type} can schedule them.</div>`}</div>
@@ -1234,6 +1307,7 @@ function enterLeague(id) {
 }
 async function approveEntry(lid, teamId) {
   const l = S.leagueCache[lid], e = (S.leagueEntries[lid] || []).find(x => x.id === teamId); if (!e) return;
+  if (l.maxTeams && (l.teamIds || []).length >= l.maxTeams) return toast(`It’s full: ${l.maxTeams} teams.`);
   try { await updateDoc(doc(db, 'leagues', lid), { teamIds: arrayUnion(teamId), teamNames: { ...(l.teamNames || {}), [teamId]: e.teamName }, staff: arrayUnion(e.captainUid), lastChange: teamId }); toast(e.teamName + ' is in.') }
   catch (x) { console.error(x); toast('Couldn’t approve. Try again.') }
 }
@@ -1675,4 +1749,4 @@ $('#citybtn').onclick = () => openCityPicker();
 let wide = window.innerWidth >= 960; window.addEventListener('resize', () => { if (wide !== (window.innerWidth >= 960)) { wide = !wide; render() } });
 
 // Inline onclick handlers in the templates call these.
-Object.assign(window, { mapFilter, openPlace, addPlace, placeMenu, photoMenu, deletePhoto, deletePlace, pfTab, closeCreate, openSettings, openCityPicker, openSearch, closeSearch, pickPlayer, pickTeam, pickPlace, pickRecent, removeRecent, clearRecents, SEARCH, acceptChallenge, declineChallenge, createLeague, openLeague, enterLeague, approveEntry, declineEntry, shareLeague, addKid, approveKid, removeKid, go, render, S, routeTo, setCity, pickScorer, cancelPick, openCreate, openGame, joinGame, leaveGame, cancelGame, postGame, respond, newPost, doWorkout, like, deletePost, share, openComments, delComment, follow, openReels, closeOverlay, editMe, doSignOut, openProfile, openThread, startGame, clockToggle, addPts, undoPts, nextPer, finish, closeSB, reopenSB, submitFromSB, closeSheet, interest, createTeam, openTeam, requestJoin, cancelRequest, approve, decline, removeMember, leaveTeam, renameTeam, shareTeam, openNotifs, clearNotifs, enablePush, moreMenu, reportSheet, blockSheet, unblock, manageBlocked });
+Object.assign(window, { setBracket, pickWinner, togglePaid, togglePrizePaid, mapFilter, openPlace, addPlace, placeMenu, photoMenu, deletePhoto, deletePlace, pfTab, closeCreate, openSettings, openCityPicker, openSearch, closeSearch, pickPlayer, pickTeam, pickPlace, pickRecent, removeRecent, clearRecents, SEARCH, acceptChallenge, declineChallenge, createLeague, openLeague, enterLeague, approveEntry, declineEntry, shareLeague, addKid, approveKid, removeKid, go, render, S, routeTo, setCity, pickScorer, cancelPick, openCreate, openGame, joinGame, leaveGame, cancelGame, postGame, respond, newPost, doWorkout, like, deletePost, share, openComments, delComment, follow, openReels, closeOverlay, editMe, doSignOut, openProfile, openThread, startGame, clockToggle, addPts, undoPts, nextPer, finish, closeSB, reopenSB, submitFromSB, closeSheet, interest, createTeam, openTeam, requestJoin, cancelRequest, approve, decline, removeMember, leaveTeam, renameTeam, shareTeam, openNotifs, clearNotifs, enablePush, moreMenu, reportSheet, blockSheet, unblock, manageBlocked });

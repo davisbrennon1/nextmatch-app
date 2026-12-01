@@ -146,6 +146,20 @@ await t('report a place', assertSucceeds(addDoc(collection(C, 'reports'), { by: 
 await t('bob cannot delete alice’s place', assertFails(deleteDoc(doc(B, 'places/pl2'))));
 await t('alice deletes her place', assertSucceeds(deleteDoc(doc(A, 'places/pl2'))));
 
+console.log('— Tournament fees, prizes and brackets');
+const tour = (by, extra = {}) => ({ type: 'tournament', division: 'adult', sport: 'Basketball', format: '3v3', name: 'Holiday Hoops', description: '', city: 'Austin', start: soon, end: Timestamp.fromDate(new Date(Date.now() + 2 * 864e5)), organizerUid: by, organizerName: by, teamIds: [], teamNames: {}, staff: [by], createdAt: serverTimestamp(), ...extra });
+await t('tournament with entry fee and prize', assertSucceeds(setDoc(doc(A, 'leagues/T1'), tour('alice', { entryFee: 20, prize: '$80 + trophy', maxTeams: 4 }))));
+await t('season with an entry fee refused', assertFails(setDoc(doc(A, 'leagues/Tx'), tour('alice', { type: 'season', entryFee: 20 }))));
+await t('youth tournament with an entry fee refused', assertFails(setDoc(doc(A, 'leagues/Tx'), tour('alice', { division: 'youth', ageGroup: '12U', entryFee: 10 }))));
+await t('entry fee over $1,000 refused', assertFails(setDoc(doc(A, 'leagues/Tx'), tour('alice', { entryFee: 5000 }))));
+await t('odd team limit refused', assertFails(setDoc(doc(A, 'leagues/Tx'), tour('alice', { maxTeams: 7 }))));
+await t('organizer marks a team paid', assertSucceeds(updateDoc(doc(A, 'leagues/T1'), { paid: { t1: true } })));
+await t('organizer saves the bracket', assertSucceeds(updateDoc(doc(A, 'leagues/T1'), { bracket: [{ r: 0, i: 0, a: 't1', b: 't2', w: '' }] })));
+await t('organizer marks the prize handed over', assertSucceeds(updateDoc(doc(A, 'leagues/T1'), { prizePaid: true })));
+await t('a player cannot mark their team paid', assertFails(updateDoc(doc(B, 'leagues/T1'), { paid: { t2: true } })));
+await t('a player cannot change the bracket', assertFails(updateDoc(doc(B, 'leagues/T1'), { bracket: [] })));
+await t('organizer cannot raise the fee past $1,000', assertFails(updateDoc(doc(A, 'leagues/T1'), { entryFee: 2000 })));
+
 console.log('— Results');
 await admin(db => setDoc(doc(db, 'games/g3'), { ...game('alice', { format: '2v2' }), home: ['alice', 'carol'], away: ['bob'], players: ['alice', 'carol', 'bob'] }));
 const report = (by, side, h, a) => ({ status: 'reported', report: { by, side, home: h, away: a, at: serverTimestamp() } });

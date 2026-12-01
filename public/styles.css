@@ -601,3 +601,31 @@ body{background:radial-gradient(1200px 500px at 50% -120px,#d6ecfa,transparent 7
 .me-btn .avatar{width:30px;height:30px;font-size:14px;box-shadow:0 0 0 2px var(--surface),0 0 0 3.5px var(--line)}
 .me-btn.on .avatar{box-shadow:0 0 0 2px var(--surface),0 0 0 3.5px var(--brand)}
 @media (max-width:359px){#btn-settings{display:none}} /* tiny phones: settings stay reachable from your profile */
+
+/* ───────── Tournaments ───────── */
+.tour-tags{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0 2px}
+.tour-tags i{font-style:normal;font-size:12px;font-weight:700;padding:3px 9px;border-radius:999px;background:color-mix(in srgb,var(--flag) 14%,var(--surface));color:var(--flag)}
+.tour-tags i.prize{background:color-mix(in srgb,var(--gold) 16%,var(--surface));color:var(--gold)}
+.tour-money{margin-top:16px}
+.tm-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.tm-row div{background:var(--surface-2);border-radius:12px;padding:10px 12px;min-width:0}
+.tm-row b{display:block;font-size:15px;margin-top:4px;overflow-wrap:anywhere}
+.tm-me{margin-top:10px;background:color-mix(in srgb,var(--gold) 16%,var(--surface));color:var(--ink)}
+.tm-me.ok{background:color-mix(in srgb,var(--flag) 16%,var(--surface))}
+.bracket{display:flex;gap:14px;overflow-x:auto;padding-bottom:8px;scroll-snap-type:x proximity}
+.bk-round{flex:0 0 210px;display:flex;flex-direction:column;justify-content:space-around;gap:12px;scroll-snap-align:start}
+.bk-round>.label{margin-bottom:-4px}
+.bk-game{background:var(--surface);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.bk-team{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:9px 10px;font-size:14px;font-weight:600;min-height:42px}
+.bk-team+.bk-team{border-top:1px solid var(--line)}
+.bk-team span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bk-team.won{background:color-mix(in srgb,var(--brand) 12%,var(--surface));color:var(--brand)}
+.bk-team.lost{color:var(--muted);text-decoration:line-through}
+.bk-team.mine span::after{content:" \00B7  you";font-weight:500;color:var(--muted)}
+.bk-team.bye{color:var(--muted);font-weight:500;font-style:italic}
+.bk-pick{font-size:12px;font-weight:700;padding:4px 9px;border-radius:999px;border:1.5px solid var(--line);white-space:nowrap;flex-shrink:0}
+.bk-team.won .bk-pick{border-color:var(--brand);background:var(--brand);color:#fff}
+.bk-champ{display:grid;justify-items:center;gap:6px;text-align:center;padding:18px 12px;border-radius:14px;border:1.5px dashed var(--line);font-size:30px}
+.bk-champ.on{border-style:solid;border-color:var(--gold);background:color-mix(in srgb,var(--gold) 10%,var(--surface))}
+.bk-champ b{font-size:16px}.bk-champ small{font-size:12px;color:var(--muted)}
+@media (max-width:480px){.tm-row{grid-template-columns:1fr 1fr}.tm-row div:first-child{grid-column:1/-1}}
