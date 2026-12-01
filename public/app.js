@@ -1399,18 +1399,18 @@ function closeSB() { pauseQ(); G = null; closeOverlay() }
 /* ================= Header and startup ================= */
 $('#btn-msg').onclick = () => { S.thread = null; go('messages') };
 $('#btn-bell').onclick = () => openNotifs();
-// Phones: the floating bottom bar moves with your scrolling, like Facebook's. Scrolling down slides it
-// down off the screen bit by bit; scrolling up slides it back. When you stop, it settles fully in or out.
-const BAR = { off: 0, lastY: scrollY, timer: 0 };
-function placeBar(animate) { const bar = $('#tabbar'); bar.style.transition = animate ? 'transform .25s ease' : 'none'; bar.style.transform = BAR.off ? `translateY(${BAR.off}px)` : '' }
-function showBar() { BAR.off = 0; BAR.lastY = scrollY; placeBar(true) }
+// Phones: the floating bottom bar slides away when you scroll down and slides back when you scroll up.
+// Checked once per screen frame so scrolling stays smooth.
+const BAR = { lastY: scrollY, ticking: false };
+function showBar() { $('#tabbar').classList.remove('hide'); BAR.lastY = scrollY }
 addEventListener('scroll', () => {
-  const bar = $('#tabbar'), max = document.documentElement.scrollHeight - innerHeight;
-  const y = Math.min(Math.max(scrollY, 0), Math.max(max, 0)), dy = y - BAR.lastY; BAR.lastY = y;
-  if (innerWidth >= 960) { if (BAR.off) showBar(); return }
-  const h = innerHeight - bar.getBoundingClientRect().top + BAR.off + 6; // from the bar's top (when shown) to the bottom edge, incl. the iPhone home bar area
-  BAR.off = y < 40 ? 0 : Math.min(h, Math.max(0, BAR.off + dy)); placeBar(false);
-  clearTimeout(BAR.timer); BAR.timer = setTimeout(() => { if (BAR.off && BAR.off < h) { BAR.off = BAR.off > h / 2 ? h : 0; placeBar(true) } }, 140);
+  if (BAR.ticking) return; BAR.ticking = true;
+  requestAnimationFrame(() => {
+    BAR.ticking = false;
+    const bar = $('#tabbar'), y = Math.max(0, Math.min(scrollY, document.documentElement.scrollHeight - innerHeight));
+    if (innerWidth >= 960 || y < 60) { bar.classList.remove('hide'); BAR.lastY = y; return }
+    if (y > BAR.lastY + 10) { bar.classList.add('hide'); BAR.lastY = y } else if (y < BAR.lastY - 10) { bar.classList.remove('hide'); BAR.lastY = y }
+  });
 }, { passive: true });
 $('#btn-search').innerHTML = ic('search') + '<span>Search courts, players, teams</span>';
 $('#btn-search').onclick = () => openSearch();

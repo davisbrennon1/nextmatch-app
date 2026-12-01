@@ -415,8 +415,8 @@ body.sp-open{overflow:hidden}
   --bg:#f2f8fc;--surface:#ffffff;--surface-2:#e3f0f9;--line:#cde2f0;--ink:#0b2a3f;--muted:#4b677c;
   --brand:#1672b6;--brand-ink:#ffffff;--hoops:#1672b6;--flag:#0b7680;--live:#c8203a;--gold:#8c6500;color-scheme:light
 }}
-body{background:radial-gradient(1200px 500px at 50% -120px,#d6ecfa,transparent 70%),var(--bg);background-attachment:fixed}
-.topbar{background:color-mix(in srgb,#ffffff 82%,transparent)}
+body{background:radial-gradient(1200px 500px at 50% -120px,#d6ecfa,transparent 70%),var(--bg)}
+.topbar{background:#fbfdff;-webkit-backdrop-filter:none;backdrop-filter:none} /* solid: blurring what's behind it makes scrolling stutter on phones */
 /* Next-game ticket, player card and sign-in screen: frosted ice-blue instead of near-black. */
 .ticket{background:linear-gradient(135deg,var(--ice-deep),#2b8fd2 60%,var(--ice));color:#fff}
 .ticket .label{color:#d9effc}
@@ -453,21 +453,22 @@ body{background:radial-gradient(1200px 500px at 50% -120px,#d6ecfa,transparent 7
 /* Falling snow (FEATURES.winter in config.js). Behind the app's cards; light blue so it shows on white. */
 .snow{position:fixed;inset:0;z-index:-1;pointer-events:none;overflow:hidden}
 .onb .snow{z-index:0}
-.snow i{position:absolute;top:-12px;border-radius:50%;background:radial-gradient(circle,#ffffff 0 30%,#7fc0ec 62%,transparent 70%);box-shadow:0 0 8px #5ab0e888;animation:snowfall linear infinite,snowsway ease-in-out infinite alternate}
-.onb .snow i{background:#fff;box-shadow:0 0 6px #ffffffaa}
+.snow i{position:absolute;top:-12px;border-radius:50%;background:radial-gradient(circle,#ffffff 0 30%,#7fc0ec 62%,transparent 70%);will-change:transform;animation:snowfall linear infinite,snowsway ease-in-out infinite alternate}
+.onb .snow i{background:#fff}
 @keyframes snowfall{to{transform:translateY(calc(100vh + 24px))}}
-@keyframes snowsway{from{margin-left:-14px}to{margin-left:14px}}
+@keyframes snowsway{from{translate:-14px 0}to{translate:14px 0}}
 @media (prefers-reduced-motion: reduce){.snow i{animation:none;top:var(--y)}}
 .winter-pill{display:inline-flex;align-items:center;gap:4px;margin-left:10px;padding:3px 9px;border-radius:999px;background:linear-gradient(135deg,#dff1fc,#c4e5f8);color:var(--ice-deep);font-size:10px;letter-spacing:1px;border:1px solid #a9d6f2;vertical-align:middle}
 .ticket .main{background-image:radial-gradient(circle,#ffffffb0 0 1.5px,transparent 2px),radial-gradient(circle,#ffffff70 0 1px,transparent 1.5px),radial-gradient(circle,#ffffff90 0 2px,transparent 2.5px);background-size:90px 70px,53px 61px,140px 110px;background-position:10px 8px,31px 40px,70px 22px}
-.snow i.flake{width:auto!important;height:auto!important;background:none;box-shadow:none;border-radius:0;color:#6fb6e6;line-height:1;font-style:normal;font-family:'Segoe UI Symbol','Apple Symbols','Noto Sans Symbols 2',sans-serif;text-shadow:0 0 6px #ffffffcc;animation-name:flakefall,snowsway}
-.onb .snow i.flake{background:none;box-shadow:none;color:#fff;text-shadow:0 0 8px #ffffff99}
+.snow i.flake{width:auto!important;height:auto!important;background:none;box-shadow:none;border-radius:0;color:#6fb6e6;line-height:1;font-style:normal;font-family:'Segoe UI Symbol','Apple Symbols','Noto Sans Symbols 2',sans-serif;animation-name:flakefall,snowsway}
+.onb .snow i.flake{background:none;color:#fff}
 @keyframes flakefall{from{transform:translateY(0) rotate(0)}to{transform:translateY(calc(100vh + 40px)) rotate(240deg)}}
 
 /* Phones and tablets: floating, rounded bottom bar with icons only (like Facebook's).
-   It slides down with the page as you scroll down and back up as you scroll up (see the scroll listener in app.js). */
+   It slides off when scrolling down and back when scrolling up (see the scroll listener in app.js). */
 @media (max-width:959px){
-  .tabbar{left:max(12px,env(safe-area-inset-left,0px));right:max(12px,env(safe-area-inset-right,0px));bottom:calc(10px + env(safe-area-inset-bottom,0px));padding:6px;gap:2px;border:1px solid var(--line);border-radius:999px;background:color-mix(in srgb,var(--surface) 94%,transparent);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);box-shadow:0 10px 30px #0b2a3f24,0 1px 3px #0b2a3f14;will-change:transform}
+  .tabbar{left:max(12px,env(safe-area-inset-left,0px));right:max(12px,env(safe-area-inset-right,0px));bottom:calc(10px + env(safe-area-inset-bottom,0px));padding:6px;gap:2px;border:1px solid var(--line);border-radius:999px;background:var(--surface);box-shadow:0 10px 30px #0b2a3f24,0 1px 3px #0b2a3f14;transform:translate3d(0,0,0);transition:transform .38s cubic-bezier(.22,.9,.24,1);will-change:transform}
+  .tabbar.hide{transform:translate3d(0,calc(100% + 34px + env(safe-area-inset-bottom,0px)),0);pointer-events:none}
   .tab{position:relative;padding:10px 0;border-radius:999px;gap:0;transition:background .2s}
   .tab span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
   .tab svg{width:25px;height:25px}
