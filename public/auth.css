@@ -184,5 +184,11 @@
 /* Four buttons at the top right (search, alerts, messages, settings): slimmer on phones. */
 @media (max-width:420px){.topbar .icon-btn{width:34px;height:34px}.topbar .icon-btn svg{width:20px;height:20px}.topbar-in{gap:6px}}
 @media (max-width:359px){.topbar .icon-btn{width:30px}.topbar .wordmark{font-size:17px}}
-/* Phones: the city button shrinks to just the pin so the five top-right buttons fit. Tap it to change city. */
-@media (max-width:440px){.topbar .city{overflow:hidden;flex-shrink:0;padding:6px 10px}.topbar .city #cityname,.topbar .city span[aria-hidden]{display:none}}
+/* City button: a rounded box with just the city name. It takes whatever room is left in the top bar,
+   and a name that doesn't fit is cut off with "…". Tap it to change city. */
+.topbar .city{flex:0 1 auto;min-width:0;overflow:hidden;padding:6px 12px}
+.topbar .city #cityname{display:block;max-width:none;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media (min-width:960px){.topbar .city #cityname{max-width:220px}}
+@media (max-width:359px){.topbar .city{padding:6px 9px}.topbar .city #cityname{font-size:12px}}
+/* Phones: tighter top bar so the city name has room. */
+@media (max-width:440px){.topbar-in{gap:6px;padding-left:max(12px,env(safe-area-inset-left,0px));padding-right:max(10px,env(safe-area-inset-right,0px))}.topbar .wordmark{font-size:19px}.topbar .wordmark small{font-size:7px}.topbar .top-actions{gap:0}.topbar .icon-btn{width:32px}.topbar .city{padding:6px 10px}}
