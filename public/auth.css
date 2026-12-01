@@ -181,3 +181,6 @@
 .lb div.lb-row{cursor:default}
 .lb-row em{font-style:normal;color:var(--muted);font-weight:600}
 @media (max-width:560px){.league-grid{grid-template-columns:1fr}}
+/* Four buttons at the top right (search, alerts, messages, settings): slimmer on phones. */
+@media (max-width:420px){.topbar .icon-btn{width:34px;height:34px}.topbar .icon-btn svg{width:20px;height:20px}.topbar-in{gap:6px}}
+@media (max-width:359px){.topbar .icon-btn{width:30px}.topbar .wordmark{font-size:17px}}
