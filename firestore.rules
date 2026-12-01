@@ -24,20 +24,24 @@ service cloud.firestore {
     function sports() { return ['Basketball', 'Flag football', 'Football']; }
     function formats() { return ['1v1', '2v2', '3v3', '4v4', '5v5', '6v6', '7v7', '8v8', '9v9', '11v11']; }
     function leagueDoc(lid) { return get(/databases/$(database)/documents/leagues/$(lid)).data; }
+    // Optional "In school" / "Out of school" on the player card.
+    function schoolOk() { return !('school' in data()) || data().school in ['In school', 'Out of school']; }
     function ageGroups() { return ['6U', '8U', '10U', '12U', '14U', 'High school']; }
 
     // ───────── Players ─────────
     match /users/{uid} {
       allow read: if signedIn();
       allow create: if isMe(uid)
-        && data().keys().hasOnly(['name', 'city', 'sports', 'rp', 'wins', 'losses', 'adult', 'createdAt'])
+        && data().keys().hasOnly(['name', 'city', 'sports', 'school', 'rp', 'wins', 'losses', 'adult', 'createdAt'])
         && str(data().name, 2, 40)
         && str(data().city, 2, 40)
         && data().sports is list && data().sports.size() <= 2
         && data().rp == 0 && data().wins == 0 && data().losses == 0
-        && data().adult == true;
+        && data().adult == true
+        && schoolOk();
       allow update: if isMe(uid)
-        && changedOnly(['name', 'city', 'sports', 'tournamentInterest'])
+        && changedOnly(['name', 'city', 'sports', 'school', 'tournamentInterest'])
+        && schoolOk()
         && str(data().name, 2, 40)
         && str(data().city, 2, 40)
         && data().sports is list && data().sports.size() <= 2

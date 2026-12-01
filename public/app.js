@@ -62,7 +62,7 @@ function art(kind) {
 
 /* ================= Game rules and sample content ================= */
 const SPORTS = ['Basketball', 'Flag football'];
-const FORMATS = { Basketball: ['1v1', '2v2', '3v3', '4v4', '5v5'], 'Flag football': ['2v2', '3v3', '4v4', '5v5', '6v6', '7v7'], Football: ['8v8', '9v9', '11v11'] };
+const FORMATS = { Basketball: ['1v1', '2v2', '3v3', '4v4', '5v5'], 'Flag football': ['1v1', '2v2', '3v3', '4v4', '5v5', '6v6', '7v7'], Football: ['8v8', '9v9', '11v11'] };
 // Seasons and tournaments: what someone can organize.
 const DIVISIONS = [
   { id: 'adult-hoops', label: 'Adult basketball', division: 'adult', sport: 'Basketball', format: '5v5' },
@@ -71,6 +71,7 @@ const DIVISIONS = [
   { id: 'youth-hoops', label: 'Youth basketball (little league)', division: 'youth', sport: 'Basketball', format: '5v5' },
   { id: 'youth-flag', label: 'Youth flag football', division: 'youth', sport: 'Flag football', format: '7v7' }
 ];
+const SCHOOL = ['In school', 'Out of school'];
 const AGE_GROUPS = ['6U', '8U', '10U', '12U', '14U', 'High school'];
 const divisionLabel = l => (l.division === 'youth' ? 'Youth ' + (l.sport === 'Football' ? 'tackle football' : l.sport.toLowerCase()) + (l.ageGroup ? ' · ' + l.ageGroup : '') : 'Adult ' + l.sport.toLowerCase()) + ' · ' + l.format;
 // Player points: 100 for a win, plus 1 bonus point for every point your side scored.
@@ -241,7 +242,7 @@ function renderGate(msg = '', ok = false) {
   const m = gateMode;
   const title = m === 'signup' ? 'Find a game <span>tonight.</span>' : m === 'reset' ? 'Reset your <span>password.</span>' : 'Welcome <span>back.</span>';
   const sub = m === 'signup' ? 'Pickup basketball and flag football across Texas. Make a free account to join games, post highlights and climb your city.' : m === 'reset' ? 'Enter your account email. We’ll send you a link to set a new password.' : 'Sign in to see who’s playing near you.';
-  showGate(`<div class="wordmark"><i></i>NextMatch</div><h1>${title}</h1><p>${sub}</p>
+  showGate(`<div class="wordmark"><i></i>NextMatch Sports</div><h1>${title}</h1><p>${sub}</p>
   ${m !== 'reset' ? `<div class="auth-sso">${FEATURES.google ? `<button type="button" class="sso sso-google" data-sso="google">${GOOGLE_G}Continue with Google</button>` : ''}${FEATURES.apple ? `<button type="button" class="sso sso-apple" data-sso="apple">${APPLE}Continue with Apple</button>` : ''}</div>${FEATURES.google || FEATURES.apple ? '<div class="or">OR WITH EMAIL</div>' : ''}` : ''}
   <form id="authform" novalidate>
     <label class="field" for="a-email"><span>Email</span><input id="a-email" type="email" autocomplete="email" required maxlength="120" value="${esc(gateEmail)}"></label>
@@ -282,14 +283,15 @@ async function sso(kind, btn) {
 /* First sign-in: pick a player name, city and sports. */
 function renderSetup(user, msg = '') {
   // Keep what they already typed when showing an error.
-  const draft = $('#setupform') ? { name: $('#s-name').value, city: $('#s-city').value, sports: [...document.querySelectorAll('#s-sports .chip.on')].map(b => b.dataset.s), adult: $('#s-adult').checked } : { name: (user.displayName || '').slice(0, 40), city: '', sports: ['Basketball'], adult: false };
+  const draft = $('#setupform') ? { name: $('#s-name').value, city: $('#s-city').value, sports: [...document.querySelectorAll('#s-sports .chip.on')].map(b => b.dataset.s), adult: $('#s-adult').checked, school: $('#s-school').value } : { name: (user.displayName || '').slice(0, 40), city: '', sports: ['Basketball'], adult: false, school: '' };
   const picked = new Set(draft.sports);
-  showGate(`<div class="wordmark"><i></i>NextMatch</div><h1>Set up your <span>player card.</span></h1><p>This is what other players see. You can change it later.</p>
+  showGate(`<div class="wordmark"><i></i>NextMatch Sports</div><h1>Set up your <span>player card.</span></h1><p>This is what other players see. You can change it later.</p>
   <form id="setupform">
     <label class="field" for="s-name"><span>Player name</span><input id="s-name" required minlength="2" maxlength="40" autocomplete="nickname" value="${esc(draft.name)}"></label>
     <label class="field" for="s-city"><span>Home city</span></label>${cityField('s-city', draft.city)}
     <label class="field"><span>What do you play?</span></label>
     <div class="chips" id="s-sports">${SPORTS.map(s => `<button type="button" class="chip ${picked.has(s) ? 'on' : ''}" aria-pressed="${picked.has(s)}" data-s="${s}"><span class="dot ${sportCls(s)}"></span>${s}</button>`).join('')}</div>
+    <label class="field" for="s-school"><span>In school or out of school?</span><select id="s-school" required><option value="" disabled ${draft.school ? '' : 'selected'}>Pick one</option>${SCHOOL.map(x => `<option ${draft.school === x ? 'selected' : ''}>${x}</option>`).join('')}</select></label>
     <label class="check" for="s-adult"><input id="s-adult" type="checkbox" required ${draft.adult ? 'checked' : ''}>I’m 18 or older and agree to play fair and respect other players.</label>
     <button class="btn btn-primary" id="s-go">Let’s play →</button>
   </form>${msg ? `<div class="auth-err" role="alert">${esc(msg)}</div>` : ''}
@@ -303,10 +305,11 @@ function renderSetup(user, msg = '') {
     if (name.length < 2) return renderSetup(user, 'Enter a player name with at least 2 characters.');
     const city = await cityName($('#s-city').value).catch(() => null);
     if (!city) return renderSetup(user, 'Pick your home city from the list. Add the state if needed, like “Springfield, IL”.');
-    if (!$('#s-adult').checked) return renderSetup(user, 'NextMatch is for adults 18 and older.');
+    if (!SCHOOL.includes($('#s-school').value)) return renderSetup(user, 'Pick whether you’re in school or out of school.');
+    if (!$('#s-adult').checked) return renderSetup(user, 'NextMatch Sports is for players 18 and older.');
     $('#s-go').disabled = true;
     try {
-      await setDoc(doc(db, 'users', user.uid), { name, city, sports: sports.length ? sports : ['Basketball'], rp: 0, wins: 0, losses: 0, adult: true, createdAt: serverTimestamp() });
+      await setDoc(doc(db, 'users', user.uid), { name, city, sports: sports.length ? sports : ['Basketball'], school: $('#s-school').value, rp: 0, wins: 0, losses: 0, adult: true, createdAt: serverTimestamp() });
       enterApp(user);
     } catch (err) { console.error(err); renderSetup(user, 'Couldn’t save your profile. Check your connection and try again.') }
   };
@@ -319,7 +322,7 @@ onAuthStateChanged(auth, async user => {
   try {
     const snap = await getDoc(doc(db, 'users', user.uid));
     if (!snap.exists()) renderSetup(user); else enterApp(user, snap.data());
-  } catch (err) { console.error(err); showGate(`<div class="wordmark"><i></i>NextMatch</div><h1>Can’t <span>connect.</span></h1><p>Check your internet connection, then refresh the page.</p>`) }
+  } catch (err) { console.error(err); showGate(`<div class="wordmark"><i></i>NextMatch Sports</div><h1>Can’t <span>connect.</span></h1><p>Check your internet connection, then refresh the page.</p>`) }
 });
 
 function enterApp(user, data) {
@@ -1111,7 +1114,7 @@ async function unblock(uid) { try { await deleteDoc(doc(db, 'users', S.uid, 'blo
 /* ================= Me and other players ================= */
 function playerCard(p, buttons) {
   const rp = p.rp || 0;
-  return `<section class="pcard"><div class="stripe"></div><div class="num">${String(rp % 90 + 1)}</div><div class="label">${esc(p.city || '')} · ${esc((p.sports || []).join(' · '))}</div><h1>${esc(p.name)}</h1><span class="tier">★ ${tierOf(rp).name}</span><div class="pc-stats"><div><b>${rp.toLocaleString()}</b><span>Player pts</span></div><div><b>${p.wins || 0}–${p.losses || 0}</b><span>Record</span></div><div><b>${(p.scored || 0).toLocaleString()}</b><span>Pts scored</span></div><div><b>${p.id === S.uid && FEATURES.workouts ? fpTotal() : (p.id === S.uid ? S.myTeams.length : S.teams.filter(t => t.members.includes(p.id)).length)}</b><span>${p.id === S.uid && FEATURES.workouts ? 'Fitness' : 'Teams'}</span></div></div><div class="row">${buttons}</div></section>`;
+  return `<section class="pcard"><div class="stripe"></div><div class="num">${String(rp % 90 + 1)}</div><div class="label">${esc(p.city || '')} · ${esc((p.sports || []).join(' · '))}${p.school ? ' · ' + esc(p.school) : ''}</div><h1>${esc(p.name)}</h1><span class="tier">★ ${tierOf(rp).name}</span><div class="pc-stats"><div><b>${rp.toLocaleString()}</b><span>Player pts</span></div><div><b>${p.wins || 0}–${p.losses || 0}</b><span>Record</span></div><div><b>${(p.scored || 0).toLocaleString()}</b><span>Pts scored</span></div><div><b>${p.id === S.uid && FEATURES.workouts ? fpTotal() : (p.id === S.uid ? S.myTeams.length : S.teams.filter(t => t.members.includes(p.id)).length)}</b><span>${p.id === S.uid && FEATURES.workouts ? 'Fitness' : 'Teams'}</span></div></div><div class="row">${buttons}</div></section>`;
 }
 function resultRow(g) { const sd = sideOf(g), f = g.final, won = f.winner === sd; return `<button class="result" style="width:100%;text-align:left" onclick="openGame('${g.id}')"><span class="wl ${f.winner ? (won ? 'w' : 'l') : 'l'}">${f.winner ? (won ? 'W' : 'L') : 'D'}</span><div style="min-width:0"><strong>${f[sd]}–${f[other(sd)]} vs ${esc(sideName(g, other(sd)))}</strong><small>${esc(g.format)} · You scored ${scoredBy(g, S.uid, sd)} · +${earnedBy(g, S.uid, sd)} pts</small></div><span class="mono muted" style="font-size:12px">${toDate(g.when).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</span></button>` }
 function mePage() {
@@ -1131,10 +1134,10 @@ function meSide() {
 function manageBlocked() { ensureUsers([...S.blocked]); sheet(`<h2>Blocked players</h2>${[...S.blocked].map(u => `<div class="team-row">${avatar(nameOf(u))}<div><strong>${esc(nameOf(u))}</strong></div><button class="btn btn-ghost btn-sm" onclick="unblock('${u}')">Unblock</button></div>`).join('') || '<p class="muted">No one.</p>'}<div class="actions"><button class="btn btn-ghost" onclick="closeSheet()">Done</button></div>`) }
 function editMe() {
   const sp = new Set(S.me.sports || []);
-  sheet(`<h2>Edit profile</h2><form id="em"><label class="field" for="emn"><span>Player name</span><input id="emn" required minlength="2" maxlength="40" value="${esc(S.me.name)}"></label><label class="field" for="emc"><span>City</span></label>${cityField('emc', myCity())}<label class="field"><span>Sports</span></label><div class="chips" id="emsp">${SPORTS.map(s => `<button type="button" class="chip ${sp.has(s) ? 'on' : ''}" data-s="${s}" aria-pressed="${sp.has(s)}">${s}</button>`).join('')}</div><p class="muted" style="font-size:12px;margin-top:12px">Posts you already made keep the name you used then.</p><div class="actions"><button type="button" class="btn btn-ghost" onclick="closeSheet()">Cancel</button><button class="btn btn-primary">Save</button></div></form>`);
+  sheet(`<h2>Edit profile</h2><form id="em"><label class="field" for="emn"><span>Player name</span><input id="emn" required minlength="2" maxlength="40" value="${esc(S.me.name)}"></label><label class="field" for="emc"><span>City</span></label>${cityField('emc', myCity())}<label class="field"><span>Sports</span></label><div class="chips" id="emsp">${SPORTS.map(s => `<button type="button" class="chip ${sp.has(s) ? 'on' : ''}" data-s="${s}" aria-pressed="${sp.has(s)}">${s}</button>`).join('')}</div><label class="field" for="emsc"><span>School</span><select id="emsc">${SCHOOL.map(x => `<option ${S.me.school === x ? 'selected' : ''}>${x}</option>`).join('')}</select></label><p class="muted" style="font-size:12px;margin-top:12px">Posts you already made keep the name you used then.</p><div class="actions"><button type="button" class="btn btn-ghost" onclick="closeSheet()">Cancel</button><button class="btn btn-primary">Save</button></div></form>`);
   bindCityField('emc');
   $('#emsp').querySelectorAll('.chip').forEach(b => b.onclick = () => { b.classList.toggle('on'); b.setAttribute('aria-pressed', b.classList.contains('on')) });
-  $('#em').onsubmit = async e => { e.preventDefault(); const name = $('#emn').value.trim().replace(/\s+/g, ' '); if (name.length < 2) return toast('Name needs at least 2 characters.'); const city = await cityName($('#emc').value).catch(() => null); if (!city) return toast('Pick your city from the list. Add the state if needed, like “Springfield, IL”.'); const sports = [...document.querySelectorAll('#emsp .chip.on')].map(b => b.dataset.s); try { await updateDoc(doc(db, 'users', S.uid), { name, city, sports: sports.length ? sports : ['Basketball'] }); closeSheet(); toast('Profile saved.') } catch (x) { console.error(x); toast('Couldn’t save. Try again.') } };
+  $('#em').onsubmit = async e => { e.preventDefault(); const name = $('#emn').value.trim().replace(/\s+/g, ' '); if (name.length < 2) return toast('Name needs at least 2 characters.'); const city = await cityName($('#emc').value).catch(() => null); if (!city) return toast('Pick your city from the list. Add the state if needed, like “Springfield, IL”.'); const sports = [...document.querySelectorAll('#emsp .chip.on')].map(b => b.dataset.s); try { await updateDoc(doc(db, 'users', S.uid), { name, city, sports: sports.length ? sports : ['Basketball'], school: $('#emsc').value }); closeSheet(); toast('Profile saved.') } catch (x) { console.error(x); toast('Couldn’t save. Try again.') } };
 }
 async function doSignOut() {
   closeSheet(); S.tab = 'today';

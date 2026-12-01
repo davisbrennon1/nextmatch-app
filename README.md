@@ -330,7 +330,7 @@ If a security test fails, nothing is published.
 
 ## Automated checks (for developers)
 
-- **161 security-rule checks**: for example, nobody can give themselves points, confirm
+- **164 security-rule checks**: for example, nobody can give themselves points, confirm
   their own side's score, join a team without the captain's approval, read another
   team's chat or other people's messages, or message someone who blocked them.
 - **48 server-code checks**: points awarded once and only to winners, ties and disputes,

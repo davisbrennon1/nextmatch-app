@@ -23,6 +23,9 @@ await t('alice edits name/city', assertSucceeds(updateDoc(doc(A, 'users/alice'),
 await t('alice cannot raise own rp', assertFails(updateDoc(doc(A, 'users/alice'), { rp: 9999 })));
 await t('alice cannot add wins', assertFails(updateDoc(doc(A, 'users/alice'), { wins: 50 })));
 await t('alice cannot edit bob', assertFails(updateDoc(doc(A, 'users/bob'), { name: 'Hacked' })));
+await t('alice sets school status', assertSucceeds(updateDoc(doc(A, 'users/alice'), { school: 'In school' })));
+await t('made-up school status refused', assertFails(updateDoc(doc(A, 'users/alice'), { school: 'Graduated twice' })));
+await t('profile with school status', assertSucceeds(setDoc(doc(as('sid'), 'users/sid'), { ...user('Sid'), school: 'Out of school' })));
 await t('tournament interest', assertSucceeds(updateDoc(doc(A, 'users/alice'), { tournamentInterest: arrayUnion('ATX Hoops Classic') })));
 await updateDoc(doc(A, 'users/alice'), { city: 'Austin' });
 await t('alice follows bob', assertSucceeds(setDoc(doc(A, 'users/alice/following/bob'), { at: serverTimestamp() })));
