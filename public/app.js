@@ -598,7 +598,15 @@ async function respond(id, status, kids = null) {
   catch (e) { console.error(e); toast('Couldn’t save your answer. Try again.') }
 }
 /* ───────── Courts, fields and parks near a city (from OpenStreetMap, via the server) ───────── */
-const mapsLink = g => 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(Number.isFinite(g.venueLat) ? `${g.venueLat},${g.venueLng}` : `${g.venue} ${g.city}`);
+// Directions: Apple Maps on iPhone, iPad and Mac (opens the Maps app), Google Maps everywhere else.
+const appleDevice = () => /iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent);
+function dirLink(lat, lng, name = '', fallback = '') {
+  const hasPin = Number.isFinite(lat) && Number.isFinite(lng), where = hasPin ? `${lat},${lng}` : fallback || name;
+  return appleDevice()
+    ? `https://maps.apple.com/?daddr=${encodeURIComponent(where)}${name ? '&q=' + encodeURIComponent(name) : ''}`
+    : `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(where)}`;
+}
+const mapsLink = g => dirLink(g.venueLat, g.venueLng, g.venue, `${g.venue} ${g.city}`);
 const VENUES = {};
 function loadVenues(city) {
   return VENUES[city] ??= (async () => {
@@ -807,7 +815,7 @@ function showVenue(v) {
   const games = S.games.filter(g => g.status === 'open' && toDate(g.when) >= new Date() && ok(g.hostUid) && near(g)).slice(0, 6);
   const sport = (v.sports || []).find(s => SPORTS.includes(s)) || (S.me.sports || [])[0];
   window._venue = v;
-  sheet(`<button class="link" onclick="openSearch()">‹ Back to search</button><div class="label" style="margin-top:14px">${VENUE_ICON[v.kind] || '★'} ${esc(v.kind)}</div><h2 style="margin-top:6px">${esc(v.name)}</h2><div style="display:grid;gap:4px;font-size:14px;margin-top:10px">${v.park && !v.name.includes(v.park) ? `<span>In ${esc(v.park)}</span>` : ''}${v.address ? `<span>⌖ ${esc(v.address)}</span>` : ''}<span>${[(v.sports || []).join(' and '), v.count > 1 ? v.count + ' courts' : '', v.lit ? 'Has lights' : ''].filter(Boolean).join(' · ')}</span><a class="link" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(Number.isFinite(v.lat) ? v.lat + ',' + v.lng : v.name)}" target="_blank" rel="noopener">Directions ↗</a></div><div class="sec" style="margin-top:18px"><h2 style="font-size:20px">Upcoming games here</h2></div>${games.length ? `<div class="games">${games.map(gameRow).join('')}</div>` : '<div class="empty">No games posted here yet.</div>'}<div class="actions"><button class="btn btn-ghost" onclick="closeSheet()">Close</button><button class="btn btn-primary" onclick="postGame('','','','',{sport:'${sport}',venue:window._venue})">＋ Post a game here</button></div>`);
+  sheet(`<button class="link" onclick="openSearch()">‹ Back to search</button><div class="label" style="margin-top:14px">${VENUE_ICON[v.kind] || '★'} ${esc(v.kind)}</div><h2 style="margin-top:6px">${esc(v.name)}</h2><div style="display:grid;gap:4px;font-size:14px;margin-top:10px">${v.park && !v.name.includes(v.park) ? `<span>In ${esc(v.park)}</span>` : ''}${v.address ? `<span>⌖ ${esc(v.address)}</span>` : ''}<span>${[(v.sports || []).join(' and '), v.count > 1 ? v.count + ' courts' : '', v.lit ? 'Has lights' : ''].filter(Boolean).join(' · ')}</span><a class="link" href="${dirLink(v.lat, v.lng, v.name, v.name + ' ' + myCity())}" target="_blank" rel="noopener">Directions ↗</a></div><div class="sec" style="margin-top:18px"><h2 style="font-size:20px">Upcoming games here</h2></div>${games.length ? `<div class="games">${games.map(gameRow).join('')}</div>` : '<div class="empty">No games posted here yet.</div>'}<div class="actions"><button class="btn btn-ghost" onclick="closeSheet()">Close</button><button class="btn btn-primary" onclick="postGame('','','','',{sport:'${sport}',venue:window._venue})">＋ Post a game here</button></div>`);
 }
 
 /* ================= Map: courts and fields around you ================= */
@@ -875,7 +883,7 @@ async function openPlace(id) {
   const body = photos => `<div class="ph-strip">${photos.length ? photos.map(ph => `<figure><img src="${esc(ph.data)}" alt="Photo of ${esc(p.name)} by ${esc(ph.name)}" loading="lazy"><figcaption>${esc(ph.name)}${p.osm ? '' : ` <button class="ph-more" aria-label="Options for this photo" onclick="photoMenu('${p.id}','${ph.id}','${ph.uid}')">⋯</button>`}</figcaption></figure>`).join('') : `<div class="ph-empty">${VENUE_ICON[p.kind] || '★'}<span>No pictures yet</span></div>`}</div>
     <div style="display:flex;justify-content:space-between;gap:10px;align-items:start;margin-top:14px"><div style="min-width:0"><div class="label">${VENUE_ICON[p.kind] || '★'} ${esc(p.kind)} · ${esc((p.sports || []).join(' & '))}</div><h2 style="margin-top:6px">${esc(p.name)}</h2></div>${p.osm ? '' : `<button class="more" aria-label="More options" onclick="placeMenu('${p.id}')">⋯</button>`}</div>
     ${tags}
-    <div class="pf-row"><span class="pf-ic">⌖</span><span>${esc(p.address || p.park || 'No address yet')} · <a class="link" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(p.lat + ',' + p.lng)}" target="_blank" rel="noopener">Directions ↗</a></span></div>
+    <div class="pf-row"><span class="pf-ic">⌖</span><span>${esc(p.address || p.park || 'No address yet')} · <a class="link" href="${dirLink(p.lat, p.lng, p.name, p.address)}" target="_blank" rel="noopener">Directions ↗</a></span></div>
     ${p.notes ? `<div class="pf-row"><span class="pf-ic">✎</span><span>${esc(p.notes)}</span></div>` : ''}
     ${p.osm ? `<div class="result-box" style="margin-top:12px"><div class="label">Found on the map</div><p>Know this place? Add pictures, the address, and whether it’s public or costs money.</p><button class="btn btn-primary btn-sm" style="margin-top:10px" onclick="addPlace(window._venue)">＋ Add pictures and details</button></div>` : `<div class="pf-row"><span class="pf-ic">${ic('users')}</span><span>Added by <button class="link" onclick="closeSheet();openProfile('${p.addedBy}')">${esc(mine ? 'you' : p.addedByName)}</button></span></div>`}
     <div class="sec" style="margin-top:16px"><h2 style="font-size:20px">Players who’ve played here</h2></div><div id="pl-players"><p class="muted" style="font-size:13px">Looking up games…</p></div>
