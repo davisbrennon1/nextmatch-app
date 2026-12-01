@@ -34,7 +34,8 @@ The owner asked to take workouts out for now; flip it to `true` to bring them ba
 
 The owner asked for a white and ice-blue winter look "for now". It is one block at the end of
 `public/styles.css` ("Winter theme"), plus the colors in `public/index.html` (theme-color) and
-`public/manifest.webmanifest`. It applies in light and dark mode. Delete the block (and restore
+`public/manifest.webmanifest`. It applies in light and dark mode. Falling snow and the "Winter Season" badge on Today
+are `FEATURES.winter` in `public/config.js`. Delete the block (and restore
 `#0c1217` in those two files) to go back to the orange look.
 
 ## Checks before saving to GitHub

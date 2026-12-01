@@ -436,3 +436,14 @@ body{background:radial-gradient(1200px 500px at 50% -120px,#d6ecfa,transparent 7
   .ticket .cd .cd-units b{font-size:30px}
   .cd-cap{margin-top:0}
 }
+
+/* Falling snow (FEATURES.winter in config.js). Behind the app's cards; light blue so it shows on white. */
+.snow{position:fixed;inset:0;z-index:-1;pointer-events:none;overflow:hidden}
+.onb .snow{z-index:0}
+.snow i{position:absolute;top:-12px;border-radius:50%;background:radial-gradient(circle,#ffffff 0 30%,#7fc0ec 62%,transparent 70%);box-shadow:0 0 8px #5ab0e888;animation:snowfall linear infinite,snowsway ease-in-out infinite alternate}
+.onb .snow i{background:#fff;box-shadow:0 0 6px #ffffffaa}
+@keyframes snowfall{to{transform:translateY(calc(100vh + 24px))}}
+@keyframes snowsway{from{margin-left:-14px}to{margin-left:14px}}
+@media (prefers-reduced-motion: reduce){.snow i{animation:none;top:var(--y)}}
+.winter-pill{display:inline-flex;align-items:center;gap:4px;margin-left:10px;padding:3px 9px;border-radius:999px;background:linear-gradient(135deg,#dff1fc,#c4e5f8);color:var(--ice-deep);font-size:10px;letter-spacing:1px;border:1px solid #a9d6f2;vertical-align:middle}
+.ticket .main{background-image:radial-gradient(circle,#ffffffb0 0 1.5px,transparent 2px),radial-gradient(circle,#ffffff70 0 1px,transparent 1.5px),radial-gradient(circle,#ffffff90 0 2px,transparent 2.5px);background-size:90px 70px,53px 61px,140px 110px;background-position:10px 8px,31px 40px,70px 22px}

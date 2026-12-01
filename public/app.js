@@ -113,6 +113,18 @@ setInterval(() => document.querySelectorAll('.cd[data-when]').forEach(el => {
   el.querySelectorAll('.cd-units b').forEach((b, i) => { const v = pad2(cdParts(when)[i][0]); if (b.textContent !== v) b.textContent = v });
 }), 1000);
 
+/* Falling snow behind the app and on the sign-in screen (FEATURES.winter). */
+function addSnow(parent, n) {
+  const box = document.createElement('div'); box.className = 'snow'; box.setAttribute('aria-hidden', 'true');
+  for (let i = 0; i < n; i++) {
+    const f = document.createElement('i'), size = 5 + Math.random() * 8, dur = 9 + Math.random() * 12;
+    f.style.cssText = `left:${Math.random() * 100}%;width:${size}px;height:${size}px;opacity:${(0.55 + Math.random() * 0.45).toFixed(2)};animation-duration:${dur.toFixed(1)}s,${(3 + Math.random() * 4).toFixed(1)}s;animation-delay:-${(Math.random() * dur).toFixed(1)}s,-${(Math.random() * 4).toFixed(1)}s;--y:${Math.random() * 100}vh`;
+    box.appendChild(f);
+  }
+  parent.prepend(box);
+}
+if (FEATURES.winter) { addSnow(document.body, innerWidth < 700 ? 34 : 60); addSnow(document.getElementById('gate'), 40) }
+
 /* ================= State ================= */
 const S = {
   uid: null, me: null, tab: 'today', play: 'games', feed: 'all', sport: 'All', fmt: 'All',
@@ -788,7 +800,7 @@ function today() {
   let ticket;
   if (next) { const w = toDate(next.when); ticket = `<section class="ticket ${sportCls(next.sport)}" aria-label="Your next game"><div class="main"><div class="label">Next up · ${esc(next.format)} ${esc(next.sport)}</div><h2>${esc(gameTitle(next))}</h2><div class="meta"><span>◷ ${dayLabel(w)}, ${timeOf(w)}</span><span>⌖ ${esc(next.venue)}</span><span>${next.players.length} in</span></div><div class="row"><button class="btn btn-primary btn-sm" onclick="startGame('${next.id}')">${ic('whistle', false, 'width="16" height="16"')} Open scoreboard</button><a class="btn btn-ghost btn-sm" href="${mapsLink(next)}" target="_blank" rel="noopener">Directions ↗</a><button class="btn btn-ghost btn-sm" onclick="openGame('${next.id}')">Details</button></div></div><div class="stub cd" data-when="${w.getTime()}" aria-label="Time until tip-off">${cdHTML(w.getTime())}</div></section>` }
   else ticket = `<section class="ticket"><div class="main"><div class="label">Next up</div><h2>No game on your <em>calendar.</em></h2><div class="meta"><span>Join a game below or post your own and see who shows up.</span></div><div class="row"><button class="btn btn-primary btn-sm" onclick="postGame()">＋ Post a game</button><button class="btn btn-ghost btn-sm" onclick="go('play',{play:'games'})">Browse games</button></div></div><div class="stub"><b style="font-family:var(--display)">0</b><small>Games booked</small></div></section>`;
-  return `<div class="cols two"><div style="min-width:0"><div class="greet"><div><div class="label">${now.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}</div><h1 style="margin-top:6px">${hi}, <span>${esc(first())}.</span></h1></div></div><div style="margin-bottom:18px">${ticket}</div>${actionItems()}${challengesCard()}
+  return `<div class="cols two"><div style="min-width:0"><div class="greet"><div><div class="label">${now.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}${FEATURES.winter ? '<span class="winter-pill">❄ Winter Season</span>' : ''}</div><h1 style="margin-top:6px">${hi}, <span>${esc(first())}.</span></h1></div></div><div style="margin-bottom:18px">${ticket}</div>${actionItems()}${challengesCard()}
   ${quickCard()}
   <div class="sec"><h2>Today in ${esc(myCity())}</h2><button class="link" onclick="go('play',{play:'games'})">All games →</button></div>${!S.loaded.games ? '<div class="loading">Loading games…</div>' : `<div class="games">${todays.map(gameRow).join('') || '<div class="empty">No games today yet. Post one and see who shows up.</div>'}</div>`}
   ${rankChart()}
