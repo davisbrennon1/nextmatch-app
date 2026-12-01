@@ -588,10 +588,11 @@ body{background:radial-gradient(1200px 500px at 50% -120px,#d6ecfa,transparent 7
 .pl-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
 .pl-chip{display:flex;gap:8px;align-items:center;padding:6px 8px;border-radius:12px;border:1px solid var(--line);text-align:left;min-width:0}
 .pl-chip span{min-width:0}.pl-chip b{display:block;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.pl-chip small{font-size:11px;color:var(--muted)}
-.seg{display:flex;gap:6px;margin-top:6px}
-.seg label{flex:1}
-.seg input{position:absolute;opacity:0;pointer-events:none}
-.seg span{display:block;text-align:center;padding:11px 8px;border-radius:12px;border:1.5px solid var(--line);font-weight:700;font-size:14px;cursor:pointer}
-.seg input:checked+span{border-color:var(--brand);background:color-mix(in srgb,var(--brand) 12%,var(--surface));color:var(--brand)}
-.seg input:focus-visible+span{outline:2px solid var(--brand);outline-offset:2px}
+.choice{display:flex;gap:6px;margin-top:6px}
+.choice label{flex:1}
+.choice input{position:absolute;opacity:0;pointer-events:none}
+.choice span{display:block;text-align:center;padding:11px 8px;border-radius:12px;border:1.5px solid var(--line);font-weight:700;font-size:14px;cursor:pointer}
+.choice input:checked+span{border-color:var(--brand);background:color-mix(in srgb,var(--brand) 12%,var(--surface));color:var(--brand)}
+.choice input:focus-visible+span{outline:2px solid var(--brand);outline-offset:2px}
 .actions label.btn{display:inline-flex;align-items:center;gap:6px;cursor:pointer}.actions label.btn svg,.field label.btn svg{width:18px;height:18px}
+@media (max-width:420px){.seg button{padding:8px 9px;font-size:13px}}

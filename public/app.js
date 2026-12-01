@@ -394,6 +394,7 @@ function sheet(html, kind = '') { $('#overlay').innerHTML = `<div class="sheet-b
 function closeSheet() { commentSub?.(); commentSub = null; sheetSub?.(); sheetSub = null; S.sheetGame = null; $('#overlay').innerHTML = '' }
 document.addEventListener('keydown', e => { if (e.key === 'Escape') { if ($('#sb')) closeSheet(); else if ($('.reels')) closeOverlay() } });
 function go(tab, opts = {}) {
+  if (tab === 'feed') { tab = 'play'; opts = { ...opts, play: 'feed' } } // Feed is a tab inside Play now
   S.tab = tab; Object.assign(S, opts); showBar(); closeCreate();
   if (tab !== 'messages') { threadSub?.(); threadSub = null }
   if (tab !== 'team') { teamSubs.forEach(u => u()); teamSubs = []; teamInside = []; teamInsideId = null }
@@ -418,7 +419,7 @@ function routeTo(h) {
 }
 window.addEventListener('hashchange', route);
 
-const TABS = [['today', 'Today'], ['play', 'Play'], ['create', ''], ['map', 'Map'], ['feed', 'Feed'], ['me', 'Me']];
+const TABS = [['today', 'Today'], ['play', 'Play'], ['create', ''], ['map', 'Map'], ['me', 'Me']];
 function shell() {
   const on = ['profile', 'team', 'league'].includes(S.tab) ? 'play' : S.tab;
   $('#tabbar').innerHTML = `<div class="rail-brand wordmark">NextMatch<small>Sports &amp; Fitness</small></div>` + TABS.map(([k, l]) => k === 'create' ? `<button class="tab-create ${$('#fab') ? 'open' : ''}" aria-label="Create" aria-haspopup="menu" onclick="openCreate()"><span>${ic('plus')}</span></button>` : `<button class="tab ${on === k ? 'on' : ''}" aria-label="${l}" ${on === k ? 'aria-current="page"' : ''} onclick="go('${k}')">${ic(k)}<span>${l}</span></button>`).join('') + `<div class="rail-foot">Free friends beta · Texas · 18+<br>Points have no cash value.</div>`;
@@ -942,7 +943,7 @@ function confirmTwice(key, msg) { if (window._confirm === key) { window._confirm
 // Add (or edit) a court or field: details, a pin on a small map, and pictures.
 async function addPlace(prefill = null, editId = '') {
   const e = editId ? placeById(editId) : null, v = e || prefill || {};
-  const seg = (name, opts, cur) => `<div class="seg" role="radiogroup">${opts.map(o => `<label><input type="radio" name="${name}" value="${o}" ${cur === o ? 'checked' : ''}><span>${o === 'Paid' ? 'Costs money' : o}</span></label>`).join('')}</div>`;
+  const seg = (name, opts, cur) => `<div class="choice" role="radiogroup">${opts.map(o => `<label><input type="radio" name="${name}" value="${o}" ${cur === o ? 'checked' : ''}><span>${o === 'Paid' ? 'Costs money' : o}</span></label>`).join('')}</div>`;
   const sp = new Set(v.sports || [(S.me.sports || ['Basketball'])[0]].filter(s => s !== 'Football'));
   sheet(`<h2>${e ? 'Edit place' : 'Add a court or field'}</h2><p class="muted">Help players find places to play. Everyone can see what you add.</p><form id="apf">
   <label class="field" for="ap-name"><span>Name</span><input id="ap-name" required minlength="2" maxlength="80" placeholder="Like “Pease Park courts”" value="${esc(v.name || '')}"></label>
@@ -1054,10 +1055,10 @@ function rankChart() {
 
 /* ================= Play ================= */
 function play() {
-  const segs = [['games', 'Games'], ['players', 'Rankings'], ['leagues', 'Seasons'], ['teams', 'Teams']];
+  const segs = [['games', 'Games'], ['feed', 'Feed'], ['players', 'Rankings'], ['leagues', 'Seasons'], ['teams', 'Teams']];
   if (!segs.some(x => x[0] === S.play)) S.play = 'games';
-  const btn = S.play === 'teams' ? '<button class="btn btn-primary" onclick="createTeam()">＋ Create a team</button>' : S.play === 'leagues' ? '<button class="btn btn-primary" onclick="createLeague()">＋ Create a season</button>' : '<button class="btn btn-primary" onclick="postGame()">＋ Post a game</button>';
-  return `<div class="greet"><div><div class="label">${esc(myCity())} · ${SEASON.label}</div><h1 style="margin-top:6px">Play</h1></div>${btn}</div><div class="seg" role="tablist">${segs.map(([k, l]) => `<button role="tab" aria-selected="${S.play === k}" class="${S.play === k ? 'on' : ''}" onclick="S.play='${k}';render()">${l}</button>`).join('')}</div>${{ games: playGames, teams: playTeams, players: playPlayers, leagues: playLeagues }[S.play]()}`;
+  const btn = S.play === 'feed' ? `<button class="btn btn-primary" onclick="newPost('Highlight')">＋ Share a highlight</button>` : S.play === 'teams' ? '<button class="btn btn-primary" onclick="createTeam()">＋ Create a team</button>' : S.play === 'leagues' ? '<button class="btn btn-primary" onclick="createLeague()">＋ Create a season</button>' : '<button class="btn btn-primary" onclick="postGame()">＋ Post a game</button>';
+  return `<div class="greet"><div><div class="label">${esc(myCity())} · ${SEASON.label}</div><h1 style="margin-top:6px">Play</h1></div>${btn}</div><div class="seg" role="tablist">${segs.map(([k, l]) => `<button role="tab" aria-selected="${S.play === k}" class="${S.play === k ? 'on' : ''}" onclick="S.play='${k}';render()">${l}</button>`).join('')}</div>${{ games: playGames, feed: () => feed(true), teams: playTeams, players: playPlayers, leagues: playLeagues }[S.play]()}`;
 }
 function playGames() {
   if (!S.loaded.games) return '<div class="loading">Loading games…</div>';
@@ -1385,11 +1386,12 @@ function openComments(pid, owner) {
   const f = $('#cf'); if (f) f.onsubmit = async e => { e.preventDefault(); const t = $('#cfi').value.trim(); if (!t) return; $('#cfi').value = ''; try { await addDoc(collection(db, 'posts', pid, 'comments'), { uid: S.uid, name: myName(), text: t, at: serverTimestamp() }) } catch (x) { console.error(x); toast('Couldn’t post your comment.') } };
 }
 async function delComment(pid, cid) { try { await deleteDoc(doc(db, 'posts', pid, 'comments', cid)) } catch (e) { console.error(e) } }
-function feed() {
+// The Feed lives as a tab inside Play (inPlay), so it has no big heading of its own there.
+function feed(inPlay = false) {
   const segs = [['all', 'For you'], ['following', 'Following'], ...(FEATURES.workouts ? [['training', 'Training']] : [])];
   const list = visiblePosts(S.posts).filter(p => S.feed === 'all' || (S.feed === 'training' ? p.kind === 'Training' : S.following.has(p.uid) || p.uid === S.uid));
   const suggest = S.players.filter(p => p.id !== S.uid && !S.following.has(p.id) && ok(p.id)).slice(0, 5);
-  return `<div class="cols two"><div style="min-width:0"><div class="greet"><h1>Feed</h1><button class="btn btn-ghost btn-sm" onclick="openReels()">▶ Reels</button></div><div class="seg">${segs.map(([k, l]) => `<button class="${S.feed === k ? 'on' : ''}" onclick="S.feed='${k}';render()">${l}</button>`).join('')}</div><div class="composer">${avatar(myName())}<button onclick="newPost('Highlight')">Share a highlight, ${esc(first())}…</button></div>${!S.loaded.posts ? '<div class="loading">Loading posts…</div>' : list.map(postCard).join('') || `<div class="empty">${S.feed === 'following' ? 'Follow players to fill this feed.' : 'Nothing here yet. Post the first one.'}</div>`}</div><aside class="rail"><section class="card"><div class="label">Players in ${esc(myCity())}</div>${suggest.map(p => `<div class="team-row">${avatar(p.name)}<div style="min-width:0"><button onclick="openProfile('${p.id}')"><strong>${esc(p.name)}</strong></button><small>${esc((p.sports || []).join(' · '))}</small></div><button class="btn btn-sm btn-primary" onclick="follow('${p.id}')">Follow</button></div>`).join('') || '<p class="muted" style="font-size:13px;margin-top:8px">You’re following everyone here. Invite more friends.</p>'}<button class="btn btn-ghost btn-sm" style="margin-top:12px;width:100%" onclick="share()">Invite friends</button></section></aside></div>`;
+  return `<div class="cols two"><div style="min-width:0"><div class="greet" ${inPlay ? 'style="margin:14px 0 10px"' : ''}>${inPlay ? '<span></span>' : '<h1>Feed</h1>'}<button class="btn btn-ghost btn-sm" onclick="openReels()">▶ Reels</button></div><div class="seg">${segs.map(([k, l]) => `<button class="${S.feed === k ? 'on' : ''}" onclick="S.feed='${k}';render()">${l}</button>`).join('')}</div><div class="composer">${avatar(myName())}<button onclick="newPost('Highlight')">Share a highlight, ${esc(first())}…</button></div>${!S.loaded.posts ? '<div class="loading">Loading posts…</div>' : list.map(postCard).join('') || `<div class="empty">${S.feed === 'following' ? 'Follow players to fill this feed.' : 'Nothing here yet. Post the first one.'}</div>`}</div><aside class="rail"><section class="card"><div class="label">Players in ${esc(myCity())}</div>${suggest.map(p => `<div class="team-row">${avatar(p.name)}<div style="min-width:0"><button onclick="openProfile('${p.id}')"><strong>${esc(p.name)}</strong></button><small>${esc((p.sports || []).join(' · '))}</small></div><button class="btn btn-sm btn-primary" onclick="follow('${p.id}')">Follow</button></div>`).join('') || '<p class="muted" style="font-size:13px;margin-top:8px">You’re following everyone here. Invite more friends.</p>'}<button class="btn btn-ghost btn-sm" style="margin-top:12px;width:100%" onclick="share()">Invite friends</button></section></aside></div>`;
 }
 async function follow(uid) { const f = S.following.has(uid), r = doc(db, 'users', S.uid, 'following', uid); try { f ? await deleteDoc(r) : await setDoc(r, { at: serverTimestamp() }); toast(f ? 'Unfollowed.' : 'Following.') } catch (e) { console.error(e); toast('Couldn’t update. Try again.') } }
 
