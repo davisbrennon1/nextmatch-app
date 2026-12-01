@@ -596,3 +596,8 @@ body{background:radial-gradient(1200px 500px at 50% -120px,#d6ecfa,transparent 7
 .choice input:focus-visible+span{outline:2px solid var(--brand);outline-offset:2px}
 .actions label.btn{display:inline-flex;align-items:center;gap:6px;cursor:pointer}.actions label.btn svg,.field label.btn svg{width:18px;height:18px}
 @media (max-width:420px){.seg button{padding:8px 9px;font-size:13px}}
+
+/* Your profile picture at the top right */
+.me-btn .avatar{width:30px;height:30px;font-size:14px;box-shadow:0 0 0 2px var(--surface),0 0 0 3.5px var(--line)}
+.me-btn.on .avatar{box-shadow:0 0 0 2px var(--surface),0 0 0 3.5px var(--brand)}
+@media (max-width:359px){#btn-settings{display:none}} /* tiny phones: settings stay reachable from your profile */

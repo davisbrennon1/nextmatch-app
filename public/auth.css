@@ -184,3 +184,5 @@
 /* Four buttons at the top right (search, alerts, messages, settings): slimmer on phones. */
 @media (max-width:420px){.topbar .icon-btn{width:34px;height:34px}.topbar .icon-btn svg{width:20px;height:20px}.topbar-in{gap:6px}}
 @media (max-width:359px){.topbar .icon-btn{width:30px}.topbar .wordmark{font-size:17px}}
+/* Phones: the city button shrinks to just the pin so the five top-right buttons fit. Tap it to change city. */
+@media (max-width:440px){.topbar .city{overflow:hidden;flex-shrink:0;padding:6px 10px}.topbar .city #cityname,.topbar .city span[aria-hidden]{display:none}}

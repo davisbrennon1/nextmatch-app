@@ -394,7 +394,6 @@ function sheet(html, kind = '') { $('#overlay').innerHTML = `<div class="sheet-b
 function closeSheet() { commentSub?.(); commentSub = null; sheetSub?.(); sheetSub = null; S.sheetGame = null; $('#overlay').innerHTML = '' }
 document.addEventListener('keydown', e => { if (e.key === 'Escape') { if ($('#sb')) closeSheet(); else if ($('.reels')) closeOverlay() } });
 function go(tab, opts = {}) {
-  if (tab === 'feed') { tab = 'play'; opts = { ...opts, play: 'feed' } } // Feed is a tab inside Play now
   S.tab = tab; Object.assign(S, opts); showBar(); closeCreate();
   if (tab !== 'messages') { threadSub?.(); threadSub = null }
   if (tab !== 'team') { teamSubs.forEach(u => u()); teamSubs = []; teamInside = []; teamInsideId = null }
@@ -419,11 +418,13 @@ function routeTo(h) {
 }
 window.addEventListener('hashchange', route);
 
-const TABS = [['today', 'Today'], ['play', 'Play'], ['create', ''], ['map', 'Map'], ['me', 'Me']];
+const TABS = [['today', 'Today'], ['play', 'Play'], ['create', ''], ['feed', 'Feed'], ['map', 'Map']];
 function shell() {
   const on = ['profile', 'team', 'league'].includes(S.tab) ? 'play' : S.tab;
   $('#tabbar').innerHTML = `<div class="rail-brand wordmark">NextMatch<small>Sports &amp; Fitness</small></div>` + TABS.map(([k, l]) => k === 'create' ? `<button class="tab-create ${$('#fab') ? 'open' : ''}" aria-label="Create" aria-haspopup="menu" onclick="openCreate()"><span>${ic('plus')}</span></button>` : `<button class="tab ${on === k ? 'on' : ''}" aria-label="${l}" ${on === k ? 'aria-current="page"' : ''} onclick="go('${k}')">${ic(k)}<span>${l}</span></button>`).join('') + `<div class="rail-foot">Free friends beta · Texas · 18+<br>Points have no cash value.</div>`;
   const unread = S.convos.filter(c => isUnread(c) && !S.blocked.has(otherOf(c))).length, bell = S.notifs.filter(n => !n.read).length;
+  // Your profile picture at the top right opens your profile (like Facebook).
+  $('#btn-me').innerHTML = avatar(myName(), 'xs'); $('#btn-me').classList.toggle('on', S.tab === 'me'); $('#btn-me').setAttribute('aria-current', S.tab === 'me' ? 'page' : 'false');
   $('#btn-msg').innerHTML = ic('msg') + (unread ? `<span class="badge-count">${unread}</span>` : '');
   $('#btn-bell').innerHTML = ic('bell') + (bell ? `<span class="badge-count">${bell > 9 ? '9+' : bell}</span>` : '');
   $('#cityname').textContent = myCity();
@@ -1063,10 +1064,10 @@ function rankChart() {
 
 /* ================= Play ================= */
 function play() {
-  const segs = [['games', 'Games'], ['feed', 'Feed'], ['players', 'Rankings'], ['leagues', 'Seasons'], ['teams', 'Teams']];
+  const segs = [['games', 'Games'], ['players', 'Rankings'], ['leagues', 'Seasons'], ['teams', 'Teams']];
   if (!segs.some(x => x[0] === S.play)) S.play = 'games';
-  const btn = S.play === 'feed' ? `<button class="btn btn-primary" onclick="newPost('Highlight')">＋ Share a highlight</button>` : S.play === 'teams' ? '<button class="btn btn-primary" onclick="createTeam()">＋ Create a team</button>' : S.play === 'leagues' ? '<button class="btn btn-primary" onclick="createLeague()">＋ Create a season</button>' : '<button class="btn btn-primary" onclick="postGame()">＋ Post a game</button>';
-  return `<div class="greet"><div><div class="label">${esc(myCity())} · ${SEASON.label}</div><h1 style="margin-top:6px">Play</h1></div>${btn}</div><div class="seg" role="tablist">${segs.map(([k, l]) => `<button role="tab" aria-selected="${S.play === k}" class="${S.play === k ? 'on' : ''}" onclick="S.play='${k}';render()">${l}</button>`).join('')}</div>${{ games: playGames, feed: () => feed(true), teams: playTeams, players: playPlayers, leagues: playLeagues }[S.play]()}`;
+  const btn = S.play === 'teams' ? '<button class="btn btn-primary" onclick="createTeam()">＋ Create a team</button>' : S.play === 'leagues' ? '<button class="btn btn-primary" onclick="createLeague()">＋ Create a season</button>' : '<button class="btn btn-primary" onclick="postGame()">＋ Post a game</button>';
+  return `<div class="greet"><div><div class="label">${esc(myCity())} · ${SEASON.label}</div><h1 style="margin-top:6px">Play</h1></div>${btn}</div><div class="seg" role="tablist">${segs.map(([k, l]) => `<button role="tab" aria-selected="${S.play === k}" class="${S.play === k ? 'on' : ''}" onclick="S.play='${k}';render()">${l}</button>`).join('')}</div>${{ games: playGames, teams: playTeams, players: playPlayers, leagues: playLeagues }[S.play]()}`;
 }
 function playGames() {
   if (!S.loaded.games) return '<div class="loading">Loading games…</div>';
@@ -1669,6 +1670,7 @@ $('#btn-search').innerHTML = ic('search') + '<span>Search courts, players, teams
 $('#btn-search').onclick = () => openSearch();
 $('#btn-settings').innerHTML = ic('settings');
 $('#btn-settings').onclick = () => openSettings();
+$('#btn-me').onclick = () => go('me');
 $('#citybtn').onclick = () => openCityPicker();
 let wide = window.innerWidth >= 960; window.addEventListener('resize', () => { if (wide !== (window.innerWidth >= 960)) { wide = !wide; render() } });
 
