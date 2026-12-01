@@ -392,7 +392,7 @@ function sheet(html, kind = '') { $('#overlay').innerHTML = `<div class="sheet-b
 function closeSheet() { commentSub?.(); commentSub = null; sheetSub?.(); sheetSub = null; S.sheetGame = null; $('#overlay').innerHTML = '' }
 document.addEventListener('keydown', e => { if (e.key === 'Escape') { if ($('#sb')) closeSheet(); else if ($('.reels')) closeOverlay() } });
 function go(tab, opts = {}) {
-  S.tab = tab; Object.assign(S, opts); $('#tabbar').classList.remove('hide');
+  S.tab = tab; Object.assign(S, opts); showBar();
   if (tab !== 'messages') { threadSub?.(); threadSub = null }
   if (tab !== 'team') { teamSubs.forEach(u => u()); teamSubs = []; teamInside = []; teamInsideId = null }
   if (tab !== 'league') { pageSubs.forEach(u => u()); pageSubs = [] }
@@ -1399,12 +1399,18 @@ function closeSB() { pauseQ(); G = null; closeOverlay() }
 /* ================= Header and startup ================= */
 $('#btn-msg').onclick = () => { S.thread = null; go('messages') };
 $('#btn-bell').onclick = () => openNotifs();
-// Phones: the floating bottom bar slides away while you scroll down and comes back when you scroll up.
-let lastY = scrollY;
+// Phones: the floating bottom bar moves with your scrolling, like Facebook's. Scrolling down slides it
+// down off the screen bit by bit; scrolling up slides it back. When you stop, it settles fully in or out.
+const BAR = { off: 0, lastY: scrollY, timer: 0 };
+function placeBar(animate) { const bar = $('#tabbar'); bar.style.transition = animate ? 'transform .25s ease' : 'none'; bar.style.transform = BAR.off ? `translateY(${BAR.off}px)` : '' }
+function showBar() { BAR.off = 0; BAR.lastY = scrollY; placeBar(true) }
 addEventListener('scroll', () => {
-  const y = scrollY, bar = $('#tabbar');
-  if (innerWidth >= 960 || y < 60) { bar.classList.remove('hide'); lastY = y; return }
-  if (y > lastY + 8) { bar.classList.add('hide'); lastY = y } else if (y < lastY - 8) { bar.classList.remove('hide'); lastY = y }
+  const bar = $('#tabbar'), max = document.documentElement.scrollHeight - innerHeight;
+  const y = Math.min(Math.max(scrollY, 0), Math.max(max, 0)), dy = y - BAR.lastY; BAR.lastY = y;
+  if (innerWidth >= 960) { if (BAR.off) showBar(); return }
+  const h = innerHeight - bar.getBoundingClientRect().top + BAR.off + 6; // from the bar's top (when shown) to the bottom edge, incl. the iPhone home bar area
+  BAR.off = y < 40 ? 0 : Math.min(h, Math.max(0, BAR.off + dy)); placeBar(false);
+  clearTimeout(BAR.timer); BAR.timer = setTimeout(() => { if (BAR.off && BAR.off < h) { BAR.off = BAR.off > h / 2 ? h : 0; placeBar(true) } }, 140);
 }, { passive: true });
 $('#btn-search').innerHTML = ic('search') + '<span>Search courts, players, teams</span>';
 $('#btn-search').onclick = () => openSearch();

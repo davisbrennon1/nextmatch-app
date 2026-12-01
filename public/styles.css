@@ -465,10 +465,9 @@ body{background:radial-gradient(1200px 500px at 50% -120px,#d6ecfa,transparent 7
 @keyframes flakefall{from{transform:translateY(0) rotate(0)}to{transform:translateY(calc(100vh + 40px)) rotate(240deg)}}
 
 /* Phones and tablets: floating, rounded bottom bar with icons only (like Facebook's).
-   It hides while scrolling down and returns when scrolling up (see the scroll listener in app.js). */
+   It slides down with the page as you scroll down and back up as you scroll up (see the scroll listener in app.js). */
 @media (max-width:959px){
-  .tabbar{left:max(12px,env(safe-area-inset-left,0px));right:max(12px,env(safe-area-inset-right,0px));bottom:calc(10px + env(safe-area-inset-bottom,0px));padding:6px;gap:2px;border:1px solid var(--line);border-radius:999px;background:color-mix(in srgb,var(--surface) 94%,transparent);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);box-shadow:0 10px 30px #0b2a3f24,0 1px 3px #0b2a3f14;transition:transform .3s ease,opacity .3s ease}
-  .tabbar.hide{transform:translateY(calc(100% + 30px + env(safe-area-inset-bottom,0px)));opacity:0;pointer-events:none}
+  .tabbar{left:max(12px,env(safe-area-inset-left,0px));right:max(12px,env(safe-area-inset-right,0px));bottom:calc(10px + env(safe-area-inset-bottom,0px));padding:6px;gap:2px;border:1px solid var(--line);border-radius:999px;background:color-mix(in srgb,var(--surface) 94%,transparent);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);box-shadow:0 10px 30px #0b2a3f24,0 1px 3px #0b2a3f14;will-change:transform}
   .tab{position:relative;padding:10px 0;border-radius:999px;gap:0;transition:background .2s}
   .tab span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
   .tab svg{width:25px;height:25px}
