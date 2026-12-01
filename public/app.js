@@ -392,7 +392,7 @@ function sheet(html, kind = '') { $('#overlay').innerHTML = `<div class="sheet-b
 function closeSheet() { commentSub?.(); commentSub = null; sheetSub?.(); sheetSub = null; S.sheetGame = null; $('#overlay').innerHTML = '' }
 document.addEventListener('keydown', e => { if (e.key === 'Escape') { if ($('#sb')) closeSheet(); else if ($('.reels')) closeOverlay() } });
 function go(tab, opts = {}) {
-  S.tab = tab; Object.assign(S, opts); showBar();
+  S.tab = tab; Object.assign(S, opts); showBar(); closeCreate();
   if (tab !== 'messages') { threadSub?.(); threadSub = null }
   if (tab !== 'team') { teamSubs.forEach(u => u()); teamSubs = []; teamInside = []; teamInsideId = null }
   if (tab !== 'league') { pageSubs.forEach(u => u()); pageSubs = [] }
@@ -418,7 +418,7 @@ window.addEventListener('hashchange', route);
 const TABS = [['today', 'Today'], ['play', 'Play'], ['create', ''], ['feed', 'Feed'], ['me', 'Me']];
 function shell() {
   const on = ['profile', 'team', 'league'].includes(S.tab) ? 'play' : S.tab;
-  $('#tabbar').innerHTML = `<div class="rail-brand wordmark">NextMatch<small>Sports &amp; Fitness</small></div>` + TABS.map(([k, l]) => k === 'create' ? `<button class="tab-create" aria-label="Create" onclick="openCreate()"><span>${ic('plus')}</span></button>` : `<button class="tab ${on === k ? 'on' : ''}" aria-label="${l}" ${on === k ? 'aria-current="page"' : ''} onclick="go('${k}')">${ic(k)}<span>${l}</span></button>`).join('') + `<div class="rail-foot">Free friends beta · Texas · 18+<br>Points have no cash value.</div>`;
+  $('#tabbar').innerHTML = `<div class="rail-brand wordmark">NextMatch<small>Sports &amp; Fitness</small></div>` + TABS.map(([k, l]) => k === 'create' ? `<button class="tab-create ${$('#fab') ? 'open' : ''}" aria-label="Create" aria-haspopup="menu" onclick="openCreate()"><span>${ic('plus')}</span></button>` : `<button class="tab ${on === k ? 'on' : ''}" aria-label="${l}" ${on === k ? 'aria-current="page"' : ''} onclick="go('${k}')">${ic(k)}<span>${l}</span></button>`).join('') + `<div class="rail-foot">Free friends beta · Texas · 18+<br>Points have no cash value.</div>`;
   const unread = S.convos.filter(c => isUnread(c) && !S.blocked.has(otherOf(c))).length, bell = S.notifs.filter(n => !n.read).length;
   $('#btn-msg').innerHTML = ic('msg') + (unread ? `<span class="badge-count">${unread}</span>` : '');
   $('#btn-bell').innerHTML = ic('bell') + (bell ? `<span class="badge-count">${bell > 9 ? '9+' : bell}</span>` : '');
@@ -1144,7 +1144,22 @@ function renameTeam() {
 function shareTeam() { const url = location.origin + '/#team/' + S.team; (navigator.share ? navigator.share({ title: S.teamCache[S.team].name, text: 'Join my team on NextMatch', url }) : navigator.clipboard.writeText(url).then(() => toast('Invite link copied.'))).catch(() => { }) }
 
 /* ================= Create menu, posts, workouts ================= */
-function openCreate() { sheet(`<h2>What’s the play?</h2>${[['swords', 'Post a game', 'Pickup or team challenge', 'postGame()'], ['users', 'Create a team', 'Roster and team chat', 'createTeam()'], ['camera', 'Share a highlight', FEATURES.uploads ? 'Photo or video from your game' : 'Tell everyone how the run went', "newPost('Highlight')"], ...(FEATURES.workouts ? [['dumbbell', 'Log a workout', 'Training and fitness points', "newPost('Training')"]] : []), ['whistle', 'Practice scoreboard', 'Run the clock and score', 'startGame()']].map(o => `<button class="create-opt" onclick="closeSheet();${o[3]}"><span class="ic">${ic(o[0])}</span><span><b>${o[1]}</b><small>${o[2]}</small></span><span class="muted">›</span></button>`).join('')}`) }
+const createOpts = () => [['play', 'Post a game', 'Pickup or team challenge', 'postGame()'], ['users', 'Create a team', 'Roster and team chat', 'createTeam()'], ['camera', 'Share a highlight', FEATURES.uploads ? 'Photo or video from your game' : 'Tell everyone how the run went', "newPost('Highlight')"], ...(FEATURES.workouts ? [['dumbbell', 'Log a workout', 'Training and fitness points', "newPost('Training')"]] : []), ['whistle', 'Practice scoreboard', 'Run the clock and score', 'startGame()']];
+// Phones: the choices pop up above the ＋ button, each in its own rounded box, and ＋ turns into ✕.
+// Computers: the same choices in a panel.
+function openCreate() {
+  if (innerWidth >= 960) return sheet(`<h2>What’s the play?</h2>${createOpts().map(o => `<button class="create-opt" onclick="closeSheet();${o[3]}"><span class="ic">${ic(o[0])}</span><span><b>${o[1]}</b><small>${o[2]}</small></span><span class="muted">›</span></button>`).join('')}`);
+  if ($('#fab')) return closeCreate();
+  const menu = document.createElement('div'); menu.id = 'fab'; menu.className = 'fab'; menu.setAttribute('role', 'menu');
+  menu.innerHTML = `<div class="fab-back" onclick="closeCreate()"></div><div class="fab-list">${createOpts().map((o, i, all) => `<button class="fab-opt" role="menuitem" style="--d:${(all.length - 1 - i) * 40}ms" onclick="closeCreate();${o[3]}"><span class="ic">${ic(o[0])}</span><b>${o[1]}</b></button>`).join('')}</div>`;
+  document.body.appendChild(menu); $('.tab-create')?.classList.add('open'); $('.tab-create')?.setAttribute('aria-expanded', 'true');
+  requestAnimationFrame(() => menu.classList.add('in'));
+}
+function closeCreate() {
+  const m = $('#fab'); if (!m) return; m.classList.remove('in'); $('.tab-create')?.classList.remove('open'); $('.tab-create')?.setAttribute('aria-expanded', 'false');
+  setTimeout(() => m.remove(), 220);
+}
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('#fab')) closeCreate() });
 function newPost(kind, prefill = '') {
   sheet(`<h2>${kind === 'Training' ? 'Log a workout' : 'Share a highlight'}</h2><form id="np"><label class="field" for="npc"><span>Caption</span><textarea id="npc" required maxlength="1000" placeholder="${kind === 'Training' ? 'What did you work on? How did it feel?' : 'What happened out there?'}">${esc(prefill)}</textarea></label><label class="field" for="npa"><span>Sport</span><select id="npa">${SPORTS.map(s => `<option>${s}</option>`).join('')}</select></label>${FEATURES.uploads ? `<label class="field" for="npf"><span>Photo or video (optional, up to 25 MB)</span><input id="npf" type="file" accept="image/*,video/*"></label>` : ''}<p id="nperr" class="auth-err" hidden></p><div class="actions"><button type="button" class="btn btn-ghost" onclick="closeSheet()">Cancel</button><button class="btn btn-primary" id="npgo">Post</button></div></form>`);
   $('#np').onsubmit = async e => {
@@ -1420,4 +1435,4 @@ $('#citybtn').onclick = () => openCityPicker();
 let wide = window.innerWidth >= 960; window.addEventListener('resize', () => { if (wide !== (window.innerWidth >= 960)) { wide = !wide; render() } });
 
 // Inline onclick handlers in the templates call these.
-Object.assign(window, { openSettings, openCityPicker, openSearch, closeSearch, pickPlayer, pickTeam, pickPlace, pickRecent, removeRecent, clearRecents, SEARCH, acceptChallenge, declineChallenge, createLeague, openLeague, enterLeague, approveEntry, declineEntry, shareLeague, addKid, approveKid, removeKid, go, render, S, routeTo, setCity, pickScorer, cancelPick, openCreate, openGame, joinGame, leaveGame, cancelGame, postGame, respond, newPost, doWorkout, like, deletePost, share, openComments, delComment, follow, openReels, closeOverlay, editMe, doSignOut, openProfile, openThread, startGame, clockToggle, addPts, undoPts, nextPer, finish, closeSB, reopenSB, submitFromSB, closeSheet, interest, createTeam, openTeam, requestJoin, cancelRequest, approve, decline, removeMember, leaveTeam, renameTeam, shareTeam, openNotifs, clearNotifs, enablePush, moreMenu, reportSheet, blockSheet, unblock, manageBlocked });
+Object.assign(window, { closeCreate, openSettings, openCityPicker, openSearch, closeSearch, pickPlayer, pickTeam, pickPlace, pickRecent, removeRecent, clearRecents, SEARCH, acceptChallenge, declineChallenge, createLeague, openLeague, enterLeague, approveEntry, declineEntry, shareLeague, addKid, approveKid, removeKid, go, render, S, routeTo, setCity, pickScorer, cancelPick, openCreate, openGame, joinGame, leaveGame, cancelGame, postGame, respond, newPost, doWorkout, like, deletePost, share, openComments, delComment, follow, openReels, closeOverlay, editMe, doSignOut, openProfile, openThread, startGame, clockToggle, addPts, undoPts, nextPer, finish, closeSB, reopenSB, submitFromSB, closeSheet, interest, createTeam, openTeam, requestJoin, cancelRequest, approve, decline, removeMember, leaveTeam, renameTeam, shareTeam, openNotifs, clearNotifs, enablePush, moreMenu, reportSheet, blockSheet, unblock, manageBlocked });
