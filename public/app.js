@@ -117,8 +117,10 @@ setInterval(() => document.querySelectorAll('.cd[data-when]').forEach(el => {
 function addSnow(parent, n) {
   const box = document.createElement('div'); box.className = 'snow'; box.setAttribute('aria-hidden', 'true');
   for (let i = 0; i < n; i++) {
-    const f = document.createElement('i'), size = 5 + Math.random() * 8, dur = 9 + Math.random() * 12;
-    f.style.cssText = `left:${Math.random() * 100}%;width:${size}px;height:${size}px;opacity:${(0.55 + Math.random() * 0.45).toFixed(2)};animation-duration:${dur.toFixed(1)}s,${(3 + Math.random() * 4).toFixed(1)}s;animation-delay:-${(Math.random() * dur).toFixed(1)}s,-${(Math.random() * 4).toFixed(1)}s;--y:${Math.random() * 100}vh`;
+    const flake = i % 5 < 2, f = document.createElement('i'), size = flake ? 12 + Math.random() * 12 : 5 + Math.random() * 8, dur = (flake ? 13 : 9) + Math.random() * 12;
+    // About 2 in 5 are ❄ snowflake shapes (text style, so they take the theme color); the rest are soft round flakes.
+    if (flake) { f.className = 'flake'; f.textContent = '\u2744\uFE0E' }
+    f.style.cssText = `font-size:${size.toFixed(0)}px;left:${Math.random() * 100}%;width:${size}px;height:${size}px;opacity:${(0.55 + Math.random() * 0.45).toFixed(2)};animation-duration:${dur.toFixed(1)}s,${(3 + Math.random() * 4).toFixed(1)}s;animation-delay:-${(Math.random() * dur).toFixed(1)}s,-${(Math.random() * 4).toFixed(1)}s;--y:${Math.random() * 100}vh`;
     box.appendChild(f);
   }
   parent.prepend(box);

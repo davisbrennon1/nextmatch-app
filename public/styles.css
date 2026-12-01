@@ -447,3 +447,6 @@ body{background:radial-gradient(1200px 500px at 50% -120px,#d6ecfa,transparent 7
 @media (prefers-reduced-motion: reduce){.snow i{animation:none;top:var(--y)}}
 .winter-pill{display:inline-flex;align-items:center;gap:4px;margin-left:10px;padding:3px 9px;border-radius:999px;background:linear-gradient(135deg,#dff1fc,#c4e5f8);color:var(--ice-deep);font-size:10px;letter-spacing:1px;border:1px solid #a9d6f2;vertical-align:middle}
 .ticket .main{background-image:radial-gradient(circle,#ffffffb0 0 1.5px,transparent 2px),radial-gradient(circle,#ffffff70 0 1px,transparent 1.5px),radial-gradient(circle,#ffffff90 0 2px,transparent 2.5px);background-size:90px 70px,53px 61px,140px 110px;background-position:10px 8px,31px 40px,70px 22px}
+.snow i.flake{width:auto!important;height:auto!important;background:none;box-shadow:none;border-radius:0;color:#6fb6e6;line-height:1;font-style:normal;font-family:'Segoe UI Symbol','Apple Symbols','Noto Sans Symbols 2',sans-serif;text-shadow:0 0 6px #ffffffcc;animation-name:flakefall,snowsway}
+.onb .snow i.flake{background:none;box-shadow:none;color:#fff;text-shadow:0 0 8px #ffffff99}
+@keyframes flakefall{from{transform:translateY(0) rotate(0)}to{transform:translateY(calc(100vh + 40px)) rotate(240deg)}}
