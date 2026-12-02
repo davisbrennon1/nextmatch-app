@@ -731,7 +731,7 @@ function postGame(vs = '', vsTeam = '', leagueId = '', vsUid = '', preset = null
     if (!leagues.some(l => l.id === lid)) lid = '';
     if (sp === 'Football' && !lid && leagues.length) lid = leagues[0].id; // tackle football is season-only
     const L = lid && S.leagueCache[lid];
-    $('#pgl').innerHTML = (sp === 'Football' ? '' : '<option value="">Not a season game (pickup or friendly)</option>') + leagues.map(l => `<option value="${l.id}" ${l.id === lid ? 'selected' : ''}>${l.type === 'tournament' ? '🏆' : '📅'} ${esc(l.name)}</option>`).join('');
+    $('#pgl').innerHTML = (sp === 'Football' ? '' : '<option value="">Pickup game</option>') + leagues.map(l => `<option value="${l.id}" ${l.id === lid ? 'selected' : ''}>${l.type === 'tournament' ? '🏆' : '📅'} ${esc(l.name)}</option>`).join('');
     $('#pgl-sec').dataset.off = !leagues.length && sp !== 'Football' ? '1' : '';
     const mineT = L ? S.myTeams.filter(t => L.teamIds.includes(t.id)) : S.myTeams.filter(t => t.sport === sp && !t.youth);
     const opp = L ? L.teamIds.filter(t => !myTeamIds().has(t)).map(t => ({ id: t, name: L.teamNames?.[t] || 'Team' })) : S.teams.filter(t => t.sport === sp && !t.youth && !myTeamIds().has(t.id) && ok(t.captainUid));
