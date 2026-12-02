@@ -142,6 +142,12 @@ const photoOf = uid => uid === S.uid ? (S.mePhotoPreview || S.me?.photo || '') :
 (() => {
   let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647; let lines = '';
   for (let i = 0; i < 70; i++) { const x = rnd() * 400, y = rnd() * 220, a = (rnd() * 50 - 25 + (rnd() < .5 ? 0 : 180)) * Math.PI / 180, l = 10 + rnd() * 80, w = (rnd() * .9 + .3).toFixed(2), o = (rnd() * .35 + .08).toFixed(2), c = rnd() < .6 ? '255,255,255' : '0,0,0'; lines += `<line x1='${x.toFixed(0)}' y1='${y.toFixed(0)}' x2='${(x + Math.cos(a) * l).toFixed(0)}' y2='${(y + Math.sin(a) * l * .35).toFixed(0)}' stroke='rgba(${c},${o})' stroke-width='${w}' stroke-linecap='round'/>` }
+  // Diamonds for the "Best in the World" card: two sets of sparkles and small gems that twinkle in turn.
+  const sparks = () => { let d = "<defs><radialGradient id='w'><stop offset='0' stop-color='#fff'/><stop offset='1' stop-color='#fff' stop-opacity='0'/></radialGradient><linearGradient id='gm' x1='0' y1='0' x2='1' y2='1'><stop offset='0' stop-color='#fff'/><stop offset='.5' stop-color='#cfefff'/><stop offset='1' stop-color='#8fd2ff'/></linearGradient></defs>";
+    for (let i = 0; i < 16; i++) { const x = rnd() * 400, y = rnd() * 220, k = 4 + rnd() * 11; d += `<circle cx='${x | 0}' cy='${y | 0}' r='${(k * 1.4) | 0}' fill='url(#w)' opacity='.55'/><path d='M${x} ${y - k} L${x + k * .18} ${y - k * .18} L${x + k} ${y} L${x + k * .18} ${y + k * .18} L${x} ${y + k} L${x - k * .18} ${y + k * .18} L${x - k} ${y} L${x - k * .18} ${y - k * .18}Z' fill='#fff'/>` }
+    for (let i = 0; i < 20; i++) { const x = rnd() * 400, y = rnd() * 220, k = 2.5 + rnd() * 4; d += `<path d='M${x} ${y - k} L${x + k} ${y} L${x} ${y + k * 1.3} L${x - k} ${y}Z' fill='url(#gm)' stroke='#fff' stroke-width='.6'/>` }
+    return `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' width='400' height='220'>${d}</svg>`)}")` };
+  document.documentElement.style.setProperty('--sparks-a', sparks()); document.documentElement.style.setProperty('--sparks-b', sparks());
   document.documentElement.style.setProperty('--scratch', `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' width='400' height='220'>${lines}</svg>`)}")`);
 })();
 const cityBest = () => { let top = null; (S.players || []).forEach(p => { if (ok(p.id) && (p.rp || 0) > 0 && (!top || (p.rp || 0) > (top.rp || 0))) top = p }); return top?.id || '' };
@@ -1294,7 +1300,7 @@ function tourMoneyHTML(l, org) {
 function titleTracker(rp, t, pct) {
   let lvl = 0; TIERS.forEach((x, j) => { if (rp >= x[1]) lvl = j }); const cur = TIERS[lvl], nx = TIERS[lvl + 1];
   const msg = nx ? `<b>${(nx[1] - rp).toLocaleString()}</b> points to <b>${nx[0]}</b>` : '<b>Top title reached.</b> You’re a Legend.';
-  return `<div class="tt">${t.world ? '<div class="tt-best tt-world">🌎 Best in the World: you’re the #1 player on NextMatch</div>' : t.best ? `<div class="tt-best">👑 Best in ${esc(myCity().split(',')[0])}: you’re #1 in the city</div>` : ''}
+  return `<div class="tt">${t.world ? '<div class="tt-best tt-world">💎 Best in the World: you’re the #1 player on NextMatch</div>' : t.best ? `<div class="tt-best">👑 Best in ${esc(myCity().split(',')[0])}: you’re #1 in the city</div>` : ''}
   <div class="tt-ends"><span>${cur[0]}</span><span>${nx ? `${nx[0]} · ${nx[1].toLocaleString()}` : 'Max'}</span></div>
   <div class="tt-bar" role="progressbar" aria-valuemin="${cur[1]}" aria-valuemax="${nx ? nx[1] : rp}" aria-valuenow="${rp}" aria-label="Points toward ${nx ? nx[0] : 'the top title'}"><i style="width:${pct}%"></i></div>
   <p class="tt-msg">${msg}${nx ? ` <span>· ${pct}% there</span>` : ''}</p>
