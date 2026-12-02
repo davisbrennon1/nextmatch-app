@@ -2247,12 +2247,72 @@ function challengeFrom(pid) {
   postGame(p.name, '', '', p.uid, { sport: SPORTS.includes(p.sport) ? p.sport : undefined, format: '1v1' });
 }
 function share() { const url = location.origin; (navigator.share ? navigator.share({ title: 'NextMatch', text: 'Find a pickup game with me on NextMatch', url }) : navigator.clipboard.writeText(url).then(() => toast('Link copied.'))).catch(() => { }) }
+// Comments (posts and reels): a full page like Facebook's. The post sits on top, then the comments with
+// replies under each one, thumbs up / thumbs down, a sort menu (Most relevant, Newest, Oldest), and the
+// "Comment as …" bar at the bottom (words and/or a photo). A new comment shows "Posting…" until it's saved.
+const CM = { pid: '', owner: '', list: [], sort: 'relevant', reply: null, image: '', open: false };
+const findPost = pid => S.posts.find(x => x.id === pid) || Object.values(S.profilePosts || {}).flat().find(x => x.id === pid);
 function openComments(pid, owner) {
-  sheet(`<h2>Comments</h2><div id="clist"><div class="loading">Loading…</div></div>${S.blocked.has(owner) ? '' : `<form id="cf" class="compose" style="padding:12px 0 0;border:0"><input id="cfi" maxlength="500" placeholder="Add a comment…" aria-label="Comment" autocomplete="off"><button class="btn btn-primary btn-sm">Post</button></form>`}`);
-  commentSub = onSnapshot(query(collection(db, 'posts', pid, 'comments'), orderBy('at'), limit(100)), q => { const el = $('#clist'); if (!el) return; el.innerHTML = q.docs.map(d => ({ id: d.id, ...d.data() })).filter(c => ok(c.uid)).map(c => `<div class="comment">${avatar(c.name, 'sm', photoOf(c.uid))}<div><strong>${esc(c.name)}</strong><p>${esc(c.text)}</p></div>${c.uid === S.uid ? `<button class="link" onclick="delComment('${pid}','${c.id}')">Delete</button>` : `<button class="link" style="color:var(--muted)" onclick="reportSheet('message','${pid}/${c.id}','${c.uid}','this comment')">Report</button>`}</div>`).join('') || '<p class="muted" style="padding:10px 0">No comments yet. Start the conversation.</p>' }, fail('comments'));
-  const f = $('#cf'); if (f) f.onsubmit = async e => { e.preventDefault(); const t = $('#cfi').value.trim(); if (!t) return; $('#cfi').value = ''; try { await addDoc(collection(db, 'posts', pid, 'comments'), { uid: S.uid, name: myName(), text: t, at: serverTimestamp() }) } catch (x) { console.error(x); toast('Couldn’t post your comment.') } };
+  commentSub?.(); Object.assign(CM, { pid, owner, list: [], reply: null, image: '', open: false });
+  const p = findPost(pid), l = p && (p.likedBy || []).includes(S.uid), blocked = S.blocked.has(owner);
+  sheet(`<div class="cm-page"><div class="pg-top cm-top"><button type="button" class="sp-back" aria-label="Back" onclick="closeSheet()">‹</button>${p ? `<button class="cm-who" onclick="closeSheet();closeOverlay();openProfile('${p.uid}')">${avatar(p.name, 'sm', photoOf(p.uid))}<span><b>${esc(p.name)}</b><small>${ago(toDate(p.createdAt))} · ${esc(p.city || '')}</small></span></button><button class="more" aria-label="More options" onclick="moreMenu('post','${p.id}','${p.uid}')">⋯</button>` : '<h2>Comments</h2>'}</div>
+  <div class="cm-scroll" id="cm-scroll">${p ? `<p class="cap" style="margin:10px 0">${esc(p.caption)}</p>${p.mediaUrl ? `<div class="cm-media">${p.mediaType?.startsWith('video/') ? `<video src="${esc(p.mediaUrl)}#t=0.001" controls playsinline preload="metadata"></video>` : `<img src="${esc(p.mediaUrl)}" alt="">`}</div>` : ''}
+    <div class="cm-counts"><span>${ic('heart', true)} ${(p.likedBy || []).length}</span><span id="cm-count">${ic('chat')} …</span></div>
+    <div class="post"><div class="acts" style="padding:0"><button class="${l ? 'on' : ''}" onclick="like('${p.id}').then(()=>openComments('${pid}','${owner}'))">${ic('heart', l)} Like</button>${p.uid !== S.uid ? `<button onclick="challengeFrom('${p.id}')">${ic('swords')} Challenge</button>` : ''}<button onclick="share()">${ic('share')} Share</button></div></div>` : ''}
+    <div class="cm-sortbar"><button class="cm-sort" id="cm-sort" aria-haspopup="menu">Most relevant ▾</button><div class="cm-menu" id="cm-menu" role="menu" hidden>${[['relevant', 'Most relevant', 'Comments with the most thumbs up first.'], ['newest', 'Newest', 'The newest comments first.'], ['oldest', 'Oldest', 'In the order they were posted.']].map(([k, t, d]) => `<button role="menuitemradio" data-sort="${k}"><span><b>${t}</b><small>${d}</small></span><i></i></button>`).join('')}</div></div>
+    <div id="clist"><div class="loading">Loading comments…</div></div></div>
+  ${blocked ? '<p class="muted" style="padding:14px;text-align:center">You can’t comment on this post.</p>' : `<form id="cf" class="cm-bar"><div class="cm-replying" id="cm-replying" hidden></div><div class="cm-att" id="cm-att" hidden></div><div class="cm-row"><input id="cfi" maxlength="500" placeholder="Comment as ${esc(myName())}" aria-label="Write a comment" autocomplete="off" enterkeyhint="send"><button type="button" class="cm-ic" id="cm-photo" aria-label="Add a photo">${ic('camera')}</button><button class="cm-send" id="cm-send" aria-label="Post comment" disabled><svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 20.5 21 12 3 3.5l2.6 7.2L14 12l-8.4 1.3z"/></svg></button></div></form>`}</div>`, 'postgame');
+  CM.open = true;
+  commentSub = onSnapshot(query(collection(db, 'posts', pid, 'comments'), orderBy('at'), limit(300)), q => { CM.list = q.docs.map(d => ({ id: d.id, ...d.data() })).filter(c => ok(c.uid)); ensureUsers(CM.list.map(c => c.uid)); drawComments() }, e => { console.error(e); const el = $('#clist'); if (el) el.innerHTML = '<p class="muted">Couldn’t load comments.</p>' });
+  // Sort menu
+  $('#cm-sort').onclick = e => { e.stopPropagation(); const m = $('#cm-menu'); m.hidden = !m.hidden; drawSortMenu() };
+  $('#cm-menu').onclick = e => { const b = e.target.closest('[data-sort]'); if (!b) return; CM.sort = b.dataset.sort; $('#cm-menu').hidden = true; drawComments() };
+  $('#cm-scroll').addEventListener('click', e => { if (!e.target.closest('.cm-sortbar')) $('#cm-menu').hidden = true });
+  // Comment bar
+  const f = $('#cf'); if (!f) return;
+  const sync = () => { $('#cm-send').disabled = !($('#cfi').value.trim() || CM.image) };
+  $('#cfi').oninput = sync;
+  $('#cm-photo').onclick = () => pickFile('image/*', false, async file => {
+    try { const bmp = await decodeImage(file); CM.image = await encodeImage(bmp, 1080, { quality: 0.72, limit: 280000 }); bmp.close?.() } catch { return toast('That file isn’t a picture we can use.') }
+    $('#cm-att').hidden = false; $('#cm-att').innerHTML = `<img src="${CM.image}" alt=""><button type="button" aria-label="Remove photo">✕</button>`; $('#cm-att button').onclick = () => { CM.image = ''; $('#cm-att').hidden = true; sync() }; sync();
+  });
+  f.onsubmit = async e => {
+    e.preventDefault(); const text = $('#cfi').value.trim(), image = CM.image; if (!text && !image) return;
+    const c = { uid: S.uid, name: myName(), text, up: [], down: [], at: serverTimestamp(), ...(image ? { image } : {}), ...(CM.reply ? { parentId: CM.reply.id } : {}) };
+    $('#cfi').value = ''; CM.image = ''; $('#cm-att').hidden = true; setReply(null); sync();
+    try { await addDoc(collection(db, 'posts', pid, 'comments'), c) } catch (x) { console.error(x); toast('Couldn’t post your comment.'); $('#cfi').value = text }
+  };
 }
-async function delComment(pid, cid) { try { await deleteDoc(doc(db, 'posts', pid, 'comments', cid)) } catch (e) { console.error(e) } }
+function drawSortMenu() { document.querySelectorAll('#cm-menu [data-sort]').forEach(b => b.classList.toggle('on', b.dataset.sort === CM.sort)) }
+function setReply(c) {
+  CM.reply = c; const r = $('#cm-replying'); if (!r) return;
+  r.hidden = !c; if (c) { r.innerHTML = `Replying to <b>${esc(c.name)}</b> <button type="button" aria-label="Cancel reply">✕</button>`; r.querySelector('button').onclick = () => setReply(null); $('#cfi').placeholder = `Reply to ${c.name}…`; $('#cfi').focus() } else if ($('#cfi')) $('#cfi').placeholder = `Comment as ${myName()}`;
+}
+function drawComments() {
+  const el = $('#clist'); if (!el) return;
+  const when = c => c.at ? toDate(c.at).getTime() : Date.now() + 1, score = c => (c.up || []).length - (c.down || []).length;
+  const tops = CM.list.filter(c => !c.parentId || !CM.list.some(x => x.id === c.parentId));
+  tops.sort(CM.sort === 'newest' ? (a, b) => when(b) - when(a) : CM.sort === 'oldest' ? (a, b) => when(a) - when(b) : (a, b) => (score(b) + CM.list.filter(x => x.parentId === b.id).length) - (score(a) + CM.list.filter(x => x.parentId === a.id).length) || when(b) - when(a));
+  const row = (c, reply) => { const up = (c.up || []).includes(S.uid), dn = (c.down || []).includes(S.uid), n = (c.up || []).length;
+    return `<div class="cm ${reply ? 'reply' : ''}"><button class="cm-av" onclick="closeSheet();closeOverlay();openProfile('${c.uid}')">${avatar(c.name, reply ? 'xs' : 'sm', photoOf(c.uid))}</button><div class="cm-body"><div class="cm-head"><b>${esc(c.name)}</b><small>${c.at ? ago(toDate(c.at)) : ''}</small></div>${c.text ? `<p>${esc(c.text)}</p>` : ''}${c.image ? `<img class="cm-img" src="${esc(c.image)}" alt="Photo from ${esc(c.name)}" loading="lazy">` : ''}
+      <div class="cm-foot">${c.at ? `<button onclick="replyTo('${c.parentId || c.id}')">Reply</button>${n ? `<span class="cm-likes">👍 ${n}</span>` : ''}${c.uid === S.uid ? `<button onclick="delComment('${CM.pid}','${c.id}')">Delete</button>` : ''}` : '<span class="cm-posting">Posting…</span>'}</div></div>
+      <div class="cm-votes"><button class="${up ? 'on' : ''}" aria-pressed="${up}" aria-label="Thumbs up" onclick="voteComment('${c.id}','up')">${THUMB}</button><button class="${dn ? 'on' : ''} down" aria-pressed="${dn}" aria-label="Thumbs down" onclick="voteComment('${c.id}','down')">${THUMB}</button></div></div>` };
+  el.innerHTML = tops.length ? tops.map(c => row(c, false) + CM.list.filter(x => x.parentId === c.id).sort((a, b) => when(a) - when(b)).map(x => row(x, true)).join('')).join('') + `<p class="cm-note">${CM.sort === 'relevant' ? 'Most relevant is selected, so comments with the most thumbs up show first.' : CM.sort === 'newest' ? 'Showing the newest comments first.' : 'Showing comments in the order they were posted.'}</p>` : '<p class="cm-empty">No comments yet. Be the first.</p>';
+  $('#cm-sort').textContent = { relevant: 'Most relevant', newest: 'Newest', oldest: 'Oldest' }[CM.sort] + ' ▾';
+  const cnt = $('#cm-count'); if (cnt) cnt.innerHTML = `${ic('chat')} ${CM.list.length} comment${CM.list.length === 1 ? '' : 's'}`;
+  drawSortMenu();
+}
+const THUMB = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M7 10v11H3V10zM7 10l4-7a2 2 0 0 1 3 2l-1 5h6a2 2 0 0 1 2 2.3l-1.4 7A2 2 0 0 1 17.6 21H7"/></svg>';
+function replyTo(cid) { const c = CM.list.find(x => x.id === cid); if (c) setReply(c) }
+// Thumbs up and thumbs down: tap again to take it back; picking one takes back the other.
+async function voteComment(cid, kind) {
+  const c = CM.list.find(x => x.id === cid); if (!c) return;
+  const on = (c[kind] || []).includes(S.uid), other = kind === 'up' ? 'down' : 'up';
+  const upd = on ? { [kind]: arrayRemove(S.uid) } : { [kind]: arrayUnion(S.uid), ...((c[other] || []).includes(S.uid) ? { [other]: arrayRemove(S.uid) } : {}) };
+  c[kind] = on ? (c[kind] || []).filter(u => u !== S.uid) : [...(c[kind] || []), S.uid]; if (!on) c[other] = (c[other] || []).filter(u => u !== S.uid); drawComments();
+  try { await updateDoc(doc(db, 'posts', CM.pid, 'comments', cid), upd) } catch (e) { console.error(e); toast('Couldn’t save that.') }
+}
+async function delComment(pid, cid) { if (!confirmTwice('delc-' + cid, 'Tap Delete again to remove your comment.')) return; try { await deleteDoc(doc(db, 'posts', pid, 'comments', cid)) } catch (e) { console.error(e) } }
 // The Feed lives as a tab inside Play (inPlay), so it has no big heading of its own there.
 function feed(inPlay = false) {
   const segs = [['all', 'For you'], ['following', 'Following'], ...(FEATURES.workouts ? [['training', 'Training']] : [])];
@@ -2839,4 +2899,4 @@ $('#citybtn').onclick = () => openCityPicker();
 let wide = window.innerWidth >= 960; window.addEventListener('resize', () => { if (wide !== (window.innerWidth >= 960)) { wide = !wide; render() } });
 
 // Inline onclick handlers in the templates call these.
-Object.assign(window, { challengeFrom, makeResultCard, CARD_THEMES, vidSound, shareFromSB, shareGame, openEditor, confirmPlace, practiceSetup, practicePick, practiceStart, toggleInboxWho, switchInbox, openChat, messageTeam, sendMedia, openQuickChallenge, openCamera, changePhoto, removePhoto, setBracket, pickWinner, togglePaid, togglePrizePaid, mapFilter, openPlace, addPlace, placeMenu, photoMenu, deletePhoto, deletePlace, pfTab, closeCreate, openSettings, openCityPicker, openSearch, closeSearch, pickPlayer, pickTeam, pickPlace, pickRecent, removeRecent, clearRecents, SEARCH, acceptChallenge, declineChallenge, createLeague, openLeague, enterLeague, approveEntry, declineEntry, shareLeague, addKid, approveKid, removeKid, go, render, S, routeTo, setCity, pickScorer, cancelPick, openCreate, openGame, joinGame, leaveGame, cancelGame, postGame, respond, newPost, doWorkout, like, deletePost, share, openComments, delComment, follow, openReels, closeOverlay, editMe, doSignOut, openProfile, openThread, startGame, clockToggle, addPts, undoPts, nextPer, finish, closeSB, reopenSB, submitFromSB, closeSheet, interest, createTeam, openTeam, requestJoin, cancelRequest, approve, decline, removeMember, leaveTeam, renameTeam, shareTeam, openNotifs, clearNotifs, enablePush, moreMenu, reportSheet, blockSheet, unblock, manageBlocked });
+Object.assign(window, { replyTo, voteComment, challengeFrom, makeResultCard, CARD_THEMES, vidSound, shareFromSB, shareGame, openEditor, confirmPlace, practiceSetup, practicePick, practiceStart, toggleInboxWho, switchInbox, openChat, messageTeam, sendMedia, openQuickChallenge, openCamera, changePhoto, removePhoto, setBracket, pickWinner, togglePaid, togglePrizePaid, mapFilter, openPlace, addPlace, placeMenu, photoMenu, deletePhoto, deletePlace, pfTab, closeCreate, openSettings, openCityPicker, openSearch, closeSearch, pickPlayer, pickTeam, pickPlace, pickRecent, removeRecent, clearRecents, SEARCH, acceptChallenge, declineChallenge, createLeague, openLeague, enterLeague, approveEntry, declineEntry, shareLeague, addKid, approveKid, removeKid, go, render, S, routeTo, setCity, pickScorer, cancelPick, openCreate, openGame, joinGame, leaveGame, cancelGame, postGame, respond, newPost, doWorkout, like, deletePost, share, openComments, delComment, follow, openReels, closeOverlay, editMe, doSignOut, openProfile, openThread, startGame, clockToggle, addPts, undoPts, nextPer, finish, closeSB, reopenSB, submitFromSB, closeSheet, interest, createTeam, openTeam, requestJoin, cancelRequest, approve, decline, removeMember, leaveTeam, renameTeam, shareTeam, openNotifs, clearNotifs, enablePush, moreMenu, reportSheet, blockSheet, unblock, manageBlocked });

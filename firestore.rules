@@ -415,12 +415,22 @@ service cloud.firestore {
 
       match /comments/{cid} {
         allow read: if signedIn();
+        // A comment or a reply (parentId = the comment it answers), with words, a photo, or both.
+        // Thumbs up / down (up, down) start empty; anyone can add or take back only their own.
         allow create: if signedIn()
-          && data().keys().hasOnly(['uid', 'name', 'text', 'at'])
+          && data().keys().hasOnly(['uid', 'name', 'text', 'at', 'parentId', 'image', 'up', 'down'])
           && data().uid == me()
           && str(data().name, 1, 40)
-          && str(data().text, 1, 500)
+          && str(data().text, 0, 500)
+          && (data().text.size() > 0 || 'image' in data())
+          && (!('parentId' in data()) || str(data().parentId, 1, 40))
+          && (!('image' in data()) || (data().image is string && data().image.size() < 300000 && data().image.matches('data:image/jpeg;base64,[A-Za-z0-9+/=]+')))
+          && data().get('up', []) == [] && data().get('down', []) == []
           && !blockedBy(get(/databases/$(database)/documents/posts/$(pid)).data.uid);
+        allow update: if signedIn()
+          && changedOnly(['up', 'down'])
+          && (same('up') || toggledSelf('up')) && (same('down') || toggledSelf('down'))
+          && data().get('up', []).size() <= 10000 && data().get('down', []).size() <= 10000;
         allow delete: if signedIn() && resource.data.uid == me();
       }
     }

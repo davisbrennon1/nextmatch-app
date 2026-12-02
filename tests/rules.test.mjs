@@ -215,6 +215,13 @@ await t('bob cannot edit caption', assertFails(updateDoc(doc(B, 'posts/p1'), { c
 await t('bob cannot un-hide a post', assertFails(updateDoc(doc(B, 'posts/p1'), { hidden: false })));
 await t('bob comments', assertSucceeds(addDoc(collection(B, 'posts/p1/comments'), { uid: 'bob', name: 'Bob', text: 'Nice', at: serverTimestamp() })));
 await t('comment as alice by bob refused', assertFails(addDoc(collection(B, 'posts/p1/comments'), { uid: 'alice', name: 'Alice', text: 'fake', at: serverTimestamp() })));
+await t('bob replies to a comment with a photo', assertSucceeds(addDoc(collection(B, 'posts/p1/comments'), { uid: 'bob', name: 'Bob', text: '', parentId: 'c1', image: 'data:image/jpeg;base64,AAAA', up: [], down: [], at: serverTimestamp() })));
+await t('empty comment refused', assertFails(addDoc(collection(B, 'posts/p1/comments'), { uid: 'bob', name: 'Bob', text: '', at: serverTimestamp() })));
+await t('comment starting with fake thumbs up refused', assertFails(addDoc(collection(B, 'posts/p1/comments'), { uid: 'bob', name: 'Bob', text: 'hi', up: ['carol', 'dave'], at: serverTimestamp() })));
+await setDoc(doc(B, 'posts/p1/comments/cm1'), { uid: 'bob', name: 'Bob', text: 'Nice', up: [], down: [], at: serverTimestamp() });
+await t('alice gives a comment a thumbs up', assertSucceeds(updateDoc(doc(A, 'posts/p1/comments/cm1'), { up: ['alice'] })));
+await t('alice cannot add someone else’s thumbs up', assertFails(updateDoc(doc(A, 'posts/p1/comments/cm1'), { up: ['alice', 'carol'] })));
+await t('alice cannot edit bob’s comment text', assertFails(updateDoc(doc(A, 'posts/p1/comments/cm1'), { text: 'changed' })));
 await t('profile posts query', assertSucceeds(getDocs(query(collection(B, 'posts'), where('uid', '==', 'alice'), orderBy('createdAt', 'desc')))));
 await t('bob cannot delete alice post', assertFails(deleteDoc(doc(B, 'posts/p1'))));
 
