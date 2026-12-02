@@ -2144,7 +2144,7 @@ async function openCamera(done, opts = {}) {
   <div class="cam-bottom"><button class="cam-ico" data-a="lib" aria-label="Choose from your photos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m4 18 5-5 4 4 3-3 4 4"/></svg></button><button class="cam-ico" data-a="flash" aria-label="Flash off" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><circle cx="12" cy="12" r="9.5"/><path d="M13 5.5 8.5 13h3.5l-1 5.5 4.5-7.5H12z"/></svg></button>
   <button class="cam-shutter" aria-label="Tap for a photo, hold for a video"><i></i></button>
   <button class="cam-ico" data-a="flip" aria-label="Switch camera"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 9a7.5 7.5 0 0 1 13-2.5l1.5 2"/><path d="M19.5 4.5v4h-4"/><path d="M19 15a7.5 7.5 0 0 1-13 2.5l-1.5-2"/><path d="M4.5 19.5v-4h4"/></svg></button><button class="cam-ico" data-a="fx" aria-label="Filters" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="13" r="8"/><circle cx="8.3" cy="11.5" r=".6" fill="currentColor"/><circle cx="13.7" cy="11.5" r=".6" fill="currentColor"/><path d="M8 15.5a4 4 0 0 0 6 0"/><path d="M19 2.5v4M17 4.5h4M21.5 8v2M20.5 9h2"/></svg></button></div>
-  <p class="cam-hint">Tap for photo · hold for video · double-tap to flip</p>`;
+  <p class="cam-hint">${opts.photoOnly ? 'Tap for a photo · double-tap to flip' : 'Tap for photo · hold for video · double-tap to flip'}</p>`;
   document.body.appendChild(box);
   const src = box.querySelector('.cam-src'), view = box.querySelector('.cam-view'), shutter = box.querySelector('.cam-shutter');
   const showName = text => { const n = box.querySelector('.cam-name'); n.textContent = text; n.classList.remove('show'); void n.offsetWidth; n.classList.add('show') };
@@ -2186,6 +2186,7 @@ async function openCamera(done, opts = {}) {
     view.toBlob(b => { box.classList.remove('flashing'); if (flash) torch(false); if (!b) return; edit(new File([b], 'photo.jpg', { type: 'image/jpeg' })) }, 'image/jpeg', 0.9);
   };
   const startVideo = () => {
+    if (opts.photoOnly) return photo(); // e.g. comments take photos only
     if (!window.MediaRecorder || !view.captureStream) return toast('Video isn’t supported on this phone. Tap for a photo.');
     const type = ['video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm'].find(t => MediaRecorder.isTypeSupported?.(t)) || '';
     const out = new MediaStream([...view.captureStream(30).getVideoTracks(), ...(mic ? mic.getAudioTracks() : [])]);
@@ -2219,7 +2220,7 @@ async function openCamera(done, opts = {}) {
     const a = e.target.closest('[data-a]')?.dataset.a;
     if (a === 'close') close();
     else if (a === 'flip') flipCam()
-    else if (a === 'lib') { close(); pickFile('image/*,video/*', false, f => openEditor(f, done, opts)) }
+    else if (a === 'lib') { close(); pickFile(opts.photoOnly ? 'image/*' : 'image/*,video/*', false, f => openEditor(f, done, opts)) }
     else if (a === 'fx') { const t = box.querySelector('.cam-tray'); t.hidden = !t.hidden; e.target.closest('[data-a]').setAttribute('aria-pressed', !t.hidden); if (!t.hidden) box.querySelector('.cam-sw.on')?.scrollIntoView({ inline: 'center', block: 'nearest' }) }
     else if (a === 'flash') { flash = !flash; const b = e.target.closest('[data-a]'); b.classList.toggle('on', flash); b.setAttribute('aria-pressed', flash); b.setAttribute('aria-label', flash ? 'Flash on' : 'Flash off'); showName(flash ? 'Flash on' : 'Flash off') }
   });
@@ -2287,10 +2288,10 @@ function openComments(pid, owner, reel = false) {
   const f = $('#cf'); if (!f) return;
   const sync = () => { $('#cm-send').disabled = !($('#cfi').value.trim() || CM.image) };
   $('#cfi').oninput = sync;
-  $('#cm-photo').onclick = () => pickFile('image/*', false, async file => {
+  $('#cm-photo').onclick = () => openCamera(async file => {
     try { const bmp = await decodeImage(file); CM.image = await encodeImage(bmp, 1080, { quality: 0.72, limit: 280000 }); bmp.close?.() } catch { return toast('That file isn’t a picture we can use.') }
     $('#cm-att').hidden = false; $('#cm-att').innerHTML = `<img src="${CM.image}" alt=""><button type="button" aria-label="Remove photo">✕</button>`; $('#cm-att button').onclick = () => { CM.image = ''; $('#cm-att').hidden = true; sync() }; sync();
-  });
+  }, { action: 'Add', photoOnly: true });
   f.onsubmit = async e => {
     e.preventDefault(); const text = $('#cfi').value.trim(), image = CM.image; if (!text && !image) return;
     const c = { uid: S.uid, name: myName(), text, up: [], down: [], at: serverTimestamp(), ...(image ? { image } : {}), ...(CM.reply ? { parentId: CM.reply.id } : {}) };
@@ -2663,31 +2664,47 @@ function chatRow(c, kind) {
   let name, photo = '', online = false, unread, openKey, camFor = '';
   if (kind === 'dm') { const x = otherOf(c); name = c.names?.[x] || 'Player'; photo = photoOf(x); online = isOnline(x); unread = isUnread(c); openKey = `dm:${x}`; camFor = x }
   else { const asTeam = S.inboxAs === c.teamId; name = asTeam ? c.name : c.teamName; photo = asTeam ? photoOf(c.uid) : ''; online = asTeam && isOnline(c.uid); unread = tinUnread(c); openKey = `tin:${c.id}` }
-  const preview = (c.lastUid === S.uid ? 'You: ' : '') + (c.last || '');
+  const preview = unread && c.lastUid !== S.uid ? (c.last || 'New message') : (c.lastUid === S.uid ? 'You: ' : '') + (c.last || '');
   const open = S.swipeOpen === c.id;
   return `<div class="chat-swipe ${open ? 'open' : ''}" data-cid="${c.id}"><div class="chat-acts"><button data-act="pin">${pinned ? 'Unpin' : 'Pin'}</button><button data-act="mute">${muted ? 'Unmute' : 'Mute'}</button><button data-act="del">Delete</button></div>
-  <div class="chat-row ${unread ? 'unread' : ''}" role="button" tabindex="0" data-open="${openKey}" ${open ? 'style="transform:translateX(-216px)"' : ''}><span class="av-wrap">${avatar(name, 'chat-av', photo)}${online ? '<i class="online" aria-label="Online now"></i>' : ''}</span><span class="chat-txt"><b>${esc(name)}${kind === 'tin' && !S.inboxAs ? ' <em class="chat-tag">Team</em>' : ''}${pinned ? ' <i class="chat-pin" aria-label="Pinned">📌</i>' : ''}${muted ? ' <i class="chat-pin" aria-label="Muted">🔕</i>' : ''}</b><small><span>${esc(preview)}</span> · ${c.updatedAt ? ago(toDate(c.updatedAt)) : 'now'}</small></span>${unread ? '<span class="chat-dot" aria-label="Unread"></span>' : ''}${camFor ? `<button class="chat-cam" data-cam="${camFor}" aria-label="Send ${esc(name.split(' ')[0])} a photo or video">${ic('camera')}</button>` : ''}<button class="chat-more" data-more aria-label="Options">⋯</button></div></div>`;
+  <div class="chat-row ${unread ? 'unread' : ''}" role="button" tabindex="0" data-open="${openKey}" ${open ? 'style="transform:translateX(-216px)"' : ''}><span class="av-wrap">${avatar(name, 'chat-av', photo)}${online ? '<i class="online" aria-label="Online now"></i>' : ''}</span><span class="chat-txt"><b>${esc(name)}${kind === 'tin' && !S.inboxAs ? ' <em class="chat-tag">Team</em>' : ''}${pinned ? ' <i class="chat-pin" aria-label="Pinned">📌</i>' : ''}${muted ? ' <i class="chat-pin" aria-label="Muted">🔕</i>' : ''}</b><small><span>${esc(preview)}</span></small></span><span class="chat-when ${unread ? 'new' : ''}">${chatDate(c.updatedAt)}</span>${unread ? '<span class="chat-dot" aria-label="Unread"></span>' : ''}<button class="chat-more" data-more aria-label="Options">⋯</button></div></div>`;
 }
 const sortChats = list => { const pins = pinnedChats(); return list.sort((a, b) => (pins.includes(b.id) - pins.includes(a.id)) || (pins.indexOf(a.id) - pins.indexOf(b.id)) || (toDate(b.updatedAt) - toDate(a.updatedAt))) };
 const groupRow = (open, name, sub, art = '') => `<div class="chat-row" role="button" tabindex="0" data-open="${open}">${art || avatar(name, 'chat-av')}<span class="chat-txt"><b>${esc(name)}</b><small><span>${esc(sub)}</span></small></span><em class="muted chat-go">›</em></div>`;
+// Messenger-style inbox: "Chats" with a switch between you and the teams you captain (the picture ▾ at the
+// top right), a search bar, the people row, and pills: Inbox, Unread, Teams, Tournaments (and Requests).
+function chatDate(t) {
+  if (!t) return 'now'; const d = toDate(t), days = (startOfDay() - startOfDay(d)) / 864e5;
+  return days < 1 ? timeOf(d) : days < 7 ? d.toLocaleDateString('en-US', { weekday: 'short' }) : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+}
 function messages() {
   const as = S.inboxAs && captainTeams().find(t => t.id === S.inboxAs);
   if (S.inboxAs && !as) S.inboxAs = null;
-  const tab = S.inboxTab || 'messages', meName = myName();
+  const tab = S.inboxTab && S.inboxTab !== 'messages' ? S.inboxTab : 'inbox', meName = myName(), q = norm(S.chatQ || '');
   const people = [...new Set([...S.following, ...S.myTeams.flatMap(t => t.members)])].filter(u => u !== S.uid && ok(u)).sort((a, b) => isOnline(b) - isOnline(a)).slice(0, 24);
   ensureUsers(people);
-  let rows;
-  if (as) rows = sortChats((S.teamInbox[as.id] || []).filter(chatShown)).map(c => chatRow(c, 'tin')).join('') || `<div class="empty" style="border:0">No messages to ${esc(as.name)} yet. When a player messages your team, it shows up here.</div>`;
-  else if (tab === 'teams') rows = S.myTeams.map(t => groupRow(`team:${t.id}`, t.name, `${t.sport} · ${t.members.length} member${t.members.length === 1 ? '' : 's'}`)).join('') || '<div class="empty" style="border:0">You’re not on a team yet. Your team chats show up here.</div>';
-  else if (tab === 'tours') { const tours = myLeagues().filter(l => l.type === 'tournament'); rows = tours.map(l => groupRow(`tour:${l.id}`, l.name, `${(l.teamIds || []).length} teams · ${leagueStatus(l)}`, `<span class="avatar chat-av tour-av">🏆</span>`)).join('') || '<div class="empty" style="border:0">When you’re in a tournament, its group chat with everyone in it shows up here.</div>' }
-  else rows = sortChats([...S.convos.filter(c => ok(otherOf(c)) && chatShown(c) && !isRequest(c)).map(c => ({ ...c, _k: 'dm' })), ...S.tinbox.filter(chatShown).map(c => ({ ...c, _k: 'tin' }))]).map(c => chatRow(c, c._k)).join('') || '<div class="empty" style="border:0">No messages yet. Tap ✎ to start a chat with a player or a team.</div>';
+  const match = name => !q || norm(name).includes(q);
+  const dmName = c => c._k === 'dm' ? c.names?.[otherOf(c)] || 'Player' : (S.inboxAs === c.teamId ? c.name : c.teamName);
   const reqs = S.convos.filter(c => ok(otherOf(c)) && chatShown(c) && isRequest(c));
-  return `<div class="inbox-page"><div class="inbox-top"><div class="inbox-who-wrap"><button class="inbox-who" onclick="toggleInboxWho()" aria-haspopup="menu" aria-expanded="false">${esc(as ? as.name : meName)} <span aria-hidden="true">▾</span></button>${as ? '<small class="muted">Team inbox</small>' : ''}<div class="inbox-menu" id="inbox-menu" role="menu" hidden><button role="menuitem" class="${!as ? 'on' : ''}" onclick="switchInbox('')">${avatar(meName, 'sm', photoOf(S.uid))}<span><b>${esc(meName)}</b><small>Your messages</small></span>${!as ? '<em>✓</em>' : ''}</button>${captainTeams().map(t => `<button role="menuitem" class="${as?.id === t.id ? 'on' : ''}" onclick="switchInbox('${t.id}')">${avatar(t.name, 'sm')}<span><b>${esc(t.name)}</b><small>Team inbox · you’re captain</small></span>${as?.id === t.id ? '<em>✓</em>' : ''}</button>`).join('')}${captainTeams().length ? '' : '<p class="muted" style="font-size:12px;padding:8px 12px">Captains can switch to their team’s inbox here.</p>'}</div></div>
-  <button class="icon-btn" aria-label="New message" onclick="openSearch('all','message')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-6"/><path d="M18.4 2.6a2.1 2.1 0 0 1 3 3L12 15l-4 1 1-4z"/></svg></button></div>
-  ${!as && people.length ? `<div class="people-row">${people.map(u => `<button class="person" onclick="openThread('${u}')"><span class="av-wrap">${avatar(nameOf(u), 'person-av', photoOf(u))}${isOnline(u) ? '<i class="online" aria-label="Online now"></i>' : ''}</span><span>${esc(nameOf(u).split(' ')[0])}</span></button>`).join('')}</div>` : ''}
-  ${as ? '' : `<div class="inbox-tabs" role="tablist">${[['messages', 'Messages'], ['teams', 'Team messages'], ['tours', 'Tournament messages']].map(([k, l]) => `<button role="tab" aria-selected="${tab === k}" class="${tab === k ? 'on' : ''}" onclick="S.inboxTab='${k}';render()">${l}</button>`).join('')}</div>`}
-  <div class="chat-list" id="chatlist">${rows}</div>
-  ${!as && tab === 'messages' && reqs.length ? `<details class="req-box"><summary>Message requests · ${reqs.length}</summary><div class="chat-list">${reqs.map(c => chatRow(c, 'dm')).join('')}</div></details>` : ''}</div>`;
+  const empty = t => `<div class="empty" style="border:0">${t}</div>`;
+  let rows;
+  if (as) rows = sortChats((S.teamInbox[as.id] || []).filter(chatShown).filter(c => match(c.name))).map(c => chatRow(c, 'tin')).join('') || empty(q ? 'No chats match that name.' : `No messages to ${esc(as.name)} yet. When a player messages your team, it shows up here.`);
+  else if (tab === 'teams') rows = S.myTeams.filter(t => match(t.name)).map(t => groupRow(`team:${t.id}`, t.name, `${t.sport} · ${t.members.length} member${t.members.length === 1 ? '' : 's'}`)).join('') || empty(q ? 'No team chats match that name.' : 'You’re not on a team yet. Your team chats show up here.');
+  else if (tab === 'tours') { const tours = myLeagues().filter(l => l.type === 'tournament' && match(l.name)); rows = tours.map(l => groupRow(`tour:${l.id}`, l.name, `${(l.teamIds || []).length} teams · ${leagueStatus(l)}`, `<span class="avatar chat-av tour-av">🏆</span>`)).join('') || empty(q ? 'No tournament chats match that name.' : 'When you’re in a tournament, its group chat with everyone in it shows up here.') }
+  else if (tab === 'requests') rows = reqs.filter(c => match(c.names?.[otherOf(c)] || '')).map(c => chatRow(c, 'dm')).join('') || empty('No message requests.');
+  else {
+    let list = [...S.convos.filter(c => ok(otherOf(c)) && chatShown(c) && !isRequest(c)).map(c => ({ ...c, _k: 'dm' })), ...S.tinbox.filter(chatShown).map(c => ({ ...c, _k: 'tin' }))].filter(c => match(dmName(c)));
+    if (tab === 'unread') list = list.filter(c => c._k === 'dm' ? isUnread(c) : tinUnread(c));
+    rows = sortChats(list).map(c => chatRow(c, c._k)).join('') || empty(q ? 'No chats match that name.' : tab === 'unread' ? 'You’re all caught up.' : 'No messages yet. Tap ✎ to start a chat with a player or a team.');
+  }
+  const pills = [['inbox', 'Inbox'], ['unread', 'Unread'], ['teams', 'Teams'], ['tours', 'Tournaments'], ...(reqs.length ? [['requests', `Requests ${reqs.length}`]] : [])];
+  return `<div class="inbox-page"><div class="inbox-top"><div><h1 class="inbox-title">Chats</h1>${as ? `<small class="inbox-as">Messaging as <b>${esc(as.name)}</b></small>` : ''}</div>
+  <div class="inbox-tools"><div class="inbox-who-wrap"><button class="inbox-who" onclick="toggleInboxWho()" aria-haspopup="menu" aria-expanded="false" aria-label="Switch between your messages and your team’s">${as ? avatar(as.name, 'sm') : avatar(meName, 'sm', photoOf(S.uid))}<span aria-hidden="true">▾</span></button><div class="inbox-menu" id="inbox-menu" role="menu" hidden><p class="inbox-menu-h">Message as</p><button role="menuitem" class="${!as ? 'on' : ''}" onclick="switchInbox('')">${avatar(meName, 'sm', photoOf(S.uid))}<span><b>${esc(meName)}</b><small>Your player profile</small></span>${!as ? '<em>✓</em>' : ''}</button>${captainTeams().map(t => `<button role="menuitem" class="${as?.id === t.id ? 'on' : ''}" onclick="switchInbox('${t.id}')">${avatar(t.name, 'sm')}<span><b>${esc(t.name)}</b><small>Team profile · you’re captain</small></span>${as?.id === t.id ? '<em>✓</em>' : ''}</button>`).join('')}${captainTeams().length ? '' : '<p class="muted" style="font-size:12px;padding:8px 12px">Team captains can switch to their team’s profile here to answer messages sent to the team.</p>'}</div></div>
+  <button class="icon-btn" aria-label="New message" onclick="openSearch('all','message')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-6"/><path d="M18.4 2.6a2.1 2.1 0 0 1 3 3L12 15l-4 1 1-4z"/></svg></button></div></div>
+  <label class="inbox-search">${ic('search')}<input id="chatq" type="search" placeholder="Search" aria-label="Search chats" value="${esc(S.chatQ || '')}" oninput="S.chatQ=this.value;render()" autocomplete="off"></label>
+  ${!as && people.length && !q ? `<div class="people-row">${people.map(u => `<button class="person" onclick="openThread('${u}')"><span class="av-wrap">${avatar(nameOf(u), 'person-av', photoOf(u))}${isOnline(u) ? '<i class="online" aria-label="Online now"></i>' : ''}</span><span>${esc(nameOf(u).split(' ')[0])}</span></button>`).join('')}</div>` : ''}
+  ${as ? '' : `<div class="inbox-tabs" role="tablist">${pills.map(([k, l]) => `<button role="tab" aria-selected="${tab === k}" class="${tab === k ? 'on' : ''}" onclick="S.inboxTab='${k}';render()">${l}</button>`).join('')}</div>`}
+  <div class="chat-list" id="chatlist">${rows}</div></div>`;
 }
 function toggleInboxWho() { const m = $('#inbox-menu'); if (!m) return; m.hidden = !m.hidden; $('.inbox-who')?.setAttribute('aria-expanded', !m.hidden) }
 // Captains: switch the inbox to a team's messages (chats people started with the team).
@@ -2770,7 +2787,7 @@ function chatPage() {
   const head = sp.icon ? `<span class="avatar sm tour-av">${sp.icon}</span>` : `<span class="av-wrap">${avatar(sp.title, 'sm', sp.photo || '')}${c.kind === 'dm' && isOnline(c.other) ? '<i class="online" aria-label="Online now"></i>' : ''}</span>`;
   return `<div class="chat-page"><div class="chat-head"><button class="sp-back" aria-label="Back to messages" onclick="go('messages')">‹</button>${head}<button class="chat-who" ${sp.profile ? `onclick="openProfile('${sp.profile}')"` : sp.team ? `onclick="openTeam('${sp.team}')"` : sp.league ? `onclick="openLeague('${sp.league}')"` : ''}><b>${esc(sp.title)}</b><small class="${sp.sub === 'Active now' ? 'on' : ''}">${esc(sp.sub)}</small></button>${c.kind === 'dm' ? `<button class="more" aria-label="More options" onclick="moreMenu('user','${c.other}','${c.other}')">⋯</button>` : ''}</div>
   <div class="bubbles chat-bubbles" id="bubbles">${bubbles || `<p class="muted chat-empty">${sp.group ? 'Say hi to everyone.' : 'Say hi and set up a game.'}</p>`}</div>
-  ${blocked ? '<p class="muted" style="padding:14px;text-align:center">You blocked this player.</p>' : `<form class="compose chat-compose" id="mc"><button type="button" class="compose-cam" aria-label="Send a photo${sp.video ? ' or video' : ''}" onclick="openCamera(sendMedia,{action:'Send'})">${ic('camera')}</button><input id="mci" maxlength="1000" placeholder="Message…" aria-label="Message" autocomplete="off"><button class="btn btn-primary btn-sm">Send</button></form>`}</div>`;
+  ${blocked ? '<p class="muted" style="padding:14px;text-align:center">You blocked this player.</p>' : `<form class="compose chat-compose" id="mc"><button type="button" class="compose-cam" aria-label="Camera" onclick="openCamera(sendMedia,{action:'Send'})">${ic('camera')}</button><button type="button" class="compose-cam" aria-label="Send a photo${sp.video ? ' or video' : ''} from your phone" onclick="pickFile('${sp.video ? 'image/*,video/*' : 'image/*'}',false,f=>openEditor(f,sendMedia,{action:'Send'}))"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m4 18 5-5 4 4 3-3 4 4"/></svg></button><input id="mci" maxlength="1000" placeholder="Aa" aria-label="Message" autocomplete="off" oninput="this.form.classList.toggle('typing',!!this.value.trim())"><button class="chat-send" aria-label="Send"><span class="cs-like" aria-hidden="true">👍</span><svg class="cs-go" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 20.5 21 12 3 3.5l2.6 7.2L14 12l-8.4 1.3z"/></svg></button></form>`}</div>`;
 }
 // Sending text, photos and videos to whichever chat is open.
 async function sendChat(m, lastText) {
@@ -2815,7 +2832,7 @@ function startPresence() {
 }
 document.addEventListener('submit', async e => {
   if (e.target.id === 'mc') {
-    e.preventDefault(); const input = $('#mci'), text = input.value.trim(); if (!text || !S.chat) return;
+    e.preventDefault(); const input = $('#mci'), text = input.value.trim() || '👍'; if (!S.chat) return; e.target.classList.remove('typing');
     input.value = '';
     try { await sendChat({ uid: S.uid, text, at: serverTimestamp() }, text.slice(0, 120)) }
     catch (x) { console.error(x); input.value = text; toast(x?.code === 'permission-denied' ? 'This chat isn’t accepting messages from you.' : 'Message not sent. Try again.') }

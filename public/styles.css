@@ -987,6 +987,35 @@ body.in-chat .wrap{padding:0;max-width:none}
 .cm-replying{font-size:13px;color:var(--muted);padding:0 6px 6px;display:flex;gap:6px;align-items:center}.cm-replying button{margin-left:auto;color:var(--muted)}
 .cm-att{position:relative;width:max-content;margin:0 6px 8px}.cm-att img{height:72px;border-radius:12px;display:block}
 .cm-att button{position:absolute;top:-6px;right:-6px;width:22px;height:22px;border-radius:50%;background:var(--ink);color:var(--bg);font-size:11px}
+/* Messages, Messenger style */
+.inbox-top{align-items:center}
+.inbox-title{font:800 30px var(--body);letter-spacing:-.5px;text-transform:none;margin:0}
+.inbox-as{display:block;font-size:12px;color:var(--muted);margin-top:2px}
+.inbox-tools{display:flex;align-items:center;gap:6px}
+.inbox-tools .inbox-who{display:flex;align-items:center;gap:4px;font-size:12px;padding:2px;border-radius:999px}
+.inbox-tools .inbox-who .avatar{width:34px;height:34px;font-size:14px;color:#fff}
+.inbox-tools .inbox-who>span:last-child{font-size:14px;color:var(--muted)}
+.inbox-tools .inbox-menu{right:0;left:auto}
+.inbox-menu-h{font-size:12px;font-weight:800;color:var(--muted);padding:6px 12px 2px;margin:0;text-transform:uppercase;letter-spacing:.6px}
+.inbox-search{display:flex;align-items:center;gap:8px;background:var(--surface-2);border-radius:999px;padding:0 14px;margin:0 0 12px;color:var(--muted)}
+.inbox-search svg{width:18px;height:18px;flex:none}
+.inbox-search input{flex:1;min-width:0;border:0;background:none;padding:10px 0;font-size:16px;outline:none;color:var(--ink)}
+.inbox-tabs button{border-radius:999px}
+.chat-list{background:none;border:0;border-radius:0}
+.chat-swipe,.chat-list>.chat-row{border-top:0}
+.chat-row{grid-template-columns:56px minmax(0,1fr) auto auto auto;background:var(--bg);padding:8px 4px}
+.chat-txt small span{max-width:100%}
+.chat-when{font-size:12px;color:var(--muted);align-self:start;padding-top:10px}
+.chat-when.new{color:var(--brand);font-weight:800}
+.chat-row.unread .chat-txt small{color:var(--ink)}
+/* Chat page bottom bar: camera, photos, "Aa", 👍 (or send while typing) */
+.chat-compose{gap:4px}
+.chat-compose .compose-cam{width:38px;height:38px;flex:none;display:grid;place-items:center;color:var(--brand);background:none;border:0;box-shadow:none}
+.chat-compose .compose-cam svg{width:24px;height:24px}
+.chat-compose input{background:var(--surface-2);border:0;padding:10px 14px;margin:0 4px}
+.chat-send{width:40px;height:40px;flex:none;display:grid;place-items:center;color:var(--brand);font-size:24px}
+.chat-send svg{width:24px;height:24px}
+.chat-send .cs-go{display:none}.chat-compose.typing .cs-go{display:block}.chat-compose.typing .cs-like{display:none}
 /* Reels comments: a panel sliding up over the bottom three quarters of the reel */
 .rc-panel{position:absolute;inset:0;z-index:10;color:var(--ink)}
 .rc-shade{position:absolute;inset:0;background:#0000;transition:background .24s}
