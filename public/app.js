@@ -391,7 +391,13 @@ function subscribeCity() {
 let raf = 0;
 function renderSoon() { cancelAnimationFrame(raf); raf = requestAnimationFrame(render) }
 function sheet(html, kind = '') { $('#overlay').innerHTML = `<div class="sheet-back" id="sb" role="dialog" aria-modal="true" data-kind="${kind}"><div class="sheet"><div class="grab"></div><div id="sheetbody">${html}</div></div></div>`; $('#sb').onclick = e => { if (e.target.id === 'sb') closeSheet() }; setTimeout(() => $('#sb .sheet')?.querySelector('input,select,textarea,button')?.focus(), 30) }
-function closeSheet() { commentSub?.(); commentSub = null; sheetSub?.(); sheetSub = null; S.sheetGame = null; $('#overlay').innerHTML = '' }
+function closeSheet() {
+  commentSub?.(); commentSub = null; sheetSub?.(); sheetSub = null; S.sheetGame = null;
+  // Let the sheet slide back down before removing it. The ids come off right away so the rest of the app sees it as closed.
+  const back = $('#sb'); if (!back) return;
+  back.removeAttribute('id'); back.querySelector('#sheetbody')?.removeAttribute('id'); back.classList.add('out');
+  setTimeout(() => back.remove(), matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 240);
+}
 document.addEventListener('keydown', e => { if (e.key === 'Escape') { if ($('#sb')) closeSheet(); else if ($('.reels')) closeOverlay() } });
 function go(tab, opts = {}) {
   S.tab = tab; Object.assign(S, opts); showBar(); closeCreate();

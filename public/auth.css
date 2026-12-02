@@ -44,7 +44,7 @@
 .todo.warn{border-color:var(--gold)}
 .todo b{font-size:14px}.todo span{grid-column:1;font-size:13px;color:var(--muted)}.todo em{grid-column:2;grid-row:1/3;align-self:center;font-style:normal;font-weight:700;color:var(--brand);font-size:13px}
 .more{width:34px;height:34px;border-radius:50%;font-size:20px;line-height:1;color:var(--muted);flex-shrink:0}
-.more:hover{background:var(--surface-2);color:var(--ink)}
+@media (hover:hover) and (pointer:fine){.more:hover{background:var(--surface-2);color:var(--ink)}}
 .pcard .more,.pcard .btn-ghost.more{color:#fff}
 .notif{display:grid;grid-template-columns:36px minmax(0,1fr);gap:12px;padding:12px 0;border-top:1px solid var(--line);width:100%;text-align:left}
 .nicon{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;background:var(--surface-2);font-weight:800;color:var(--brand)}
@@ -66,7 +66,7 @@
 .rk-head{display:flex;justify-content:space-between;padding:0 2px 8px;border-bottom:1px solid var(--line)}
 .rk{list-style:none;margin:0;padding:0}
 .rk-row{position:relative;display:grid;grid-template-columns:24px minmax(0,170px) minmax(0,1fr) 64px;gap:12px;align-items:center;width:100%;padding:9px 2px;border-radius:8px;text-align:left}
-.rk-row:hover,.rk-row:focus-visible{background:var(--surface-2)}
+.rk-row:focus-visible{background:var(--surface-2)}@media (hover:hover) and (pointer:fine){.rk-row:hover{background:var(--surface-2)}}
 .rk-n{font:800 17px var(--display);color:var(--muted);text-align:center;font-variant-numeric:tabular-nums}
 .rk-name{font-size:14px;font-weight:700;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .rk-name small{display:block;font:500 11px var(--body);color:var(--muted);margin-top:1px}
@@ -120,7 +120,7 @@
 .city-group{margin:14px 4px 6px}
 .city-list{display:grid;max-height:min(52vh,460px);overflow:auto;margin:0 -4px}
 .city-opt{display:flex;justify-content:space-between;align-items:center;gap:12px;width:100%;padding:12px;border-radius:10px;text-align:left;font-weight:600;font-size:15px}
-.city-opt:hover,.city-opt:focus-visible{background:var(--surface-2)}
+.city-opt:focus-visible{background:var(--surface-2)}@media (hover:hover) and (pointer:fine){.city-opt:hover{background:var(--surface-2)}}
 .city-opt small{color:var(--muted);font-weight:500;font-size:12px;white-space:nowrap}
 .cityfield{position:relative;display:flex;gap:8px}
 .cityfield input{flex:1;min-width:0}
@@ -168,7 +168,7 @@
 .standings th:first-child,.standings td:first-child{text-align:left;color:var(--muted)}
 .standings tr.me td{background:color-mix(in srgb,var(--brand) 9%,transparent)}
 .link-plain{font-weight:700;text-align:left;color:var(--ink)}
-.link-plain:hover{color:var(--brand)}
+@media (hover:hover) and (pointer:fine){.link-plain:hover{color:var(--brand)}}
 .pill-note{display:inline-flex;align-items:center;font-size:12px;padding:6px 10px;border-radius:999px;background:#ffffff1f}
 .jersey{width:40px;height:40px;border-radius:10px;display:grid;place-items:center;font:800 18px var(--display);background:var(--surface-2);flex-shrink:0}
 .youth-note{font-size:12px;margin-top:10px}
