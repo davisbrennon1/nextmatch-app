@@ -466,11 +466,12 @@ body{background:radial-gradient(1200px 500px at 50% -120px,#d6ecfa,transparent 7
 .onb .snow i.flake{background:none;color:#fff}
 @keyframes flakefall{from{transform:translateY(0) rotate(0)}to{transform:translateY(calc(100vh + 40px)) rotate(240deg)}}
 
-/* Phones and tablets: floating, rounded bottom bar with icons only (like Facebook's).
+/* Phones and tablets: bottom bar with icons only, docked flush to the bottom edge of the screen
+   (the home-swipe area on iPhones is part of the bar, like Instagram's).
    It slides off when scrolling down and back when scrolling up (see the scroll listener in app.js). */
 @media (max-width:959px){
-  .tabbar{left:max(12px,env(safe-area-inset-left,0px));right:max(12px,env(safe-area-inset-right,0px));bottom:calc(10px + env(safe-area-inset-bottom,0px));padding:6px;gap:2px;border:1px solid var(--line);border-radius:999px;background:var(--surface);box-shadow:0 10px 30px #0b2a3f24,0 1px 3px #0b2a3f14;transform:translate3d(0,0,0);transition:transform .38s cubic-bezier(.22,.9,.24,1);will-change:transform}
-  .tabbar.hide{transform:translate3d(0,calc(100% + 34px + env(safe-area-inset-bottom,0px)),0);pointer-events:none}
+  .tabbar{left:0;right:0;bottom:0;padding:6px max(10px,env(safe-area-inset-right,0px)) calc(6px + env(safe-area-inset-bottom,0px)) max(10px,env(safe-area-inset-left,0px));gap:2px;border:0;border-top:1px solid var(--line);border-radius:0;background:var(--surface);box-shadow:0 -4px 16px #0b2a3f10;transform:translate3d(0,0,0);transition:transform .38s cubic-bezier(.22,.9,.24,1);will-change:transform}
+  .tabbar.hide{transform:translate3d(0,calc(100% + 24px),0);pointer-events:none}
   .tab{position:relative;padding:10px 0;border-radius:999px;gap:0;transition:background .2s}
   .tab span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
   .tab svg{width:25px;height:25px}
@@ -849,5 +850,4 @@ body.in-chat .wrap{padding:0;max-width:none}
 .spage,.sheet-back,.sb,.reels,.onb,.court-lines,.snow,.fab,.cam,.chat-page{bottom:calc(0px - var(--vgap))}
 .tabbar{bottom:calc(0px - var(--vgap))}
 .toast{bottom:calc(100px + env(safe-area-inset-bottom,0px) - var(--vgap))}
-@media (max-width:959px){.tabbar{bottom:calc(10px + env(safe-area-inset-bottom,0px) - var(--vgap))}}
 @media (min-width:960px){.tabbar{bottom:0}}

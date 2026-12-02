@@ -2225,7 +2225,7 @@ function closeSB() { pauseQ(); G = null; closeOverlay() }
 /* ================= Header and startup ================= */
 $('#btn-msg').onclick = () => { S.thread = null; go('messages') };
 $('#btn-bell').onclick = () => openNotifs();
-// Phones: the floating bottom bar slides away when you scroll down and slides back when you scroll up.
+// Phones: the bottom bar slides away when you scroll down and slides back when you scroll up.
 // Checked once per screen frame so scrolling stays smooth.
 const BAR = { lastY: scrollY, ticking: false };
 function showBar() { $('#tabbar').classList.remove('hide'); BAR.lastY = scrollY }
