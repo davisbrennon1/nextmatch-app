@@ -41,6 +41,7 @@ const I = {
   map: '<path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2z"/><path d="M9 4v14M15 6v14"/>',
   search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-4.5-4.5"/>',
   swords: '<path d="m5 3 14 18M19 3 5 21"/>',
+  trophy: '<path d="M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M7 6H4a3 3 0 0 0 3 4M17 6h3a3 3 0 0 1-3 4M12 14v4M8 21h8M9 18h6"/>',
   whistle: '<circle cx="9" cy="14" r="5"/><path d="M13 11h8v4h-6M9 9V5"/>',
   camera: '<path d="M4 7h4l2-3h4l2 3h4v12H4z"/><circle cx="12" cy="13" r="4"/>',
   dumbbell: '<path d="M3 9v6M6 6v12M6 12h12M18 6v12M21 9v6"/>',
@@ -1185,10 +1186,11 @@ function challengesCard() {
 }
 // Quick challenge on Today: challenge one player (pick them from search), or post an open match anyone can join.
 function quickCard() {
+  return `<div class="sec"><h2>Quick challenge</h2><button class="link" onclick="go('play',{play:'games'})">Find a game →</button></div><div class="qc-grid">${qcOptions()}</div>`;
+}
+function qcOptions() {
   const opt = (icon, title, text, action) => `<button class="qc-opt" onclick="${action}"><span class="qc-ic">${ic(icon)}</span><span><b>${title}</b><small>${text}</small></span><em>›</em></button>`;
-  return `<div class="sec"><h2>Quick challenge</h2><button class="link" onclick="go('play',{play:'games'})">Find a game →</button></div><div class="qc-grid">
-  ${opt('me', 'Challenge a player', 'Search for someone and send them a challenge', "openSearch('players','challenge')")}
-  ${opt('users', 'Open match', `Post a game anyone in ${esc(myCity().split(',')[0])} can join`, 'postGame()')}</div>`;
+  return opt('me', 'Challenge a player', 'Search for someone and send them a challenge', "closeSheet();openSearch('players','challenge')") + opt('users', 'Open match', `Post a game anyone in ${esc(myCity().split(',')[0])} can join`, 'closeSheet();postGame()');
 }
 function today() {
   const now = new Date(), hr = now.getHours(), hi = hr < 12 ? 'Morning' : hr < 17 ? 'Afternoon' : 'Evening';
@@ -1507,7 +1509,9 @@ function renameTeam() {
 function shareTeam() { const url = location.origin + '/#team/' + S.team; (navigator.share ? navigator.share({ title: S.teamCache[S.team].name, text: 'Join my team on NextMatch', url }) : navigator.clipboard.writeText(url).then(() => toast('Invite link copied.'))).catch(() => { }) }
 
 /* ================= Create menu, posts, workouts ================= */
-const createOpts = () => [['play', 'Post a game', 'Pickup or team challenge', 'postGame()'], ['users', 'Create a team', 'Roster and team chat', 'createTeam()'], ['camera', 'Share a highlight', FEATURES.uploads ? 'Photo or video from your game' : 'Tell everyone how the run went', "newPost('Highlight')"], ...(FEATURES.workouts ? [['dumbbell', 'Log a workout', 'Training and fitness points', "newPost('Training')"]] : []), ['whistle', 'Practice scoreboard', 'Run the clock and score', 'startGame()']];
+const createOpts = () => [['play', 'Quick challenge', 'Challenge a player or post an open match', 'openQuickChallenge()'], ['camera', 'Create a post', FEATURES.uploads ? 'Photo or video from your game' : 'Photos and highlights from your game', "newPost('Highlight')"], ['users', 'Create a team', 'Roster and team chat', 'createTeam()'], ['trophy', 'Create a tournament', 'Bracket, entry fee and prize', "createLeague('tournament')"], ['today', 'Create a season', 'Standings and a schedule', "createLeague('season')"], ...(FEATURES.workouts ? [['dumbbell', 'Log a workout', 'Training and fitness points', "newPost('Training')"]] : []), ['whistle', 'Practice scoreboard', 'Run the clock and score', 'startGame()']];
+// Quick challenge from the ＋ menu: the same two choices as on the Today page.
+function openQuickChallenge() { sheet(`<h2>Quick challenge</h2><p class="muted" style="margin-bottom:14px">Who are you playing?</p><div class="qc-grid">${qcOptions()}</div>`) }
 // Phones: the choices pop up above the ＋ button, each in its own rounded box, and ＋ turns into ✕.
 // Computers: the same choices in a panel.
 function openCreate() {
@@ -1523,22 +1527,96 @@ function closeCreate() {
   setTimeout(() => m.remove(), 220);
 }
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('#fab')) closeCreate() });
-function newPost(kind, prefill = '') {
-  sheet(`<h2>${kind === 'Training' ? 'Log a workout' : 'Share a highlight'}</h2><form id="np"><label class="field" for="npc"><span>Caption</span><textarea id="npc" required maxlength="1000" placeholder="${kind === 'Training' ? 'What did you work on? How did it feel?' : 'What happened out there?'}">${esc(prefill)}</textarea></label><label class="field" for="npa"><span>Sport</span><select id="npa">${SPORTS.map(s => `<option>${s}</option>`).join('')}</select></label>${FEATURES.uploads ? `<label class="field" for="npf"><span>Photo or video (optional, up to 25 MB)</span><input id="npf" type="file" accept="image/*,video/*"></label>` : ''}<p id="nperr" class="auth-err" hidden></p><div class="actions"><button type="button" class="btn btn-ghost" onclick="closeSheet()">Cancel</button><button class="btn btn-primary" id="npgo">Post</button></div></form>`);
+// Create post: a full page like Facebook and Instagram. Photos come from the in-app camera or your library.
+// Without photo/video storage turned on (FEATURES.uploads), photos are shrunk and saved with the post; videos need storage.
+function newPost(kind = 'Highlight', prefill = '') {
+  let media = null; // { file, url, type }
+  const sport0 = (S.me.sports || ['Basketball'])[0] === 'Flag football' ? 'Flag football' : 'Basketball';
+  sheet(`<form id="np" class="np"><div class="pg-top np-top"><button type="button" class="sp-back" aria-label="Back" onclick="closeSheet()">‹</button><h2>${kind === 'Training' ? 'Log a workout' : 'Create post'}</h2><button class="btn btn-primary btn-sm" id="npgo">Post</button></div>
+  <div class="np-who">${avatar(myName(), '', photoOf(S.uid))}<div><b>${esc(myName())}</b><span class="np-aud">🌐 Public · ${esc(myCity().split(',')[0])}</span></div></div>
+  <textarea id="npc" class="np-text" maxlength="1000" placeholder="${kind === 'Training' ? 'What did you work on today?' : `What’s happening on the court, ${esc(first())}?`}">${esc(prefill)}</textarea>
+  <div id="np-media"></div>
+  <div class="pg-sec"><div class="pg-h">Sport</div><div class="bubs" id="npsp">${SPORTS.map(s => `<button type="button" class="bub big ${sportCls(s)} ${s === sport0 ? 'on' : ''}" aria-pressed="${s === sport0}" data-s="${s}"><i>${s === 'Basketball' ? '◉' : '▭'}</i>${s}</button>`).join('')}</div></div>
+  <p id="nperr" class="auth-err" hidden></p>
+  <div class="np-add"><span>Add to your post</span><button type="button" class="np-tool" id="np-cam" aria-label="Open the camera">${ic('camera')}<small>Camera</small></button><button type="button" class="np-tool" id="np-lib" aria-label="Choose a photo or video">${ic('feed')}<small>Photo/video</small></button></div>
+  </form>`, 'postgame');
+  let sport = sport0;
+  $('#npsp').onclick = e => { const b = e.target.closest('[data-s]'); if (!b) return; sport = b.dataset.s; $('#npsp').querySelectorAll('.bub').forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b) }) };
+  const setMedia = file => {
+    if (media) URL.revokeObjectURL(media.url);
+    media = file ? { file, url: URL.createObjectURL(file), type: file.type || (file.name?.endsWith('.mp4') ? 'video/mp4' : '') } : null;
+    const box = $('#np-media'); if (!box) return; $('#nperr').hidden = true;
+    box.innerHTML = media ? `<div class="np-prev">${media.type.startsWith('video/') ? `<video src="${media.url}" controls playsinline autoplay muted loop></video>` : `<img src="${media.url}" alt="Your photo">`}<button type="button" class="np-x" aria-label="Remove">✕</button></div>${media.type.startsWith('video/') && !FEATURES.uploads ? '<p class="muted" style="font-size:13px;margin-top:8px">Videos can be posted once video storage is turned on. Photos work now.</p>' : ''}` : '';
+    box.querySelector('.np-x')?.addEventListener('click', () => setMedia(null));
+  };
+  $('#np-cam').onclick = () => openCamera(setMedia);
+  $('#np-lib').onclick = () => pickFile('image/*,video/*', false, setMedia);
   $('#np').onsubmit = async e => {
-    e.preventDefault(); const cap = $('#npc').value.trim(), err = $('#nperr'), f = $('#npf')?.files[0];
-    if (!cap) { err.hidden = false; err.textContent = 'Write a caption first.'; return }
-    if (f && f.size > 25 * 1024 * 1024) { err.hidden = false; err.textContent = 'Pick a file under 25 MB.'; return }
-    $('#npgo').disabled = true; $('#npgo').textContent = f ? 'Uploading…' : 'Posting…';
+    e.preventDefault(); const cap = $('#npc').value.trim(), err = $('#nperr'), f = media?.file;
+    const fail = t => { err.hidden = false; err.textContent = t; $('#npgo').disabled = false; $('#npgo').textContent = 'Post' };
+    if (!cap && !f) return fail('Write something or add a photo first.');
+    const isVideo = f && media.type.startsWith('video/');
+    if (isVideo && !FEATURES.uploads) return fail('Videos can be posted once video storage is turned on. Remove the video or add a photo instead.');
+    if (f && f.size > 50 * 1024 * 1024) return fail('That file is over 50 MB. Try a shorter video.');
+    $('#npgo').disabled = true; $('#npgo').textContent = f ? 'Posting…' : 'Posting…';
     try {
       let mediaUrl = null, mediaType = null;
-      if (f) { const st = await import('https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js'); const r = st.ref(st.getStorage(fb), `posts/${S.uid}/${Date.now()}_${f.name.replace(/[^\w.-]/g, '_').slice(-60)}`); await st.uploadBytes(r, f, { contentType: f.type }); mediaUrl = await st.getDownloadURL(r); mediaType = f.type }
-      const sp = $('#npa').value;
-      await addDoc(collection(db, 'posts'), { uid: S.uid, name: myName(), city: myCity(), kind, caption: cap, sport: sp, art: kind === 'Training' ? 'train' : sp === 'Flag football' ? 'football' : (Math.random() < .5 ? 'ball' : 'court'), mediaUrl, mediaType, likedBy: [], createdAt: serverTimestamp() });
+      if (f && FEATURES.uploads) { const st = await import('https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js'); const r = st.ref(st.getStorage(fb), `posts/${S.uid}/${Date.now()}_${(f.name || 'media').replace(/[^\w.-]/g, '_').slice(-60)}`); await st.uploadBytes(r, f, { contentType: media.type }); mediaUrl = await st.getDownloadURL(r); mediaType = media.type }
+      else if (f) { const bmp = await decodeImage(f); mediaUrl = await encodeImage(bmp, 1080, { quality: 0.72, limit: 290000 }); bmp.close?.(); mediaType = 'image/jpeg' }
+      // Saved on the phone right away; the server catches up in the background.
+      addDoc(collection(db, 'posts'), { uid: S.uid, name: myName(), city: myCity(), kind, caption: cap || '📸', sport, art: kind === 'Training' ? 'train' : sport === 'Flag football' ? 'football' : (Math.random() < .5 ? 'ball' : 'court'), mediaUrl, mediaType, likedBy: [], createdAt: serverTimestamp() }).catch(x => { console.error(x); toast('Couldn’t post. Check your connection and try again.') });
+      if (media) URL.revokeObjectURL(media.url);
       closeSheet(); go('feed', { feed: 'all' }); toast('Posted.');
-    } catch (x) { console.error(x); err.hidden = false; err.textContent = 'Couldn’t post. Check your connection and try again.'; $('#npgo').disabled = false; $('#npgo').textContent = 'Post' }
+    } catch (x) { console.error(x); fail('Couldn’t post. Check your connection and try again.') }
   };
 }
+// Opens your phone's picker. capture = true asks the phone to go straight to its own camera.
+function pickFile(accept, capture, done) {
+  const inp = document.createElement('input'); inp.type = 'file'; inp.accept = accept; if (capture) inp.setAttribute('capture', 'environment');
+  inp.style.cssText = 'position:fixed;left:-9999px;opacity:0'; document.body.appendChild(inp);
+  inp.onchange = () => { const f = inp.files[0]; inp.remove(); if (f) done(f) };
+  inp.click();
+}
+// In-app camera like Instagram: tap the button for a photo, hold it to record a video (up to 30 seconds).
+async function openCamera(done) {
+  if (!navigator.mediaDevices?.getUserMedia) return pickFile('image/*,video/*', true, done);
+  let facing = 'environment', stream = null, rec = null, chunks = [], holdTimer = 0, startAt = 0, tick = 0, closed = false;
+  const box = document.createElement('div'); box.className = 'cam'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', 'Camera');
+  box.innerHTML = `<video class="cam-view" autoplay playsinline muted></video><div class="cam-top"><button class="cam-btn" data-a="close" aria-label="Close camera">✕</button><span class="cam-rec" hidden>● <b>0:00</b></span><button class="cam-btn" data-a="flip" aria-label="Switch camera">⟲</button></div>
+  <div class="cam-bottom"><button class="cam-btn cam-lib" data-a="lib" aria-label="Choose from your photos">${ic('feed')}</button><button class="cam-shutter" aria-label="Tap for a photo, hold for a video"><i></i></button><span class="cam-lib"></span></div><p class="cam-hint">Tap for photo · hold for video</p>`;
+  document.body.appendChild(box);
+  const view = box.querySelector('video'), shutter = box.querySelector('.cam-shutter');
+  const stop = () => { stream?.getTracks().forEach(t => t.stop()); stream = null };
+  const close = () => { closed = true; clearInterval(tick); clearTimeout(holdTimer); if (rec?.state === 'recording') rec.stop(); stop(); box.remove() };
+  const start = async () => {
+    stop();
+    try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: true }) }
+    catch { try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing } }) } catch { stream = null } }
+    if (closed) return stop();
+    if (!stream) { close(); toast('Camera not available here. Opening your phone’s camera instead.'); return pickFile('image/*,video/*', true, done) }
+    view.srcObject = stream; view.classList.toggle('mirror', facing === 'user');
+  };
+  const photo = () => { const c = document.createElement('canvas'); c.width = view.videoWidth; c.height = view.videoHeight; const g = c.getContext('2d'); if (facing === 'user') { g.translate(c.width, 0); g.scale(-1, 1) } g.drawImage(view, 0, 0); c.toBlob(b => { if (!b) return; close(); done(new File([b], 'photo.jpg', { type: 'image/jpeg' })) }, 'image/jpeg', 0.9) };
+  const startVideo = () => {
+    if (!window.MediaRecorder) return toast('Video isn’t supported on this device. Tap for a photo.');
+    const type = ['video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm'].find(t => MediaRecorder.isTypeSupported?.(t)) || '';
+    chunks = []; rec = new MediaRecorder(stream, type ? { mimeType: type } : undefined);
+    rec.ondataavailable = e => e.data.size && chunks.push(e.data);
+    rec.onstop = () => { const t = (rec.mimeType || type || 'video/mp4').split(';')[0], blob = new Blob(chunks, { type: t }); if (!closed && blob.size) { close(); done(new File([blob], 'video.' + (t.includes('webm') ? 'webm' : 'mp4'), { type: t })) } };
+    rec.start(); startAt = Date.now(); box.classList.add('recording'); box.querySelector('.cam-rec').hidden = false;
+    tick = setInterval(() => { const s = Math.floor((Date.now() - startAt) / 1000); box.querySelector('.cam-rec b').textContent = `0:${String(s).padStart(2, '0')}`; box.style.setProperty('--p', Math.min(1, (Date.now() - startAt) / 30000)); if (s >= 30) endVideo() }, 200);
+  };
+  const endVideo = () => { clearInterval(tick); box.classList.remove('recording'); if (rec?.state === 'recording') rec.stop() };
+  shutter.addEventListener('pointerdown', e => { e.preventDefault(); if (!stream) return; holdTimer = setTimeout(() => { holdTimer = 0; startVideo() }, 350) });
+  const release = () => { if (holdTimer) { clearTimeout(holdTimer); holdTimer = 0; photo() } else if (rec?.state === 'recording') endVideo() };
+  shutter.addEventListener('pointerup', release); shutter.addEventListener('pointerleave', () => { if (rec?.state === 'recording') endVideo() });
+  shutter.addEventListener('contextmenu', e => e.preventDefault());
+  shutter.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); photo() } });
+  box.addEventListener('click', e => { const a = e.target.closest('[data-a]')?.dataset.a; if (a === 'close') close(); else if (a === 'flip') { facing = facing === 'user' ? 'environment' : 'user'; start() } else if (a === 'lib') { close(); pickFile('image/*,video/*', false, done) } });
+  document.addEventListener('keydown', function esc(e) { if (e.key === 'Escape' && document.body.contains(box)) { close(); document.removeEventListener('keydown', esc) } });
+  start();
+}
+
 function doWorkout(id) {
   const w = WEEKLY.find(x => x.id === id);
   sheet(`<div class="label">Weekly challenge · +${w.fp} FP</div><h2 style="margin-top:8px">${w.t}</h2><p class="muted">${w.d}. You can complete each challenge once a week.</p><form id="wk"><label style="display:flex;gap:10px;align-items:start;margin-top:14px;font-size:14px" for="wkc"><input id="wkc" type="checkbox" required style="width:auto;margin-top:4px;accent-color:var(--brand)">I finished this challenge myself.</label><div class="actions"><button type="button" class="btn btn-ghost" onclick="closeSheet()">Cancel</button><button class="btn btn-primary">Claim +${w.fp} FP</button></div></form>`);
@@ -1908,4 +1986,4 @@ $('#citybtn').onclick = () => openCityPicker();
 let wide = window.innerWidth >= 960; window.addEventListener('resize', () => { if (wide !== (window.innerWidth >= 960)) { wide = !wide; render() } });
 
 // Inline onclick handlers in the templates call these.
-Object.assign(window, { changePhoto, removePhoto, setBracket, pickWinner, togglePaid, togglePrizePaid, mapFilter, openPlace, addPlace, placeMenu, photoMenu, deletePhoto, deletePlace, pfTab, closeCreate, openSettings, openCityPicker, openSearch, closeSearch, pickPlayer, pickTeam, pickPlace, pickRecent, removeRecent, clearRecents, SEARCH, acceptChallenge, declineChallenge, createLeague, openLeague, enterLeague, approveEntry, declineEntry, shareLeague, addKid, approveKid, removeKid, go, render, S, routeTo, setCity, pickScorer, cancelPick, openCreate, openGame, joinGame, leaveGame, cancelGame, postGame, respond, newPost, doWorkout, like, deletePost, share, openComments, delComment, follow, openReels, closeOverlay, editMe, doSignOut, openProfile, openThread, startGame, clockToggle, addPts, undoPts, nextPer, finish, closeSB, reopenSB, submitFromSB, closeSheet, interest, createTeam, openTeam, requestJoin, cancelRequest, approve, decline, removeMember, leaveTeam, renameTeam, shareTeam, openNotifs, clearNotifs, enablePush, moreMenu, reportSheet, blockSheet, unblock, manageBlocked });
+Object.assign(window, { openQuickChallenge, openCamera, changePhoto, removePhoto, setBracket, pickWinner, togglePaid, togglePrizePaid, mapFilter, openPlace, addPlace, placeMenu, photoMenu, deletePhoto, deletePlace, pfTab, closeCreate, openSettings, openCityPicker, openSearch, closeSearch, pickPlayer, pickTeam, pickPlace, pickRecent, removeRecent, clearRecents, SEARCH, acceptChallenge, declineChallenge, createLeague, openLeague, enterLeague, approveEntry, declineEntry, shareLeague, addKid, approveKid, removeKid, go, render, S, routeTo, setCity, pickScorer, cancelPick, openCreate, openGame, joinGame, leaveGame, cancelGame, postGame, respond, newPost, doWorkout, like, deletePost, share, openComments, delComment, follow, openReels, closeOverlay, editMe, doSignOut, openProfile, openThread, startGame, clockToggle, addPts, undoPts, nextPer, finish, closeSB, reopenSB, submitFromSB, closeSheet, interest, createTeam, openTeam, requestJoin, cancelRequest, approve, decline, removeMember, leaveTeam, renameTeam, shareTeam, openNotifs, clearNotifs, enablePush, moreMenu, reportSheet, blockSheet, unblock, manageBlocked });

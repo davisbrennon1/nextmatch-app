@@ -355,6 +355,11 @@ service cloud.firestore {
         && data().keys().hasOnly(['uid', 'name', 'city', 'kind', 'caption', 'sport', 'art', 'mediaUrl', 'mediaType', 'likedBy', 'createdAt'])
         && data().uid == me()
         && data().kind in ['Highlight', 'Training']
+        // A photo saved with the post (shrunk on the phone), or a photo/video in the app's own file storage.
+        && (data().get('mediaUrl', null) == null || (data().mediaUrl is string
+            && (data().mediaUrl.matches('https://firebasestorage[.]googleapis[.]com/.*')
+              || (data().mediaUrl.size() < 300000 && data().mediaUrl.matches('data:image/jpeg;base64,[A-Za-z0-9+/=]+')))))
+        && (data().get('mediaType', null) == null || str(data().mediaType, 1, 40))
         && str(data().name, 1, 40)
         && str(data().caption, 1, 1000)
         && data().likedBy == [];

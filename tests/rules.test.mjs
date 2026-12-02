@@ -230,6 +230,10 @@ await t('alice blocks bob', assertSucceeds(setDoc(doc(A, 'users/alice/blocked/bo
 await t('bob cannot see alice’s block list', assertFails(getDoc(doc(B, 'users/alice/blocked/bob'))));
 await t('blocked bob cannot message alice', assertFails(addDoc(collection(B, 'conversations', cid, 'messages'), { uid: 'bob', text: 'hey', at: serverTimestamp() })));
 await t('blocked bob cannot bump the convo', assertFails(setDoc(doc(B, 'conversations', cid), convo('bob', 'hey'), { merge: true })));
+await t('post with a photo saved in it', assertSucceeds(addDoc(collection(A, 'posts'), { ...post, mediaUrl: 'data:image/jpeg;base64,' + 'A'.repeat(400), mediaType: 'image/jpeg' })));
+await t('post with a photo from app storage', assertSucceeds(addDoc(collection(A, 'posts'), { ...post, mediaUrl: 'https://firebasestorage.googleapis.com/v0/b/x/o/posts%2Falice%2F1.mp4', mediaType: 'video/mp4' })));
+await t('post with an outside picture link refused', assertFails(addDoc(collection(A, 'posts'), { ...post, mediaUrl: 'https://example.com/pic.jpg', mediaType: 'image/jpeg' })));
+await t('post with a huge saved photo refused', assertFails(addDoc(collection(A, 'posts'), { ...post, mediaUrl: 'data:image/jpeg;base64,' + 'A'.repeat(310000), mediaType: 'image/jpeg' })));
 await t('blocked bob cannot challenge alice', assertFails(setDoc(doc(B, 'games/cb'), game('bob', { challengedUid: 'alice' }))));
 await t('blocked bob cannot comment on alice’s post', assertFails(addDoc(collection(B, 'posts/p1/comments'), { uid: 'bob', name: 'Bob', text: 'hey', at: serverTimestamp() })));
 await t('carol can still message alice', assertSucceeds(addDoc(collection(C, 'conversations', 'alice_carol', 'messages'), { uid: 'carol', text: 'hi', at: serverTimestamp() })));
