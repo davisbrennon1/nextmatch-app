@@ -36,8 +36,20 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      # The key goes through an environment variable so no character in it can break the script.
       - name: Sign in to Google Cloud
-        run: echo '${{ secrets.FIREBASE_SERVICE_ACCOUNT }}' > "$RUNNER_TEMP/sa.json"
+        env:
+          SA_KEY: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          printf '%s' "$SA_KEY" > "$RUNNER_TEMP/sa.json"
+          node -e '
+            let k; try { k = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")) } catch { k = null }
+            if (!k || k.type !== "service_account" || !k.private_key || !k.client_email) {
+              console.error("::error::The FIREBASE_SERVICE_ACCOUNT secret is not a complete key file. In GitHub, edit the secret and paste the whole .json file again (it starts with { and ends with }).");
+              process.exit(1);
+            }
+            console.log("Publishing key looks good (" + k.client_email + ").");
+          ' "$RUNNER_TEMP/sa.json"
       - name: Publish to Firebase
         env:
           GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/sa.json
