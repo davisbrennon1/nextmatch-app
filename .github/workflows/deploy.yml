@@ -53,4 +53,4 @@ jobs:
       - name: Publish to Firebase
         env:
           GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/sa.json
-        run: npx --yes firebase-tools@13.29.1 deploy --only hosting,firestore --project "${{ vars.FIREBASE_PROJECT_ID }}" --non-interactive
+        run: npx --yes firebase-tools@13.29.1 deploy --only hosting,firestore,storage --project "${{ vars.FIREBASE_PROJECT_ID }}" --non-interactive

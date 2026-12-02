@@ -1557,11 +1557,20 @@ function newPost(kind = 'Highlight', prefill = '') {
     if (!cap && !f) return fail('Write something or add a photo first.');
     const isVideo = f && media.type.startsWith('video/');
     if (isVideo && !FEATURES.uploads) return fail('Videos can be posted once video storage is turned on. Remove the video or add a photo instead.');
-    if (f && f.size > 50 * 1024 * 1024) return fail('That file is over 50 MB. Try a shorter video.');
+    if (f && f.size > 25 * 1024 * 1024) return fail('That file is over 25 MB. Try a shorter video.');
     $('#npgo').disabled = true; $('#npgo').textContent = f ? 'Posting…' : 'Posting…';
     try {
       let mediaUrl = null, mediaType = null;
-      if (f && FEATURES.uploads) { const st = await import('https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js'); const r = st.ref(st.getStorage(fb), `posts/${S.uid}/${Date.now()}_${(f.name || 'media').replace(/[^\w.-]/g, '_').slice(-60)}`); await st.uploadBytes(r, f, { contentType: media.type }); mediaUrl = await st.getDownloadURL(r); mediaType = media.type }
+      if (f && FEATURES.uploads) {
+        // Photos are shrunk first so they upload fast; videos go up as recorded. The button shows how far along it is.
+        let body = f, type = media.type;
+        if (!isVideo) { const bmp = await decodeImage(f); const data = await encodeImage(bmp, 1440, { quality: 0.8, limit: 2000000 }); bmp.close?.(); body = await (await fetch(data)).blob(); type = 'image/jpeg' }
+        const st = await import('https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js');
+        const r = st.ref(st.getStorage(fb), `posts/${S.uid}/${Date.now()}.${isVideo ? (type.includes('webm') ? 'webm' : type.includes('quicktime') ? 'mov' : 'mp4') : 'jpg'}`);
+        const task = st.uploadBytesResumable(r, body, { contentType: type });
+        await new Promise((ok, bad) => task.on('state_changed', snap => { const pct = Math.round(snap.bytesTransferred / Math.max(1, snap.totalBytes) * 100); if ($('#npgo')) $('#npgo').textContent = `Uploading ${pct}%` }, bad, ok));
+        mediaUrl = await st.getDownloadURL(r); mediaType = type;
+      }
       else if (f) { const bmp = await decodeImage(f); mediaUrl = await encodeImage(bmp, 1080, { quality: 0.72, limit: 290000 }); bmp.close?.(); mediaType = 'image/jpeg' }
       // Saved on the phone right away; the server catches up in the background.
       addDoc(collection(db, 'posts'), { uid: S.uid, name: myName(), city: myCity(), kind, caption: cap || '📸', sport, art: kind === 'Training' ? 'train' : sport === 'Flag football' ? 'football' : (Math.random() < .5 ? 'ball' : 'court'), mediaUrl, mediaType, likedBy: [], createdAt: serverTimestamp() }).catch(x => { console.error(x); toast('Couldn’t post. Check your connection and try again.') });
@@ -1600,7 +1609,7 @@ async function openCamera(done) {
   const startVideo = () => {
     if (!window.MediaRecorder) return toast('Video isn’t supported on this device. Tap for a photo.');
     const type = ['video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm'].find(t => MediaRecorder.isTypeSupported?.(t)) || '';
-    chunks = []; rec = new MediaRecorder(stream, type ? { mimeType: type } : undefined);
+    chunks = []; rec = new MediaRecorder(stream, { ...(type ? { mimeType: type } : {}), videoBitsPerSecond: 2500000 });
     rec.ondataavailable = e => e.data.size && chunks.push(e.data);
     rec.onstop = () => { const t = (rec.mimeType || type || 'video/mp4').split(';')[0], blob = new Blob(chunks, { type: t }); if (!closed && blob.size) { close(); done(new File([blob], 'video.' + (t.includes('webm') ? 'webm' : 'mp4'), { type: t })) } };
     rec.start(); startAt = Date.now(); box.classList.add('recording'); box.querySelector('.cam-rec').hidden = false;

@@ -23,7 +23,7 @@ export const FEATURES = {
   // Show "Continue with Apple". Needs an Apple Developer account first (README step 5).
   apple: false,
   // Let people attach photos and videos to posts. Needs Firebase Storage (README step 6).
-  uploads: false,
+  uploads: true,
   // Push notifications on phones and computers. Paste your Web Push key here (README step 8).
   // Leave empty to keep only the in-app notification bell.
   pushKey: "BGKV9PtyjMNjQzVpB1Cxsk3LVE-e4b-xhbJwnQNA_XwQObUUEqFek6d4vG4o6j__dexY-NJ1KnsjmKIQBr8u_6A",
