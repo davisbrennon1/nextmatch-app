@@ -40,6 +40,8 @@
   <div class="onb-in" id="gatebody"><div class="boot"><div class="wordmark">NextMatch<small>Sports &amp; Fitness</small></div><p>Loading…</p></div></div>
 </div>
 <div class="toast" id="toast" role="status" hidden></div>
+<script>/* iPhone home-screen app: iOS sometimes sizes the page shorter than the screen, which left the bottom bar floating too high. Measure the gap and move bottom things down by it (see "Home-screen gap" in styles.css). */
+(function(){if(navigator.standalone!==true)return;var r=document.documentElement;function f(){var a=screen.width,b=screen.height,full=innerWidth>innerHeight?Math.min(a,b):Math.max(a,b),g=full-innerHeight;r.style.setProperty('--vgap',(g>0&&g<120?g:0)+'px')}f();addEventListener('resize',f);addEventListener('orientationchange',function(){setTimeout(f,300)});addEventListener('pageshow',f)})();</script>
 <script type="module" src="app.js"></script>
 </body>
 </html>

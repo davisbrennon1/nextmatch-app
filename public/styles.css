@@ -841,3 +841,13 @@ body.in-chat .wrap{padding:0;max-width:none}
 .chat-compose input{flex:1;border-radius:999px}
 .compose-cam{width:42px;height:42px;border-radius:50%;display:grid;place-items:center;background:var(--brand);color:#fff;flex-shrink:0}
 .compose-cam svg{width:20px;height:20px}
+
+/* ---------- Home-screen gap ----------
+   --vgap is set by the small script in index.html only on the iPhone home-screen app, when iOS makes the page shorter
+   than the screen. Full-screen layers and the bottom bar reach down by that much so they sit at the real bottom. */
+:root{--vgap:0px}
+.spage,.sheet-back,.sb,.reels,.onb,.court-lines,.snow,.fab,.cam,.chat-page{bottom:calc(0px - var(--vgap))}
+.tabbar{bottom:calc(0px - var(--vgap))}
+.toast{bottom:calc(100px + env(safe-area-inset-bottom,0px) - var(--vgap))}
+@media (max-width:959px){.tabbar{bottom:calc(10px + env(safe-area-inset-bottom,0px) - var(--vgap))}}
+@media (min-width:960px){.tabbar{bottom:0}}
