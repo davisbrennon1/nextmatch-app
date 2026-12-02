@@ -26,7 +26,7 @@ export const FEATURES = {
   uploads: false,
   // Push notifications on phones and computers. Paste your Web Push key here (README step 8).
   // Leave empty to keep only the in-app notification bell.
-  pushKey: "",
+  pushKey: "BGKV9PtyjMNjQzVpB1Cxsk3LVE-e4b-xhbJwnQNA_XwQObUUEqFek6d4vG4o6j__dexY-NJ1KnsjmKIQBr8u_6A",
   // Weekly fitness challenges, workout posts and fitness points. Off for now.
   workouts: false,
   // Falling snow and the "Winter Season" badge. Turn off after winter (the colors are in styles.css).
