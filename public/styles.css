@@ -661,3 +661,27 @@ body{background:radial-gradient(1200px 500px at 50% -120px,#d6ecfa,transparent 7
 .qc-ic svg{width:24px;height:24px}
 @media (hover:hover) and (pointer:fine){.qc-opt:hover{border-color:var(--brand)}}
 .sp-title{margin:16px 0 4px}.sp-title h2{font-size:24px}.sp-title p{font-size:13px;margin-top:4px}
+
+/* Post a game: its own full page with bubble choices */
+.sheet-back[data-kind=postgame]{align-items:stretch}
+.sheet-back[data-kind=postgame] .sheet{max-width:640px;height:100%;max-height:none;border-radius:0;padding:0;background:var(--bg)}
+.sheet-back[data-kind=postgame] .grab{display:none}
+.sheet-back[data-kind=postgame] #sheetbody{padding:0 max(18px,env(safe-area-inset-left,0px)) 0 max(18px,env(safe-area-inset-right,0px))}
+@media (min-width:640px){.sheet-back[data-kind=postgame]{align-items:center}.sheet-back[data-kind=postgame] .sheet{height:min(92vh,920px);border-radius:22px}}
+.pg-top{position:sticky;top:0;z-index:3;display:flex;align-items:center;gap:8px;margin:0 -18px;padding:calc(10px + env(safe-area-inset-top,0px)) 18px 10px 10px;background:var(--bg);border-bottom:1px solid var(--line)}
+.pg-top h2{font-size:28px;margin:2px 0 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pg-sub{color:var(--muted);font-size:14px;margin-top:12px}
+.pg-sec{margin-top:20px}
+.pg-h{display:block;font-weight:700;font-size:15px;margin-bottom:10px}
+.bubs{display:flex;flex-wrap:wrap;gap:8px}
+.bub{display:inline-flex;align-items:center;gap:8px;padding:11px 18px;border-radius:999px;border:1.5px solid var(--line);background:var(--surface);font-weight:700;font-size:15px;color:var(--ink);transition:background .15s,border-color .15s,color .15s}
+.bub.sm{padding:9px 14px;font-size:14px}
+.bub.on{background:var(--brand);border-color:var(--brand);color:#fff;box-shadow:0 4px 12px color-mix(in srgb,var(--brand) 30%,transparent)}
+.bub:disabled{opacity:.4}
+.bub.big{flex:1 1 140px;justify-content:center;padding:16px 18px;font-size:16px;border-radius:18px}
+.bub.big i{font-style:normal;font-size:20px;color:var(--sport)}
+.bub.big.on{background:var(--sport);border-color:var(--sport)}.bub.big.on i{color:#fff}
+@media (hover:hover) and (pointer:fine){.bub:not(.on):not(:disabled):hover{border-color:var(--brand)}}
+.pg-foot{position:sticky;bottom:0;z-index:3;display:flex;align-items:center;gap:12px;margin:24px -18px 0;padding:12px 18px calc(12px + env(safe-area-inset-bottom,0px));background:var(--surface);border-top:1px solid var(--line);box-shadow:0 -6px 18px #0b2a3f12}
+.pg-sum{flex:1;min-width:0}.pg-sum b{display:block;font-size:15px}.pg-sum span{display:block;font-size:13px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pg-foot .btn{padding:14px 22px;font-size:16px;flex-shrink:0}

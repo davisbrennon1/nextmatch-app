@@ -682,9 +682,47 @@ function bindVenueField(id, city, sportOf) {
 }
 function postGame(vs = '', vsTeam = '', leagueId = '', vsUid = '', preset = null) {
   const L0 = leagueId && S.leagueCache[leagueId], sports0 = [...SPORTS, ...(S.myTeams.some(t => t.sport === 'Football') ? ['Football'] : [])], sport0 = preset?.sport || L0?.sport || S.teamCache[vsTeam]?.sport || (S.me.sports || [])[0], fmt0 = preset?.format || '3v3';
-  const def = new Date(Date.now() + 36e5 * 3); def.setMinutes(0, 0, 0);
+  // Default time: the next evening-friendly slot at least an hour away (today, or tomorrow at 6 PM).
+  const def = startOfDay(); def.setHours([9, 12, 15, 17, 18, 19, 20, 21].find(h => def.getTime() + h * 36e5 > Date.now() + 36e5) ?? 42, 0, 0, 0);
   const local = new Date(def - def.getTimezoneOffset() * 6e4).toISOString().slice(0, 16);
-  sheet(`<h2>Post a game</h2><p class="muted">${vs ? 'Challenge ' + esc(vs) + '.' : 'Anyone in ' + esc(myCity()) + ' can join.'}</p><form id="pg"><label class="field" for="pgs"><span>Sport</span><select id="pgs">${sports0.map(s => `<option value="${s}" ${sport0 === s ? 'selected' : ''}>${s === 'Football' ? 'Tackle football (youth)' : s}</option>`).join('')}</select></label><label class="field" for="pgl"><span>Season or tournament</span><select id="pgl"></select></label><label class="field" for="pgf"><span>Format</span><select id="pgf"></select></label><label class="field" for="pgt"><span>Play as</span><select id="pgt"></select></label><label class="field" for="pgo"><span>Opponent team (optional)</span><select id="pgo"></select></label><label class="field" for="pgn"><span>Looking for</span><select id="pgn">${(vs ? ['Challenge: ' + vs] : ['Open challenge', 'Need players', 'Team challenge', 'Casual run']).map(x => `<option>${esc(x.slice(0, 40))}</option>`).join('')}</select></label><label class="field" for="pgv"><span>Where</span></label><div class="cityfield venuefield"><input id="pgv" required minlength="2" maxlength="100" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="pgv-list" placeholder="Search courts, fields and parks"><div class="city-sug" id="pgv-list" role="listbox" hidden></div></div><div class="venue-quick" id="pgv-quick" aria-label="Quick picks"></div><p class="muted venue-hint" id="pgv-hint">Looking up courts and fields in ${esc(myCity())}…</p><label class="field" for="pgd"><span>When</span><input id="pgd" type="datetime-local" required value="${local}"></label><p id="pgerr" class="auth-err" hidden></p><div class="actions"><button type="button" class="btn btn-ghost" onclick="closeSheet()">Cancel</button><button class="btn btn-primary" id="pggo">Post game</button></div></form>`);
+  // Full page with tap-to-choose bubbles. The hidden <select>s keep the choices; the bubbles mirror them.
+  const sec = (id, title, extra = '') => `<div class="pg-sec" id="${id}-sec"><div class="pg-h">${title}</div>${extra}<div class="bubs" id="${id}-b" role="radiogroup" aria-label="${title}"></div></div>`;
+  sheet(`<div class="pg-top"><button type="button" class="sp-back" aria-label="Back" onclick="closeSheet()">‹</button><div style="min-width:0"><div class="label">${vs ? 'Challenge' : 'Open match'}</div><h2>${vs ? 'Challenge ' + esc(vs.split(' ')[0]) : 'Post a game'}</h2></div></div>
+  <p class="pg-sub">${vs ? `Set up the game and ${esc(vs.split(' ')[0])} gets a challenge to accept.` : `Anyone in ${esc(myCity())} can join.`}</p>
+  <form id="pg">
+  <select id="pgs" hidden>${sports0.map(s => `<option value="${s}" ${sport0 === s ? 'selected' : ''}>${s === 'Football' ? 'Tackle (youth)' : s}</option>`).join('')}</select>
+  <select id="pgl" hidden></select><select id="pgf" hidden></select><select id="pgt" hidden></select><select id="pgo" hidden></select>
+  <select id="pgn" hidden>${(vs ? ['Challenge: ' + vs] : ['Open challenge', 'Need players', 'Team challenge', 'Casual run']).map(x => `<option>${esc(x.slice(0, 40))}</option>`).join('')}</select>
+  ${sec('pgs', 'Sport')}${sec('pgl', 'Season or tournament')}${sec('pgf', 'Game size')}${sec('pgn', 'Type of game')}${sec('pgt', 'Play as')}${sec('pgo', 'Opponent team')}
+  <div class="pg-sec"><label class="pg-h" for="pgv">Where</label><div class="cityfield venuefield"><input id="pgv" required minlength="2" maxlength="100" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="pgv-list" placeholder="Search courts, fields and parks"><div class="city-sug" id="pgv-list" role="listbox" hidden></div></div><div class="venue-quick" id="pgv-quick" aria-label="Quick picks"></div><p class="muted venue-hint" id="pgv-hint">Looking up courts and fields in ${esc(myCity())}…</p></div>
+  <div class="pg-sec"><div class="pg-h">When</div><div class="bubs" id="pgday-b" role="radiogroup" aria-label="Day"></div><div class="bubs" id="pgtime-b" role="radiogroup" aria-label="Time" style="margin-top:8px"></div><div id="pgd-wrap" hidden style="margin-top:10px"><input id="pgd" type="datetime-local" required value="${local}" aria-label="Exact day and time"></div></div>
+  <p id="pgerr" class="auth-err" hidden></p>
+  <div class="pg-foot"><div class="pg-sum" id="pg-sum"></div><button class="btn btn-primary" id="pggo">${vs ? 'Send challenge' : 'Post game'}</button></div></form>`, 'postgame');
+  // Day and time bubbles write the hidden date field.
+  const pad = n => String(n).padStart(2, '0'), toLocal = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  const TIMES = [9, 12, 15, 17, 18, 19, 20, 21], hourText = h => `${h % 12 || 12} ${h < 12 ? 'AM' : 'PM'}`;
+  const drawWhen = () => {
+    const cur = new Date($('#pgd').value), days = [...Array(7)].map((_, i) => { const d = startOfDay(); d.setDate(d.getDate() + i); return d });
+    const sameDay = (a, b) => a.toDateString() === b.toDateString(), custom = !$('#pgd-wrap').hidden;
+    $('#pgday-b').innerHTML = days.map((d, i) => `<button type="button" class="bub ${!isNaN(cur) && sameDay(d, cur) ? 'on' : ''}" aria-pressed="${!isNaN(cur) && sameDay(d, cur)}" data-day="${i}">${i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}</button>`).join('');
+    $('#pgtime-b').innerHTML = TIMES.map(h => { const t = new Date(cur); t.setHours(h, 0, 0, 0); const past = t < new Date(), on = !custom && cur.getHours() === h && cur.getMinutes() === 0; return `<button type="button" class="bub sm ${on ? 'on' : ''}" aria-pressed="${on}" data-h="${h}" ${past ? 'disabled' : ''}>${hourText(h)}</button>` }).join('') + `<button type="button" class="bub sm ${custom ? 'on' : ''}" data-h="other">Other time</button>`;
+  };
+  $('#pgday-b').onclick = e => { const b = e.target.closest('[data-day]'); if (!b) return; const cur = new Date($('#pgd').value), d = startOfDay(); d.setDate(d.getDate() + +b.dataset.day); d.setHours(isNaN(cur) ? 18 : cur.getHours(), isNaN(cur) ? 0 : cur.getMinutes()); if (d < new Date()) { const next = TIMES.find(h => { const t = new Date(d); t.setHours(h, 0, 0, 0); return t > new Date() }); if (next) d.setHours(next, 0) } $('#pgd').value = toLocal(d); syncAll() };
+  $('#pgtime-b').onclick = e => { const b = e.target.closest('[data-h]'); if (!b || b.disabled) return; if (b.dataset.h === 'other') { $('#pgd-wrap').hidden = false; $('#pgd').focus() } else { const d = new Date($('#pgd').value); d.setHours(+b.dataset.h, 0, 0, 0); $('#pgd').value = toLocal(d); $('#pgd-wrap').hidden = true } syncAll() };
+  $('#pgd').oninput = () => syncAll();
+  // One row of bubbles per hidden select; a row with a single fixed choice is hidden.
+  function syncAll() {
+    ['pgs', 'pgl', 'pgf', 'pgn', 'pgt', 'pgo'].forEach(id => {
+      const sel = $('#' + id), box = $('#' + id + '-b'); if (!sel || !box) return;
+      const opts = [...sel.options];
+      box.innerHTML = opts.map(o => `<button type="button" class="bub ${id === 'pgs' ? 'big ' + sportCls(o.value === 'Football' ? 'Flag football' : o.value) : ''} ${o.selected ? 'on' : ''}" aria-pressed="${o.selected}" data-v="${esc(o.value)}">${id === 'pgs' ? `<i>${o.value === 'Basketball' ? '◉' : '▭'}</i>` : ''}${esc(o.textContent)}</button>`).join('');
+      $('#' + id + '-sec').hidden = id === 'pgl' ? $('#pgl-sec').dataset.off === '1' : (['pgt', 'pgo', 'pgn'].includes(id) && opts.length <= 1);
+      box.onclick = e => { const b = e.target.closest('[data-v]'); if (!b) return; sel.value = b.dataset.v; sel.dispatchEvent(new Event('change')); syncAll() };
+    });
+    drawWhen();
+    const d = new Date($('#pgd').value), v = $('#pgv').value.trim();
+    $('#pg-sum').innerHTML = `<b>${esc($('#pgf').value)} ${esc($('#pgs').value === 'Football' ? 'Tackle' : $('#pgs').value)}</b><span>${isNaN(d) ? 'Pick a time' : dayLabel(d) + ', ' + timeOf(d)}${v ? ' · ' + esc(v) : ''}</span>`;
+  }
   let lid = leagueId;
   const fill = () => {
     const sp = $('#pgs').value, leagues = myLeagues().filter(l => l.sport === sp && (l.teamIds || []).some(t => myTeamIds().has(t)) && leagueStatus(l) !== 'Finished');
@@ -692,22 +730,25 @@ function postGame(vs = '', vsTeam = '', leagueId = '', vsUid = '', preset = null
     if (sp === 'Football' && !lid && leagues.length) lid = leagues[0].id; // tackle football is season-only
     const L = lid && S.leagueCache[lid];
     $('#pgl').innerHTML = (sp === 'Football' ? '' : '<option value="">Not a season game (pickup or friendly)</option>') + leagues.map(l => `<option value="${l.id}" ${l.id === lid ? 'selected' : ''}>${l.type === 'tournament' ? '🏆' : '📅'} ${esc(l.name)}</option>`).join('');
-    $('#pgl').closest('label').hidden = !leagues.length && sp !== 'Football';
+    $('#pgl-sec').dataset.off = !leagues.length && sp !== 'Football' ? '1' : '';
     const mineT = L ? S.myTeams.filter(t => L.teamIds.includes(t.id)) : S.myTeams.filter(t => t.sport === sp && !t.youth);
     const opp = L ? L.teamIds.filter(t => !myTeamIds().has(t)).map(t => ({ id: t, name: L.teamNames?.[t] || 'Team' })) : S.teams.filter(t => t.sport === sp && !t.youth && !myTeamIds().has(t.id) && ok(t.captainUid));
     $('#pgf').innerHTML = (L ? [L.format] : FORMATS[sp]).map(f => `<option ${f === fmt0 || f === L?.format ? 'selected' : ''}>${f}</option>`).join('');
     $('#pgt').innerHTML = (L ? '' : `<option value="">Just me (pickup)</option>`) + mineT.map(t => `<option value="${t.id}">${esc(t.name)}</option>`).join('');
     $('#pgo').innerHTML = (L ? '' : `<option value="">Anyone</option>`) + opp.map(t => `<option value="${t.id}" ${t.id === vsTeam ? 'selected' : ''}>${esc(t.name)}</option>`).join('');
-    $('#pgo').closest('label').querySelector('span').textContent = L ? 'Opponent' : 'Opponent team (optional)';
+    $('#pgo-sec .pg-h').textContent = L ? 'Opponent' : 'Opponent team (optional)';
     const need = L ? (L.type === 'tournament' ? 'Tournament game' : 'Season game') : null;
     if (need && ![...$('#pgn').options].some(o => o.value === need)) $('#pgn').insertAdjacentHTML('afterbegin', `<option>${need}</option>`);
     if (need) $('#pgn').value = need;
+    syncAll();
   };
   $('#pgs').onchange = () => { lid = ''; fill(); venueBox.refresh() };
   $('#pgl').onchange = () => { lid = $('#pgl').value; fill() };
   fill();
   const venueBox = bindVenueField('pgv', myCity(), () => $('#pgs').value);
   if (preset?.venue) $('#pgv').value = preset.venue.name;
+  $('#pgv').addEventListener('input', () => syncAll()); $('#pgv-quick').addEventListener('click', () => setTimeout(syncAll, 0)); $('#pgv-list').addEventListener('click', () => setTimeout(syncAll, 0));
+  syncAll();
   $('#pg').onsubmit = async e => {
     e.preventDefault(); const when = new Date($('#pgd').value), venue = $('#pgv').value.trim(), err = $('#pgerr');
     if (venue.length < 2) { err.hidden = false; err.textContent = 'Add where you’re playing.'; return }
