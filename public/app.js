@@ -145,7 +145,8 @@ const photoOf = uid => uid === S.uid ? (S.mePhotoPreview || S.me?.photo || '') :
   document.documentElement.style.setProperty('--scratch', `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' width='400' height='220'>${lines}</svg>`)}")`);
 })();
 const cityBest = () => { let top = null; (S.players || []).forEach(p => { if (ok(p.id) && (p.rp || 0) > 0 && (!top || (p.rp || 0) > (top.rp || 0))) top = p }); return top?.id || '' };
-const tierOf = (rp, uid = '') => { let i = 0; TIERS.forEach((t, j) => { if (rp >= t[1]) i = j }); const t = { name: TIERS[i][0], min: TIERS[i][1], next: TIERS[i + 1] }; return uid && uid === cityBest() ? { ...t, name: 'Best in the City', best: true } : t };
+// Best in the World (#1 on all of NextMatch) beats Best in the City, which beats the points titles.
+const tierOf = (rp, uid = '') => { let i = 0; TIERS.forEach((t, j) => { if (rp >= t[1]) i = j }); const t = { name: TIERS[i][0], min: TIERS[i][1], next: TIERS[i + 1] }; return !uid ? t : uid === S.worldBest ? { ...t, name: 'Best in the World', best: true, world: true } : uid === cityBest() ? { ...t, name: 'Best in the City', best: true } : t };
 const WEEKLY = [{ id: 'footwork', t: 'Quick feet', d: '3 × 30s lateral line steps', fp: 50 }, { id: 'handles', t: 'Handle your game', d: '3 min of dribble drills', fp: 75 }, { id: 'mobility', t: 'Recovery reset', d: '5-minute mobility flow', fp: 40 }];
 const TOURNAMENTS = [{ name: 'ATX Hoops Classic', sport: 'Basketball', format: '3v3', when: 'Nov 28', where: 'Austin', size: 16, art: 'ball' }, { name: 'Lone Star Flag Cup', sport: 'Flag football', format: '5v5', when: 'Dec 5', where: 'Austin', size: 12, art: 'football' }];
 const AV = ['#c2410c', '#15803d', '#1d4ed8', '#7e22ce', '#b45309', '#0f766e', '#be123c', '#334155'];
@@ -430,6 +431,8 @@ function enterApp(user, data) {
   startPresence();
   subs.push(onSnapshot(query(collection(db, 'games'), where('players', 'array-contains', S.uid), orderBy('when', 'desc'), limit(40)), q => { S.myGames = q.docs.map(d => ({ id: d.id, ...d.data() })); S.myGames.forEach(g => ensureUsers([...g.home, ...g.away])); renderSoon() }, fail('your games')));
   // Games where another player challenged you by name.
+  // The #1 player on all of NextMatch (most player points) gets the "Best in the World" title.
+  subs.push(onSnapshot(query(collection(db, 'users'), orderBy('rp', 'desc'), limit(1)), q => { const d = q.docs[0]; const id = d && (d.data().rp || 0) > 0 ? d.id : ''; if (id !== S.worldBest) { S.worldBest = id; renderSoon() } }, () => { }));
   subs.push(onSnapshot(query(collection(db, 'games'), where('challengedUid', '==', S.uid), limit(20)), q => { S.challenges = q.docs.map(d => ({ id: d.id, ...d.data() })); ensureUsers(S.challenges.map(g => g.hostUid)); renderSoon() }, fail('challenges')));
   subs.push(onSnapshot(query(collection(db, 'teams'), where('members', 'array-contains', S.uid), limit(20)), q => { S.myTeams = q.docs.map(d => ({ id: d.id, ...d.data() })); S.myTeams.forEach(t => S.teamCache[t.id] = t); renderSoon() }, fail('your teams')));
   subs.push(onSnapshot(query(collection(db, 'users', S.uid, 'notifications'), orderBy('at', 'desc'), limit(50)), q => { S.notifs = q.docs.map(d => ({ id: d.id, ...d.data() })); renderSoon(); if ($('#notifsheet')) openNotifs(false) }, fail('notifications')));
@@ -1291,7 +1294,7 @@ function tourMoneyHTML(l, org) {
 function titleTracker(rp, t, pct) {
   let lvl = 0; TIERS.forEach((x, j) => { if (rp >= x[1]) lvl = j }); const cur = TIERS[lvl], nx = TIERS[lvl + 1];
   const msg = nx ? `<b>${(nx[1] - rp).toLocaleString()}</b> points to <b>${nx[0]}</b>` : '<b>Top title reached.</b> You’re a Legend.';
-  return `<div class="tt">${t.best ? `<div class="tt-best">👑 Best in ${esc(myCity().split(',')[0])}: you’re #1 in the city</div>` : ''}
+  return `<div class="tt">${t.world ? '<div class="tt-best tt-world">🌎 Best in the World: you’re the #1 player on NextMatch</div>' : t.best ? `<div class="tt-best">👑 Best in ${esc(myCity().split(',')[0])}: you’re #1 in the city</div>` : ''}
   <div class="tt-ends"><span>${cur[0]}</span><span>${nx ? `${nx[0]} · ${nx[1].toLocaleString()}` : 'Max'}</span></div>
   <div class="tt-bar" role="progressbar" aria-valuemin="${cur[1]}" aria-valuemax="${nx ? nx[1] : rp}" aria-valuenow="${rp}" aria-label="Points toward ${nx ? nx[0] : 'the top title'}"><i style="width:${pct}%"></i></div>
   <p class="tt-msg">${msg}${nx ? ` <span>· ${pct}% there</span>` : ''}</p>
@@ -1300,7 +1303,7 @@ function titleTracker(rp, t, pct) {
 }
 function seasonCard() {
   const rp = S.me.rp || 0, t = tierOf(rp, S.uid), pct = t.next ? Math.round((rp - t.min) / (t.next[1] - t.min) * 100) : 100, games = (S.me.wins || 0) + (S.me.losses || 0);
-  const metal = t.best ? 'best' : t.name.toLowerCase().replace(/[^a-z]/g, '');
+  const metal = t.world ? 'world' : t.best ? 'best' : t.name.toLowerCase().replace(/[^a-z]/g, '');
   return `<section class="card season metal m-${metal}"><div class="season-top"><div><div class="label">${SEASON.label} · ${esc(myCity())}</div><div class="big" style="margin-top:8px">${rp.toLocaleString()}<small>player points</small></div></div><span class="tier">★ ${t.name}</span></div>${titleTracker(rp, t, pct)}<div class="kv"><div><b>${S.me.wins || 0}–${S.me.losses || 0}</b><span>Record</span></div><div><b>${S.players.length ? '#' + (S.players.filter(p => (p.rp || 0) > rp).length + 1) : '—'}</b><span>City rank</span></div><div><b>${statsFor(S.me, 'season').rp.toLocaleString()}</b><span>Season pts</span></div></div></section>`;
 }
 function weekCard() {

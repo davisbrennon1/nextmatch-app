@@ -911,6 +911,17 @@ body.in-chat .wrap{padding:0;max-width:none}
 .card.metal .tt-ladder i{background:var(--mt);border-color:var(--mt);color:var(--ms)}
 .card.metal .tt-ladder li.done i{background:var(--mt);color:var(--mi);border-color:var(--ms)}
 .card.metal .tt-ladder li.now i{background:var(--mi);color:var(--m1);border-color:var(--mi);box-shadow:0 0 0 4px var(--mt)}
+/* Ultra rare: Best in the World. Black metal with a moving holographic rainbow foil over it. */
+.m-world{--m1:#020205;--m2:#1b1530;--m3:#4a3f6b;--m4:#0c0a18;--mi:#fff;--ms:rgba(255,255,255,.8);--mt:rgba(255,255,255,.18)}
+.card.metal.m-world{box-shadow:0 0 0 2px rgba(255,255,255,.35),0 0 28px rgba(160,120,255,.55),0 10px 24px #0b2a3f55}
+.card.metal.m-world::before{content:"";position:absolute;inset:0;pointer-events:none;mix-blend-mode:color-dodge;opacity:.42;
+  background:linear-gradient(115deg,#ff2d95,#ffb12d 18%,#2dffb4 40%,#2dc8ff 58%,#8a5bff 78%,#ff2d95);animation:holo 6s linear infinite}
+.card.metal.m-world::after{content:"";position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(60deg,rgba(255,255,255,0) 0 18px,rgba(255,255,255,.07) 18px 20px);mix-blend-mode:overlay}
+.card.metal.m-world>*{position:relative;z-index:1}
+.card.metal.m-world .tier{background:linear-gradient(90deg,#ff2d95,#ffb12d,#2dffb4,#2dc8ff,#8a5bff);color:#120a20}
+@keyframes holo{to{filter:hue-rotate(360deg)}}
+@media (prefers-reduced-motion: reduce){.card.metal.m-world::before{animation:none}}
+.tt-best.tt-world{background:linear-gradient(90deg,#ff7ac0,#ffd36b,#7dffd2,#7ad8ff,#b99bff);color:#120a20}
 /* Title tracker on your player card (Today) */
 .tt{display:grid;gap:8px;min-width:0}
 .tt-best{font-weight:800;font-size:13px;padding:8px 12px;border-radius:12px;background:linear-gradient(90deg,#fff1a8,#f0c232);color:#3a2702;width:fit-content;max-width:100%}
