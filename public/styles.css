@@ -147,7 +147,7 @@ body.sp-open{overflow:hidden}
 .sportbar{display:inline-flex;align-items:center;gap:6px;font:700 11px var(--mono);letter-spacing:1px;text-transform:uppercase;color:var(--sport)}
 
 /* season */
-.season{display:grid;gap:14px}
+.season{display:grid;gap:14px;grid-template-columns:minmax(0,1fr)}
 .season-top{display:flex;justify-content:space-between;align-items:start;gap:12px}
 .tier{display:inline-flex;align-items:center;gap:6px;font:800 13px var(--body);color:var(--gold);text-transform:uppercase;letter-spacing:.6px}
 .big{font:900 52px/1 var(--display);font-variant-numeric:tabular-nums}
@@ -890,9 +890,30 @@ body.in-chat .wrap{padding:0;max-width:none}
 .vid-wrap video{display:block;width:100%;cursor:pointer}
 .vid-snd{position:absolute;right:10px;bottom:10px;width:32px;height:32px;border-radius:50%;display:grid;place-items:center;background:#000a;font-size:15px;pointer-events:none}
 .reel .vid-snd{bottom:auto;top:calc(16px + env(safe-area-inset-top,0px));right:16px;z-index:3}
+/* Player card in brushed, scratched metal, colored by your title:
+   Rookie black steel, Contender ice blue, Starter emerald, All-City bronze, Legend silver, Best in the City gold. */
+.card.metal{position:relative;overflow:hidden;border:0;color:var(--mi);box-shadow:0 10px 24px #0b2a3f33,inset 0 1px 0 rgba(255,255,255,.5),inset 0 -2px 0 rgba(0,0,0,.25);
+  background:var(--scratch),repeating-linear-gradient(0deg,rgba(255,255,255,.06) 0 1px,rgba(0,0,0,.05) 1px 2px,transparent 2px 4px),linear-gradient(112deg,transparent 28%,rgba(255,255,255,.42) 42%,rgba(255,255,255,.08) 50%,transparent 62%),linear-gradient(135deg,var(--m1),var(--m2) 35%,var(--m3) 55%,var(--m4) 80%,var(--m2))}
+.m-rookie{--m1:#050607;--m2:#2a2f35;--m3:#6b737b;--m4:#14181c;--mi:#fff;--ms:rgba(255,255,255,.72);--mt:rgba(255,255,255,.16)}
+.m-contender{--m1:#0d4f7d;--m2:#5ab8ec;--m3:#dff3ff;--m4:#2b8fd2;--mi:#08223a;--ms:rgba(8,34,58,.72);--mt:rgba(8,34,58,.12)}
+.m-starter{--m1:#043d28;--m2:#1f9c6b;--m3:#7ee0b5;--m4:#0b5e3f;--mi:#fff;--ms:rgba(255,255,255,.78);--mt:rgba(255,255,255,.18)}
+.m-allcity{--m1:#5e3213;--m2:#cd7f32;--m3:#f3b77e;--m4:#8a4b17;--mi:#fff;--ms:rgba(255,255,255,.8);--mt:rgba(255,255,255,.18)}
+.m-legend{--m1:#7d8893;--m2:#e6ebf0;--m3:#ffffff;--m4:#a7b1ba;--mi:#16212b;--ms:rgba(22,33,43,.7);--mt:rgba(22,33,43,.1)}
+.m-best{--m1:#7a5a0b;--m2:#f7d76a;--m3:#fff4c2;--m4:#c99a1d;--mi:#2a1c00;--ms:rgba(42,28,0,.72);--mt:rgba(42,28,0,.1)}
+.card.metal .label,.card.metal .muted,.card.metal .big small,.card.metal .kv span,.card.metal .tt-ends,.card.metal .tt-msg span,.card.metal .tt-ladder span,.card.metal .tt-ladder small{color:var(--ms)}
+.card.metal .tier,.card.metal .tt-ends span:first-child,.card.metal .tt-ladder li.now span{color:var(--mi)}
+.card.metal .tier{padding:6px 12px;border-radius:999px;background:var(--mt);white-space:nowrap;font-size:12px}
+.card.metal .season-top>div{min-width:0}.card.metal .season-top .tier{flex-shrink:0}
+.card.metal .big{text-shadow:0 1px 0 rgba(255,255,255,.2),0 -1px 0 rgba(0,0,0,.2)}
+.card.metal .kv{border-top-color:var(--mt)}
+.card.metal .tt-bar{background:var(--mt)}
+.card.metal .tt-bar i{background:var(--mi)}
+.card.metal .tt-ladder i{background:var(--mt);border-color:var(--mt);color:var(--ms)}
+.card.metal .tt-ladder li.done i{background:var(--mt);color:var(--mi);border-color:var(--ms)}
+.card.metal .tt-ladder li.now i{background:var(--mi);color:var(--m1);border-color:var(--mi);box-shadow:0 0 0 4px var(--mt)}
 /* Title tracker on your player card (Today) */
-.tt{display:grid;gap:8px}
-.tt-best{font-weight:800;font-size:13px;padding:8px 12px;border-radius:12px;background:linear-gradient(90deg,#fff1a8,#f0c232);color:#3a2702;width:max-content;max-width:100%}
+.tt{display:grid;gap:8px;min-width:0}
+.tt-best{font-weight:800;font-size:13px;padding:8px 12px;border-radius:12px;background:linear-gradient(90deg,#fff1a8,#f0c232);color:#3a2702;width:fit-content;max-width:100%}
 .tt-ends{display:flex;justify-content:space-between;font:700 11px var(--mono);letter-spacing:.8px;text-transform:uppercase;color:var(--muted)}
 .tt-ends span:first-child{color:var(--brand)}
 .tt-bar{position:relative;height:14px;border-radius:999px;background:var(--surface-2);overflow:hidden}

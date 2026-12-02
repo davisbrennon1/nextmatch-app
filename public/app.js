@@ -138,6 +138,12 @@ const breakdown = (g, side, pts) => pts ? (g[side] || []).map(u => `${esc(nameOf
 // To change the levels later, edit the numbers here.
 const TIERS = [['Rookie', 0], ['Contender', 1000], ['Starter', 2500], ['All-City', 5000], ['Legend', 10000]];
 const photoOf = uid => uid === S.uid ? (S.mePhotoPreview || S.me?.photo || '') : (S.users[uid]?.photo || '');
+// Scratched-metal look for the player card: a fixed pattern of thin light and dark scratches, made once.
+(() => {
+  let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647; let lines = '';
+  for (let i = 0; i < 70; i++) { const x = rnd() * 400, y = rnd() * 220, a = (rnd() * 50 - 25 + (rnd() < .5 ? 0 : 180)) * Math.PI / 180, l = 10 + rnd() * 80, w = (rnd() * .9 + .3).toFixed(2), o = (rnd() * .35 + .08).toFixed(2), c = rnd() < .6 ? '255,255,255' : '0,0,0'; lines += `<line x1='${x.toFixed(0)}' y1='${y.toFixed(0)}' x2='${(x + Math.cos(a) * l).toFixed(0)}' y2='${(y + Math.sin(a) * l * .35).toFixed(0)}' stroke='rgba(${c},${o})' stroke-width='${w}' stroke-linecap='round'/>` }
+  document.documentElement.style.setProperty('--scratch', `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' width='400' height='220'>${lines}</svg>`)}")`);
+})();
 const cityBest = () => { let top = null; (S.players || []).forEach(p => { if (ok(p.id) && (p.rp || 0) > 0 && (!top || (p.rp || 0) > (top.rp || 0))) top = p }); return top?.id || '' };
 const tierOf = (rp, uid = '') => { let i = 0; TIERS.forEach((t, j) => { if (rp >= t[1]) i = j }); const t = { name: TIERS[i][0], min: TIERS[i][1], next: TIERS[i + 1] }; return uid && uid === cityBest() ? { ...t, name: 'Best in the City', best: true } : t };
 const WEEKLY = [{ id: 'footwork', t: 'Quick feet', d: '3 × 30s lateral line steps', fp: 50 }, { id: 'handles', t: 'Handle your game', d: '3 min of dribble drills', fp: 75 }, { id: 'mobility', t: 'Recovery reset', d: '5-minute mobility flow', fp: 40 }];
@@ -1294,7 +1300,8 @@ function titleTracker(rp, t, pct) {
 }
 function seasonCard() {
   const rp = S.me.rp || 0, t = tierOf(rp, S.uid), pct = t.next ? Math.round((rp - t.min) / (t.next[1] - t.min) * 100) : 100, games = (S.me.wins || 0) + (S.me.losses || 0);
-  return `<section class="card season"><div class="season-top"><div><div class="label">${SEASON.label} · ${esc(myCity())}</div><div class="big" style="margin-top:8px">${rp.toLocaleString()}<small>player points</small></div></div><span class="tier">★ ${t.name}</span></div>${titleTracker(rp, t, pct)}<div class="kv"><div><b>${S.me.wins || 0}–${S.me.losses || 0}</b><span>Record</span></div><div><b>${S.players.length ? '#' + (S.players.filter(p => (p.rp || 0) > rp).length + 1) : '—'}</b><span>City rank</span></div><div><b>${statsFor(S.me, 'season').rp.toLocaleString()}</b><span>Season pts</span></div></div></section>`;
+  const metal = t.best ? 'best' : t.name.toLowerCase().replace(/[^a-z]/g, '');
+  return `<section class="card season metal m-${metal}"><div class="season-top"><div><div class="label">${SEASON.label} · ${esc(myCity())}</div><div class="big" style="margin-top:8px">${rp.toLocaleString()}<small>player points</small></div></div><span class="tier">★ ${t.name}</span></div>${titleTracker(rp, t, pct)}<div class="kv"><div><b>${S.me.wins || 0}–${S.me.losses || 0}</b><span>Record</span></div><div><b>${S.players.length ? '#' + (S.players.filter(p => (p.rp || 0) > rp).length + 1) : '—'}</b><span>City rank</span></div><div><b>${statsFor(S.me, 'season').rp.toLocaleString()}</b><span>Season pts</span></div></div></section>`;
 }
 function weekCard() {
   const wk = weekKey(), thisWeek = S.workouts.filter(w => w.week === wk), dow = (new Date().getDay() + 6) % 7;
