@@ -133,9 +133,13 @@ const earnedOf = (g, side) => g.final?.earned?.[side] ?? earnedFor(g.final?.[sid
 const scoredBy = (g, uid, side) => g.final?.players?.[uid]?.scored ?? g.report?.players?.[uid] ?? g.final?.[side];
 const earnedBy = (g, uid, side) => g.final?.players?.[uid]?.earned ?? earnedFor(scoredBy(g, uid, side), g.final?.winner === side);
 const breakdown = (g, side, pts) => pts ? (g[side] || []).map(u => `${esc(nameOf(u))} ${pts[u] || 0}`).join(' · ') : '';
-const TIERS = [['Rookie', 0], ['Contender', 1000], ['Starter', 1500], ['All-City', 2000], ['Legend', 2500]];
+// Titles by player points: under 1,000 Rookie, 1,000–2,499 Contender, 2,500–4,999 Starter, 5,000–9,999 All-City,
+// 10,000 and up Legend. The player in 1st place in their city (with points) is "Best in the City" instead.
+// To change the levels later, edit the numbers here.
+const TIERS = [['Rookie', 0], ['Contender', 1000], ['Starter', 2500], ['All-City', 5000], ['Legend', 10000]];
 const photoOf = uid => uid === S.uid ? (S.mePhotoPreview || S.me?.photo || '') : (S.users[uid]?.photo || '');
-const tierOf = rp => { let i = 0; TIERS.forEach((t, j) => { if (rp >= t[1]) i = j }); return { name: TIERS[i][0], min: TIERS[i][1], next: TIERS[i + 1] } };
+const cityBest = () => { let top = null; (S.players || []).forEach(p => { if (ok(p.id) && (p.rp || 0) > 0 && (!top || (p.rp || 0) > (top.rp || 0))) top = p }); return top?.id || '' };
+const tierOf = (rp, uid = '') => { let i = 0; TIERS.forEach((t, j) => { if (rp >= t[1]) i = j }); const t = { name: TIERS[i][0], min: TIERS[i][1], next: TIERS[i + 1] }; return uid && uid === cityBest() ? { ...t, name: 'Best in the City', best: true } : t };
 const WEEKLY = [{ id: 'footwork', t: 'Quick feet', d: '3 × 30s lateral line steps', fp: 50 }, { id: 'handles', t: 'Handle your game', d: '3 min of dribble drills', fp: 75 }, { id: 'mobility', t: 'Recovery reset', d: '5-minute mobility flow', fp: 40 }];
 const TOURNAMENTS = [{ name: 'ATX Hoops Classic', sport: 'Basketball', format: '3v3', when: 'Nov 28', where: 'Austin', size: 16, art: 'ball' }, { name: 'Lone Star Flag Cup', sport: 'Flag football', format: '5v5', when: 'Dec 5', where: 'Austin', size: 12, art: 'football' }];
 const AV = ['#c2410c', '#15803d', '#1d4ed8', '#7e22ce', '#b45309', '#0f766e', '#be123c', '#334155'];
@@ -1277,8 +1281,8 @@ function tourMoneyHTML(l, org) {
 
 /* ================= Today ================= */
 function seasonCard() {
-  const rp = S.me.rp || 0, t = tierOf(rp), pct = t.next ? Math.round((rp - t.min) / (t.next[1] - t.min) * 100) : 100, games = (S.me.wins || 0) + (S.me.losses || 0);
-  return `<section class="card season"><div class="season-top"><div><div class="label">${SEASON.label} · ${esc(myCity())}</div><div class="big" style="margin-top:8px">${rp.toLocaleString()}<small>player points</small></div></div><span class="tier">★ ${t.name}</span></div><div><div class="bar"><i style="width:${pct}%"></i></div><p class="muted" style="font-size:13px;margin-top:8px">${t.next ? (t.next[1] - rp).toLocaleString() + ' points to ' + t.next[0] + '.' : 'Top tier reached.'} Win confirmed games to earn points.</p></div><div class="kv"><div><b>${S.me.wins || 0}–${S.me.losses || 0}</b><span>Record</span></div><div><b>${S.players.length ? '#' + (S.players.filter(p => (p.rp || 0) > rp).length + 1) : '—'}</b><span>City rank</span></div><div><b>${statsFor(S.me, 'season').rp.toLocaleString()}</b><span>Season pts</span></div></div></section>`;
+  const rp = S.me.rp || 0, t = tierOf(rp, S.uid), pct = t.next ? Math.round((rp - t.min) / (t.next[1] - t.min) * 100) : 100, games = (S.me.wins || 0) + (S.me.losses || 0);
+  return `<section class="card season"><div class="season-top"><div><div class="label">${SEASON.label} · ${esc(myCity())}</div><div class="big" style="margin-top:8px">${rp.toLocaleString()}<small>player points</small></div></div><span class="tier">★ ${t.name}</span></div><div><div class="bar"><i style="width:${pct}%"></i></div><p class="muted" style="font-size:13px;margin-top:8px">${t.best ? `You’re #1 in ${esc(myCity())}. Keep winning to hold the top spot.` : t.next ? (t.next[1] - rp).toLocaleString() + ' points to ' + t.next[0] + '.' : 'Top tier reached.'} Win confirmed games to earn points.</p></div><div class="kv"><div><b>${S.me.wins || 0}–${S.me.losses || 0}</b><span>Record</span></div><div><b>${S.players.length ? '#' + (S.players.filter(p => (p.rp || 0) > rp).length + 1) : '—'}</b><span>City rank</span></div><div><b>${statsFor(S.me, 'season').rp.toLocaleString()}</b><span>Season pts</span></div></div></section>`;
 }
 function weekCard() {
   const wk = weekKey(), thisWeek = S.workouts.filter(w => w.week === wk), dow = (new Date().getDay() + 6) % 7;
@@ -1341,8 +1345,8 @@ function rankChart() {
   // With a profile picture, the rank number sits on its top-left corner, half outside the photo.
   // Numbers are in an old-English style: gold for 1st, silver for 2nd, bronze for everyone else.
   const row = (p, i) => {
-    const pts = p.rp || 0, me = p.id === S.uid, w = Math.max(pts > 0 ? 1.5 : 0, pts / max * 100), tip = `#${i + 1} · ${p.name} · ${pts.toLocaleString()} player points · ${p.wins || 0}–${p.losses || 0} · ${tierOf(pts).name}`;
-    return `<li><button class="rk-row ${me ? 'me' : ''}" onclick="openProfile('${p.id}')" aria-label="${esc(tip)}. Open profile.">${rankBadge(i, photoOf(p.id) || p.photo)}<span class="rk-name">${esc(p.name)}${me ? ' <em>You</em>' : ''}<small>${p.wins || 0}–${p.losses || 0} · ${tierOf(pts).name}</small></span><span class="rk-track" aria-hidden="true"><i style="width:${w.toFixed(1)}%"></i></span><span class="rk-val">${pts.toLocaleString()}</span><span class="rk-tip" role="tooltip">${esc(tip)}</span></button></li>`;
+    const pts = p.rp || 0, me = p.id === S.uid, w = Math.max(pts > 0 ? 1.5 : 0, pts / max * 100), tip = `#${i + 1} · ${p.name} · ${pts.toLocaleString()} player points · ${p.wins || 0}–${p.losses || 0} · ${tierOf(pts, p.id).name}`;
+    return `<li><button class="rk-row ${me ? 'me' : ''}" onclick="openProfile('${p.id}')" aria-label="${esc(tip)}. Open profile.">${rankBadge(i, photoOf(p.id) || p.photo)}<span class="rk-name">${esc(p.name)}${me ? ' <em>You</em>' : ''}<small>${p.wins || 0}–${p.losses || 0} · ${tierOf(pts, p.id).name}</small></span><span class="rk-track" aria-hidden="true"><i style="width:${w.toFixed(1)}%"></i></span><span class="rk-val">${pts.toLocaleString()}</span><span class="rk-tip" role="tooltip">${esc(tip)}</span></button></li>`;
   };
   const extra = myRank >= top.length ? `<li class="rk-gap" aria-hidden="true">···</li>${row(all[myRank], myRank)}` : '';
   return `<div class="sec"><h2>${esc(myCity())} rankings</h2><button class="link" onclick="go('play',{play:'players'})">Full list →</button></div><section class="card rankchart" aria-label="Top players in ${esc(myCity())} by player points"><div class="rk-head"><span class="label">Player · record</span><span class="label">Player points</span></div><ol class="rk">${top.map(row).join('')}${extra}</ol><p class="muted rk-foot">${myRank >= 0 ? `You’re <b>#${myRank + 1}</b> of ${all.length} in ${esc(myCity())}. ` : ''}Win confirmed games to earn player points.</p></section>`;
@@ -1387,7 +1391,7 @@ function playPlayers() {
   if (!src) return filters + '<div class="loading">Loading rankings…</div>';
   const rows = src.filter(p => ok(p.id)).map(p => ({ p, s: statsFor(p, period) })).filter(x => scope === 'city' || x.s.rp > 0 || x.p.id === S.uid)
     .sort((a, b) => b.s.rp - a.s.rp || a.p.name.localeCompare(b.p.name));
-  const row = ({ p, s }, i) => `<button class="lb-row ${p.id === S.uid ? 'me' : ''}" onclick="openProfile('${p.id}')">${rankBadge(i, photoOf(p.id) || p.photo)}<span style="min-width:0"><strong>${esc(p.name)}${p.id === S.uid ? ' · You' : ''}</strong><small>${scope === 'world' ? esc(p.city || '') + ' · ' : ''}${tierOf(p.rp || 0).name}</small></span><span class="pts">${s.rp.toLocaleString()}<small>${s.w}–${s.l}</small></span></button>`;
+  const row = ({ p, s }, i) => `<button class="lb-row ${p.id === S.uid ? 'me' : ''}" onclick="openProfile('${p.id}')">${rankBadge(i, photoOf(p.id) || p.photo)}<span style="min-width:0"><strong>${esc(p.name)}${p.id === S.uid ? ' · You' : ''}</strong><small>${scope === 'world' ? esc(p.city || '') + ' · ' : ''}${tierOf(p.rp || 0, p.id).name}</small></span><span class="pts">${s.rp.toLocaleString()}<small>${s.w}–${s.l}</small></span></button>`;
   const meIn = rows.some(x => x.p.id === S.uid), me = { p: { ...S.me, id: S.uid }, s: statsFor(S.me, period) };
   const extra = !meIn ? `<div class="rk-gap" aria-hidden="true">···</div>${row(me, null)}` : '';
   const note = period === 'season' ? `${SEASON.label} runs ${md(SEASON.start)} – ${md(new Date(SEASON.end - 864e5))}. Season points start over ${md(SEASON.end)}.` : 'All points since joining.';
@@ -2330,7 +2334,7 @@ const heightText = h => h ? `${Math.floor(h / 12)}′${h % 12}″` : '';
 const COURT_ART = '<svg viewBox="0 0 400 160" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><g fill="none" stroke="#fff" stroke-width="2" opacity=".22"><circle cx="200" cy="80" r="42"/><line x1="200" y1="0" x2="200" y2="160"/><rect x="0" y="40" width="70" height="80"/><rect x="330" y="40" width="70" height="80"/><path d="M0 18h40a90 90 0 0 1 0 124H0M400 18h-40a90 90 0 0 0 0 124h40"/></g></svg>';
 function pfHeader(p, me, buttons) {
   const rp = p.rp || 0, rank = pfRank(p), teams = pfTeams(p, me), cover = coverOf(p.id), photo = photoOf(p.id);
-  return `<section class="pf-head"><div class="pf-cover ${sportCls((p.sports || [])[0])} ${cover ? 'has-img' : ''}">${cover ? `<img src="${esc(cover)}" alt="${esc(p.name)}’s cover photo">` : COURT_ART}<span class="pf-tier">★ ${tierOf(rp).name}</span>${me ? `<button class="pf-edit-cover" onclick="changePhoto('cover')">${ic('camera')}<span>${cover ? 'Edit cover photo' : 'Add cover photo'}</span></button>` : ''}</div>
+  return `<section class="pf-head"><div class="pf-cover ${sportCls((p.sports || [])[0])} ${cover ? 'has-img' : ''}">${cover ? `<img src="${esc(cover)}" alt="${esc(p.name)}’s cover photo">` : COURT_ART}<span class="pf-tier">★ ${tierOf(rp, p.id).name}</span>${me ? `<button class="pf-edit-cover" onclick="changePhoto('cover')">${ic('camera')}<span>${cover ? 'Edit cover photo' : 'Add cover photo'}</span></button>` : ''}</div>
   <div class="pf-id"><div class="pf-pic-wrap">${avatar(p.name, 'pf-pic', photo)}${me ? `<button class="pf-pic-btn" aria-label="${photo ? 'Change' : 'Add'} profile picture" onclick="changePhoto('photo')">${ic('camera')}</button>` : ''}</div><h1>${esc(p.name)}</h1>
   ${p.bio ? `<p class="pf-bio">${esc(p.bio)}</p>` : me ? `<button class="link pf-bio-add" onclick="editMe()">＋ Add a bio</button>` : ''}
   <p class="pf-stats"><b>${rp.toLocaleString()}</b> player pts · <b>${p.wins || 0}–${p.losses || 0}</b> record${rank ? ` · <b>${rank}</b> in ${esc((p.city || '').split(',')[0])}` : ''}</p>
@@ -2416,7 +2420,7 @@ function pfDetails(p, me, extra = '') {
   ${p.schoolName ? row('⌂', `${p.school === 'In school' ? 'Goes to' : 'Plays for'} <b>${esc(p.schoolName)}</b>`) : p.school ? row('⌂', `<b>${esc(p.school)}</b>`) : ''}
   ${p.position ? row('◎', `Plays <b>${esc(p.position)}</b>`) : ''}
   ${p.heightIn || p.weightLb ? row('↕', [p.heightIn ? `<b>${heightText(p.heightIn)}</b> tall` : '', p.weightLb ? `<b>${p.weightLb} lb</b>` : ''].filter(Boolean).join(' · ')) : ''}
-  ${row('★', `<b>${tierOf(p.rp || 0).name}</b> · ${(p.rp || 0).toLocaleString()} player points${rank ? ` · ${rank} in the city` : ''}`)}
+  ${row('★', `<b>${tierOf(p.rp || 0, p.id).name}</b> · ${(p.rp || 0).toLocaleString()} player points${rank ? ` · ${rank} in the city` : ''}`)}
   ${teams.length ? row(ic('users'), `On ${teams.map(t => `<button class="link" onclick="openTeam('${t.id}')">${esc(t.name)}</button>`).join(', ')}`) : ''}
   ${joinedText(p) ? row(ic('today'), joinedText(p)) : ''}${extra}</section>`;
 }
