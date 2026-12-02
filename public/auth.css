@@ -77,9 +77,13 @@
 .rk-row.me .rk-n{color:var(--brand)}
 .rk-ph{position:relative;width:40px;height:40px;display:block}
 .rk-ph img{width:40px;height:40px;border-radius:50%;object-fit:cover;display:block;border:2px solid var(--surface)}
-.rk-ph b{position:absolute;left:-7px;top:-7px;min-width:21px;height:21px;padding:0 5px;border-radius:999px;display:grid;place-items:center;background:var(--ink);color:var(--surface);font:800 12px/1 var(--display);border:2px solid var(--surface);box-shadow:0 1px 3px #0003}
-.rk-row.me .rk-ph b{background:var(--brand);color:#fff}
 .rk-row.me .rk-ph img{border-color:var(--brand)}
+/* Rank numbers: old-English style (Pirata One), gold / silver / bronze */
+.rk-n b{display:inline-block;padding:.14em .1em;font:400 28px/1 'Pirata One',var(--display);background:var(--medal);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 1px 0 #0003)}
+.rk-n.gold{--medal:linear-gradient(160deg,#fff1a8 0%,#e8b923 38%,#a8740a 70%,#f3cf55 100%);--medal-ring:#c9971a}
+.rk-n.silver{--medal:linear-gradient(160deg,#ffffff 0%,#c7ced6 40%,#7d8893 72%,#dfe4e9 100%);--medal-ring:#9aa4ae}
+.rk-n.bronze{--medal:linear-gradient(160deg,#ffd2a8 0%,#cd7f32 40%,#8a4b17 72%,#e0a06a 100%);--medal-ring:#a8612a}
+.rk-ph b{position:absolute;left:-12px;top:-16px;font-size:32px;filter:drop-shadow(0 1px 0 #0009) drop-shadow(0 2px 3px #0006)}
 .rk-val{font:600 13px var(--mono);text-align:right;font-variant-numeric:tabular-nums}
 .rk-gap{text-align:center;color:var(--muted);letter-spacing:3px;padding:2px 0}
 .rk-foot{font-size:13px;margin-top:10px}
