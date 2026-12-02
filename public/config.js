@@ -5,12 +5,12 @@
 // keeping this config secret.
 // ─────────────────────────────────────────────────────────────
 export const firebaseConfig = {
-  apiKey: "PASTE_YOUR_API_KEY",
-  authDomain: "your-project.firebaseapp.com",
-  projectId: "your-project",
-  storageBucket: "your-project.appspot.com",
-  messagingSenderId: "000000000000",
-  appId: "1:000000000000:web:0000000000000000"
+  apiKey: "AIzaSyAG0BEddq_7XAO5qkkfF03mryW2FpseOtw",
+  authDomain: "nextmatch-9a6eb.firebaseapp.com",
+  projectId: "nextmatch-9a6eb",
+  storageBucket: "nextmatch-9a6eb.firebasestorage.app",
+  messagingSenderId: "585969198442",
+  appId: "1:585969198442:web:a791cfae565c71b8023113"
 };
 
 // Street map pictures for the Map tab (OpenStreetMap). Fine for a small app; if NextMatch gets busy,
