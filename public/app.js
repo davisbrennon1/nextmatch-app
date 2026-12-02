@@ -1654,56 +1654,93 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('#fab'))
 // Create post: a full page like Facebook and Instagram. Photos come from the in-app camera or your library.
 // Without photo/video storage turned on (FEATURES.uploads), photos are shrunk and saved with the post; videos need storage.
 // Result picture for posting after a game: final score, both sides with their profile pictures (or initials),
-// the winner in gold, the game mode, the place and the date. Drawn on a canvas and handed to Create post.
+// the winner highlighted, the game mode, the place and the date. Drawn on a canvas and handed to Create post.
+// Players pick a color theme and a layout under the picture in Create post; the last pick is remembered.
 const loadImg = src => new Promise(ok => { if (!src) return ok(null); const i = new Image(); i.onload = () => ok(i); i.onerror = () => ok(null); i.src = src });
-async function makeResultCard(r) {
+const CARD_THEMES = [
+  { id: 'ice', name: 'Ice', bg: ['#08223a', '#0d5a92', '#3fa9f5'], lines: 'rgba(255,255,255,.07)', ink: '#fff', sub: 'rgba(255,255,255,.75)', win: ['#fff1a8', '#f0c232', '#b37d0c', '#f7d76a'], winInk: '#3a2702', chip: 'rgba(255,255,255,.14)' },
+  { id: 'gold', name: 'Midnight Gold', bg: ['#050505', '#16130b', '#2b2414'], lines: 'rgba(240,194,50,.10)', ink: '#fff', sub: 'rgba(255,255,255,.65)', win: ['#fff1a8', '#f0c232', '#b37d0c', '#f7d76a'], winInk: '#2a1c00', chip: 'rgba(240,194,50,.16)' },
+  { id: 'hardwood', name: 'Hardwood', bg: ['#5a2d0c', '#a65a1f', '#d99150'], lines: 'rgba(255,255,255,.10)', ink: '#fff', sub: 'rgba(255,255,255,.8)', win: ['#ffffff', '#ffe7c2', '#ffc46b', '#ffffff'], winInk: '#5a2d0c', chip: 'rgba(0,0,0,.18)' },
+  { id: 'turf', name: 'Turf', bg: ['#06290f', '#0f5a24', '#2f9a48'], lines: 'rgba(255,255,255,.10)', ink: '#fff', sub: 'rgba(255,255,255,.78)', win: ['#f4ffb0', '#d7f23a', '#8fb310', '#e9ff7a'], winInk: '#1d2a00', chip: 'rgba(255,255,255,.14)' },
+  { id: 'fire', name: 'Fire', bg: ['#2a0505', '#8f1414', '#ff6a2b'], lines: 'rgba(255,255,255,.08)', ink: '#fff', sub: 'rgba(255,255,255,.78)', win: ['#fff6c7', '#ffd34d', '#ff9a1f', '#ffe27a'], winInk: '#3a0d00', chip: 'rgba(0,0,0,.2)' },
+  { id: 'clean', name: 'Clean White', bg: ['#ffffff', '#f2f6f9', '#e3ebf1'], lines: 'rgba(11,42,63,.06)', ink: '#0b2a3f', sub: 'rgba(11,42,63,.6)', win: ['#1a8cff', '#0d5a92', '#08223a', '#1a8cff'], winInk: '#fff', chip: 'rgba(11,42,63,.08)' },
+];
+const CARD_LAYOUTS = [{ id: 'split', name: 'Side by side' }, { id: 'stack', name: 'Winner on top' }, { id: 'score', name: 'Big score' }];
+function cardStyle() { try { return JSON.parse(localStorage.getItem('nm-card') || '{}') } catch { return {} } }
+async function makeResultCard(r, style = cardStyle()) {
+  const T = CARD_THEMES.find(t => t.id === style.theme) || CARD_THEMES[0], layout = CARD_LAYOUTS.some(l => l.id === style.layout) ? style.layout : 'split';
   const W = 1080, H = 1350, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d');
   try { await Promise.all(['900 100px "Big Shoulders Display"', 'italic 900 60px Figtree', '700 30px Figtree', '600 30px Figtree'].map(f => document.fonts.load(f))) } catch { }
   const flag = r.sport === 'Flag football';
-  // Background: deep winter blue with faint court lines.
-  const bg = g.createLinearGradient(0, 0, W * .4, H); bg.addColorStop(0, '#08223a'); bg.addColorStop(.55, '#0d5a92'); bg.addColorStop(1, '#3fa9f5');
+  const bg = g.createLinearGradient(0, 0, W * .4, H); T.bg.forEach((col, i) => bg.addColorStop(i / (T.bg.length - 1), col));
   g.fillStyle = bg; g.fillRect(0, 0, W, H);
-  g.save(); g.strokeStyle = 'rgba(255,255,255,.07)'; g.lineWidth = 6;
+  g.save(); g.strokeStyle = T.lines; g.lineWidth = 6;
   if (flag) { for (let y = 160; y < H; y += 130) { g.beginPath(); g.moveTo(40, y); g.lineTo(W - 40, y); g.stroke() } }
   else { g.strokeRect(40, 40, W - 80, H - 80); g.beginPath(); g.arc(W / 2, H / 2, 150, 0, 7); g.stroke(); g.beginPath(); g.moveTo(40, H / 2); g.lineTo(W - 40, H / 2); g.stroke(); g.strokeRect(W / 2 - 160, 40, 320, 380); g.strokeRect(W / 2 - 160, H - 420, 320, 380) }
   g.restore();
-  const text = (t, x, y, font, color = '#fff', align = 'center', max = 0) => { g.font = font; g.fillStyle = color; g.textAlign = align; g.textBaseline = 'alphabetic'; if (max) { while (g.measureText(t).width > max && t.length > 3) t = t.slice(0, -2).trimEnd() + '…' } g.fillText(t, x, y) };
-  const gold = (x0, y0, x1, y1) => { const gr = g.createLinearGradient(x0, y0, x1, y1); gr.addColorStop(0, '#fff1a8'); gr.addColorStop(.4, '#f0c232'); gr.addColorStop(.75, '#b37d0c'); gr.addColorStop(1, '#f7d76a'); return gr };
-  // Header
-  text('NextMatch', 70, 120, 'italic 900 58px Figtree', '#fff', 'left');
-  text('SPORTS & FITNESS', 74, 152, '700 18px Figtree', 'rgba(255,255,255,.7)', 'left');
+  // Long names shrink to fit (down to about 60% size) before they get cut off with "…".
+  const text = (t, x, y, font, color = T.ink, align = 'center', max = 0) => { g.font = font; g.fillStyle = color; g.textAlign = align; g.textBaseline = 'alphabetic'; if (max) { const m = font.match(/(\d+)px/), big = m ? +m[1] : 0; let px = big; while (g.measureText(t).width > max && px > big * .6) { px -= 2; g.font = font.replace(/\d+px/, px + 'px') } while (g.measureText(t).width > max && t.length > 3) t = t.slice(0, -2).trimEnd() + '…' } g.fillText(t, x, y) };
+  const winFill = (x0, y0, x1, y1) => { const gr = g.createLinearGradient(x0, y0, x1, y1); T.win.forEach((col, i) => gr.addColorStop([0, .4, .75, 1][i], col)); return gr };
+  const fade = T.id === 'clean' ? 'rgba(11,42,63,.4)' : 'rgba(255,255,255,.55)';
+  // Header (same on every layout)
+  text('NextMatch', 70, 120, 'italic 900 58px Figtree', T.ink, 'left');
+  text('SPORTS & FITNESS', 74, 152, '700 18px Figtree', T.sub, 'left');
   const tag = `${flag ? '🏈' : '🏀'}  ${r.format} ${flag ? 'FLAG' : 'HOOPS'}`.toUpperCase(); g.font = '700 30px Figtree'; const tw = g.measureText(tag).width + 48;
-  g.fillStyle = 'rgba(255,255,255,.14)'; g.beginPath(); g.roundRect(W - 70 - tw, 82, tw, 58, 29); g.fill(); text(tag, W - 70 - tw / 2, 122, '700 30px Figtree');
-  text('FINAL', W / 2, 300, '900 130px "Big Shoulders Display"');
-  if (r.mode) text(r.mode, W / 2, 356, '600 34px Figtree', 'rgba(255,255,255,.82)', 'center', 900);
-  // The two sides
+  g.fillStyle = T.chip; g.beginPath(); g.roundRect(W - 70 - tw, 82, tw, 58, 29); g.fill(); text(tag, W - 70 - tw / 2, 122, '700 30px Figtree');
   const win = r.hs === r.as ? '' : r.hs > r.as ? 'h' : 'a';
+  const sideOf2 = k => ({ k, ids: (k === 'h' ? r.homeIds : r.awayIds).slice(0, 3), name: k === 'h' ? r.home : r.away, score: k === 'h' ? r.hs : r.as, won: win === k, lost: !!win && win !== k });
   const AVC = ['#2f6fb3', '#7a4bc4', '#c2493d', '#1f8a70', '#c27a12', '#3d5a80'];
-  const side = async (k, cx) => {
-    const ids = (k === 'h' ? r.homeIds : r.awayIds).slice(0, 3), name = k === 'h' ? r.home : r.away, score = k === 'h' ? r.hs : r.as, won = win === k, lost = win && !won;
-    const items = ids.length ? ids.map(u => ({ n: nameOf(u), ph: photoOf(u) })) : [{ n: name, ph: '' }];
-    const rad = items.length === 1 ? 108 : 78, gap = rad * 1.25, y = 560, x0 = cx - (items.length - 1) * gap / 2;
-    const imgs = await Promise.all(items.map(it => loadImg(it.ph)));
+  // Profile pictures (or initials) for a side, centered on cx, cy.
+  const faces = async (s, cx, cy, big) => {
+    const items = s.ids.length ? s.ids.map(u => ({ n: nameOf(u), ph: photoOf(u) })) : [{ n: s.name, ph: '' }];
+    const rad = items.length === 1 ? big : big * .72, gap = rad * 1.25, x0 = cx - (items.length - 1) * gap / 2, imgs = await Promise.all(items.map(it => loadImg(it.ph)));
     for (let i = items.length - 1; i >= 0; i--) {
-      const x = x0 + i * gap; g.save(); g.beginPath(); g.arc(x, y, rad + 8, 0, 7); g.fillStyle = won ? gold(x - rad, y - rad, x + rad, y + rad) : 'rgba(255,255,255,.85)'; g.fill();
-      g.beginPath(); g.arc(x, y, rad, 0, 7); g.clip();
-      if (imgs[i]) { const im = imgs[i], s = Math.max(rad * 2 / im.width, rad * 2 / im.height); g.drawImage(im, x - im.width * s / 2, y - im.height * s / 2, im.width * s, im.height * s) }
-      else { g.fillStyle = AVC[[...items[i].n].reduce((a, ch) => a + ch.charCodeAt(0), 0) % AVC.length]; g.fillRect(x - rad, y - rad, rad * 2, rad * 2); text(items[i].n.split(/\s+/).map(w => w[0] || '').join('').slice(0, 2).toUpperCase(), x, y + rad * .36, `900 ${rad}px "Big Shoulders Display"`) }
-      if (lost) { g.fillStyle = 'rgba(8,34,58,.35)'; g.fillRect(x - rad, y - rad, rad * 2, rad * 2) }
+      const x = x0 + i * gap; g.save(); g.beginPath(); g.arc(x, cy, rad + 8, 0, 7); g.fillStyle = s.won ? winFill(x - rad, cy - rad, x + rad, cy + rad) : T.id === 'clean' ? '#fff' : 'rgba(255,255,255,.85)'; g.fill();
+      g.beginPath(); g.arc(x, cy, rad, 0, 7); g.clip();
+      if (imgs[i]) { const im = imgs[i], k = Math.max(rad * 2 / im.width, rad * 2 / im.height); g.drawImage(im, x - im.width * k / 2, cy - im.height * k / 2, im.width * k, im.height * k) }
+      else { g.fillStyle = AVC[[...items[i].n].reduce((a, ch) => a + ch.charCodeAt(0), 0) % AVC.length]; g.fillRect(x - rad, cy - rad, rad * 2, rad * 2); text(items[i].n.split(/\s+/).map(w => w[0] || '').join('').slice(0, 2).toUpperCase(), x, cy + rad * .36, `900 ${rad}px "Big Shoulders Display"`, '#fff') }
+      if (s.lost) { g.fillStyle = 'rgba(0,0,0,.3)'; g.fillRect(x - rad, cy - rad, rad * 2, rad * 2) }
       g.restore();
     }
-    if (won) { g.font = '800 30px Figtree'; const lw = g.measureText('WINNER').width + 50; g.fillStyle = gold(cx - lw / 2, 0, cx + lw / 2, 0); g.beginPath(); g.roundRect(cx - lw / 2, y - rad - 66, lw, 52, 26); g.fill(); text('WINNER', cx, y - rad - 29, '800 30px Figtree', '#3a2702') }
-    text(name.toUpperCase(), cx, 760, '900 56px "Big Shoulders Display"', lost ? 'rgba(255,255,255,.7)' : '#fff', 'center', 440);
-    g.font = '900 250px "Big Shoulders Display"'; g.textAlign = 'center'; g.fillStyle = won ? gold(cx - 120, 790, cx + 120, 1010) : lost ? 'rgba(255,255,255,.55)' : '#fff';
-    g.shadowColor = 'rgba(0,0,0,.25)'; g.shadowBlur = 18; g.fillText(String(score), cx, 1010); g.shadowBlur = 0;
+    return rad;
   };
-  await side('h', W * .27); await side('a', W * .73);
-  text('–', W / 2, 960, '900 120px "Big Shoulders Display"', 'rgba(255,255,255,.6)');
+  const badge = (cx, y) => { g.font = '800 30px Figtree'; const lw = g.measureText('WINNER').width + 50; g.fillStyle = winFill(cx - lw / 2, 0, cx + lw / 2, 0); g.beginPath(); g.roundRect(cx - lw / 2, y, lw, 52, 26); g.fill(); text('WINNER', cx, y + 37, '800 30px Figtree', T.winInk) };
+  const score = (s, x, y, size, align = 'center') => { g.font = `900 ${size}px "Big Shoulders Display"`; g.textAlign = align; g.fillStyle = s.won ? winFill(x - size / 2, y - size * .8, x + size / 2, y) : s.lost ? fade : T.ink; g.shadowColor = 'rgba(0,0,0,.25)'; g.shadowBlur = T.id === 'clean' ? 0 : 18; g.fillText(String(s.score), x, y); g.shadowBlur = 0 };
+  const H2 = sideOf2('h'), A2 = sideOf2('a');
+  if (layout === 'split') {
+    text('FINAL', W / 2, 300, '900 130px "Big Shoulders Display"');
+    if (r.mode) text(r.mode, W / 2, 356, '600 34px Figtree', T.sub, 'center', 900);
+    for (const [s, cx] of [[H2, W * .27], [A2, W * .73]]) {
+      const rad = await faces(s, cx, 560, 108); if (s.won) badge(cx, 560 - rad - 66);
+      text(s.name.toUpperCase(), cx, 760, '900 56px "Big Shoulders Display"', s.lost ? fade : T.ink, 'center', 440);
+      score(s, cx, 1010, 250);
+    }
+    text('–', W / 2, 960, '900 120px "Big Shoulders Display"', fade);
+  } else if (layout === 'stack') {
+    // Winner on top, big; the other side underneath, smaller. A tie keeps home first.
+    const [top, bot] = win === 'a' ? [A2, H2] : [H2, A2];
+    text('FINAL', 70, 290, '900 110px "Big Shoulders Display"', T.ink, 'left');
+    if (r.mode) text(r.mode, 70, 340, '600 32px Figtree', T.sub, 'left', 900);
+    g.fillStyle = T.chip; g.beginPath(); g.roundRect(60, 400, W - 120, 330, 40); g.fill();
+    await faces(top, 210, 565, 110); if (top.won) badge(210, 420);
+    text(top.name.toUpperCase(), 360, 560, '900 64px "Big Shoulders Display"', T.ink, 'left', 420);
+    text(top.won ? 'Wins the game' : 'Final', 360, 615, '700 30px Figtree', T.sub, 'left');
+    score(top, W - 100, 650, 230, 'right');
+    await faces(bot, 210, 900, 82);
+    text(bot.name.toUpperCase(), 340, 910, '900 54px "Big Shoulders Display"', bot.lost ? fade : T.ink, 'left', 440);
+    score(bot, W - 100, 960, 170, 'right');
+  } else {
+    // Big score across the middle, small pictures above each number.
+    text('FINAL', W / 2, 270, '900 90px "Big Shoulders Display"');
+    if (r.mode) text(r.mode, W / 2, 322, '600 32px Figtree', T.sub, 'center', 900);
+    for (const [s, cx] of [[H2, W * .27], [A2, W * .73]]) { const rad = await faces(s, cx, 470, 72); if (s.won) badge(cx, 470 - rad - 62); score(s, cx, 860, 340); text(s.name.toUpperCase(), cx, 950, '900 50px "Big Shoulders Display"', s.lost ? fade : T.ink, 'center', 440) }
+    text('–', W / 2, 780, '900 140px "Big Shoulders Display"', fade);
+  }
   // Footer
   const when = r.when || new Date(), line = [r.venue, when.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })].filter(Boolean).join('  ·  ');
-  g.fillStyle = 'rgba(255,255,255,.25)'; g.fillRect(70, 1130, W - 140, 2);
-  text(line, W / 2, 1200, '600 34px Figtree', '#fff', 'center', W - 140);
-  text('PLAYED ON NEXTMATCH', W / 2, 1262, '700 24px Figtree', 'rgba(255,255,255,.7)');
+  g.fillStyle = T.id === 'clean' ? 'rgba(11,42,63,.15)' : 'rgba(255,255,255,.25)'; g.fillRect(70, 1130, W - 140, 2);
+  text(line, W / 2, 1200, '600 34px Figtree', T.ink, 'center', W - 140);
+  text('PLAYED ON NEXTMATCH', W / 2, 1262, '700 24px Figtree', T.sub);
   const blob = await new Promise(ok => c.toBlob(ok, 'image/jpeg', .92));
   return new File([blob], 'nextmatch-final.jpg', { type: 'image/jpeg' });
 }
@@ -1711,7 +1748,7 @@ async function makeResultCard(r) {
 async function shareResult(r) {
   toast('Making your result picture…');
   let file = null; try { file = await makeResultCard(r) } catch (e) { console.error(e) }
-  newPost('Highlight', `${r.home} ${r.hs}, ${r.away} ${r.as}${r.mode ? ' · ' + r.mode : ''}`, file);
+  newPost('Highlight', `${r.home} ${r.hs}, ${r.away} ${r.as}${r.mode ? ' · ' + r.mode : ''}`, file, file ? r : null);
 }
 function shareFromSB() {
   const r = { sport: G.sport, format: G.format, mode: G.mode?.name || '', home: G.home, away: G.away, hs: G.hs, as: G.as, homeIds: G.roster?.h || [], awayIds: G.roster?.a || [], venue: G.venue === 'Practice' ? '' : G.venue, when: new Date() };
@@ -1721,7 +1758,7 @@ function shareGame(id) {
   const g = getGame(id); if (!g?.final) return; closeSheet();
   shareResult({ sport: g.sport, format: g.format, mode: modeById(g.mode)?.name || '', home: sideName(g, 'home'), away: sideName(g, 'away'), hs: g.final.home, as: g.final.away, homeIds: g.homeTeamId ? [] : g.home || [], awayIds: g.awayTeamId ? [] : g.away || [], venue: g.venue, when: toDate(g.when) });
 }
-function newPost(kind = 'Highlight', prefill = '', file0 = null) {
+function newPost(kind = 'Highlight', prefill = '', file0 = null, result = null) {
   let media = null; // { file, url, type }
   const sport0 = (S.me.sports || ['Basketball'])[0] === 'Flag football' ? 'Flag football' : 'Basketball';
   sheet(`<form id="np" class="np"><div class="pg-top np-top"><button type="button" class="sp-back" aria-label="Back" onclick="closeSheet()">‹</button><h2>${kind === 'Training' ? 'Log a workout' : 'Create post'}</h2><button class="btn btn-primary btn-sm" id="npgo">Post</button></div>
@@ -1744,6 +1781,26 @@ function newPost(kind = 'Highlight', prefill = '', file0 = null) {
   $('#np-cam').onclick = () => openCamera(setMedia);
   $('#np-lib').onclick = () => pickFile('image/*,video/*', false, f => openEditor(f, setMedia));
   if (file0) setMedia(file0); // e.g. the result picture after a game
+  // Result picture: pick a color theme and a layout right under it; it redraws on each tap.
+  if (result) {
+    $('#np-media').insertAdjacentHTML('afterend', '<div class="np-style" id="np-style"></div>');
+    let busy = false;
+    const drawPicker = () => {
+      const st = cardStyle(), th = st.theme || 'ice', ly = st.layout || 'split', box = $('#np-style'); if (!box) return;
+      box.hidden = !media;
+      box.innerHTML = `<div class="pg-h">Picture style</div><div class="np-themes" role="radiogroup" aria-label="Color theme">${CARD_THEMES.map(t => `<button type="button" class="np-theme ${t.id === th ? 'on' : ''}" aria-pressed="${t.id === th}" data-th="${t.id}"><i style="background:linear-gradient(135deg,${t.bg.join(',')})"><em style="background:linear-gradient(135deg,${t.win.join(',')})"></em></i><span>${t.name}</span></button>`).join('')}</div>
+      <div class="bubs" role="radiogroup" aria-label="Layout" style="margin-top:10px">${CARD_LAYOUTS.map(l => `<button type="button" class="bub sm ${l.id === ly ? 'on' : ''}" aria-pressed="${l.id === ly}" data-ly="${l.id}">${l.name}</button>`).join('')}</div>`;
+    };
+    $('#np-style').onclick = async e => {
+      const b = e.target.closest('[data-th],[data-ly]'); if (!b || busy) return;
+      const st = { ...cardStyle(), ...(b.dataset.th ? { theme: b.dataset.th } : { layout: b.dataset.ly }) };
+      try { localStorage.setItem('nm-card', JSON.stringify(st)) } catch { }
+      busy = true; drawPicker(); $('#np-style').classList.add('busy');
+      try { setMedia(await makeResultCard(result, st)) } catch (x) { console.error(x) } finally { busy = false; $('#np-style')?.classList.remove('busy'); drawPicker() }
+    };
+    drawPicker();
+    $('#np-media').addEventListener('click', e => { if (e.target.closest('.np-x')) setTimeout(drawPicker, 0) });
+  }
   $('#np').onsubmit = async e => {
     e.preventDefault(); const cap = $('#npc').value.trim(), err = $('#nperr'), f = media?.file;
     const fail = t => { err.hidden = false; err.textContent = t; $('#npgo').disabled = false; $('#npgo').textContent = 'Post' };
@@ -2745,4 +2802,4 @@ $('#citybtn').onclick = () => openCityPicker();
 let wide = window.innerWidth >= 960; window.addEventListener('resize', () => { if (wide !== (window.innerWidth >= 960)) { wide = !wide; render() } });
 
 // Inline onclick handlers in the templates call these.
-Object.assign(window, { vidSound, shareFromSB, shareGame, openEditor, confirmPlace, practiceSetup, practicePick, practiceStart, toggleInboxWho, switchInbox, openChat, messageTeam, sendMedia, openQuickChallenge, openCamera, changePhoto, removePhoto, setBracket, pickWinner, togglePaid, togglePrizePaid, mapFilter, openPlace, addPlace, placeMenu, photoMenu, deletePhoto, deletePlace, pfTab, closeCreate, openSettings, openCityPicker, openSearch, closeSearch, pickPlayer, pickTeam, pickPlace, pickRecent, removeRecent, clearRecents, SEARCH, acceptChallenge, declineChallenge, createLeague, openLeague, enterLeague, approveEntry, declineEntry, shareLeague, addKid, approveKid, removeKid, go, render, S, routeTo, setCity, pickScorer, cancelPick, openCreate, openGame, joinGame, leaveGame, cancelGame, postGame, respond, newPost, doWorkout, like, deletePost, share, openComments, delComment, follow, openReels, closeOverlay, editMe, doSignOut, openProfile, openThread, startGame, clockToggle, addPts, undoPts, nextPer, finish, closeSB, reopenSB, submitFromSB, closeSheet, interest, createTeam, openTeam, requestJoin, cancelRequest, approve, decline, removeMember, leaveTeam, renameTeam, shareTeam, openNotifs, clearNotifs, enablePush, moreMenu, reportSheet, blockSheet, unblock, manageBlocked });
+Object.assign(window, { makeResultCard, CARD_THEMES, vidSound, shareFromSB, shareGame, openEditor, confirmPlace, practiceSetup, practicePick, practiceStart, toggleInboxWho, switchInbox, openChat, messageTeam, sendMedia, openQuickChallenge, openCamera, changePhoto, removePhoto, setBracket, pickWinner, togglePaid, togglePrizePaid, mapFilter, openPlace, addPlace, placeMenu, photoMenu, deletePhoto, deletePlace, pfTab, closeCreate, openSettings, openCityPicker, openSearch, closeSearch, pickPlayer, pickTeam, pickPlace, pickRecent, removeRecent, clearRecents, SEARCH, acceptChallenge, declineChallenge, createLeague, openLeague, enterLeague, approveEntry, declineEntry, shareLeague, addKid, approveKid, removeKid, go, render, S, routeTo, setCity, pickScorer, cancelPick, openCreate, openGame, joinGame, leaveGame, cancelGame, postGame, respond, newPost, doWorkout, like, deletePost, share, openComments, delComment, follow, openReels, closeOverlay, editMe, doSignOut, openProfile, openThread, startGame, clockToggle, addPts, undoPts, nextPer, finish, closeSB, reopenSB, submitFromSB, closeSheet, interest, createTeam, openTeam, requestJoin, cancelRequest, approve, decline, removeMember, leaveTeam, renameTeam, shareTeam, openNotifs, clearNotifs, enablePush, moreMenu, reportSheet, blockSheet, unblock, manageBlocked });
