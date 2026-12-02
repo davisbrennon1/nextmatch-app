@@ -882,10 +882,12 @@ body.in-chat .wrap{padding:0;max-width:none}
 .compose-cam svg{width:20px;height:20px}
 
 /* ---------- Home-screen gap ----------
-   --vgap is set by the small script in index.html only on the iPhone home-screen app, when iOS makes the page shorter
-   than the screen. Full-screen layers and the bottom bar reach down by that much so they sit at the real bottom. */
-:root{--vgap:0px}
-.spage,.sheet-back,.sb,.reels,.onb,.court-lines,.snow,.fab,.cam,.ed,.chat-page{bottom:calc(0px - var(--vgap))}
-.tabbar{bottom:calc(0px - var(--vgap))}
-.toast{bottom:calc(100px + env(safe-area-inset-bottom,0px) - var(--vgap))}
-@media (min-width:960px){.tabbar{bottom:0}}
+   Some iPhones (home-screen app) stop drawing the page a little above the real bottom of the screen, and fill the
+   rest with the page's background color. The script in index.html adds the class "vgap" when that happens. Then the
+   home-swipe space is already outside the page, so the bottom bar drops its extra bottom padding and sits at the
+   bottom, and the leftover strip is painted the bar's color so the two look like one piece. */
+html.vgap{background:var(--surface)}
+html.vgap:has(#gate:not([hidden])){background:#8fd2f5}
+html.vgap:has(.cam),html.vgap:has(.ed),html.vgap:has(.reels){background:#000}
+html.vgap .app{padding-bottom:86px}
+@media (max-width:959px){html.vgap .tabbar{padding-bottom:6px}}
