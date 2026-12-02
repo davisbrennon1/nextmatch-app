@@ -54,10 +54,19 @@ show in every avatar. Cover photos are bigger, so they live in `covers/{uid}` an
 profile opens. Both are shrunk on the phone (`decodeImage`/`encodeImage` in app.js), shown right away,
 and saved in the background. Court and field pictures upload the same way (`startPhotoUpload`).
 
+## Messages
+
+Instagram-style inbox (`messages()`), and each chat is its own page (`chatPage()`, tab `chat`). Chat kinds:
+one-to-one `conversations`, team chat `teams/{id}/messages`, tournament/season group chat
+`leagues/{id}/messages` (members = `staff` + `players`, which the server keeps in sync), and chats
+between a player and a team `teamInbox/{teamId}_{uid}` (the captain answers as the team; switch with
+the name ▾ menu). Pin / mute / delete are `pinnedChats`, `mutedChats`, `hiddenChats` on the user's
+document; green dots use `lastActive` (updated every minute while the app is open).
+
 ## Checks before saving to GitHub
 
 - `node --check public/app.js`
-- `npm test` runs 235 security-rule checks and 53 server-code checks (needs Java and
+- `npm test` runs 258 security-rule checks and 55 server-code checks (needs Java and
   `npm install` in the root and in `functions/`). GitHub Actions runs the same on every push.
 - Pushing to `main` publishes the live site once the owner has finished the README's
   "Automatic publishing" setup. Server code is published by hand: `firebase deploy --only functions`.

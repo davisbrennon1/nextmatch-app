@@ -146,6 +146,13 @@ const [st1, st2] = [await read('leagues/L1/standings/t1'), await read('leagues/L
 check('standings updated', st1?.wins === 1 && st1.pf === 21 && st1.pa === 18 && st2?.losses === 1 && st2.pf === 18, JSON.stringify({ st1, st2 }));
 const [sa, sb] = [await read('leagues/L1/stats/alice'), await read('leagues/L1/stats/bob')];
 check('season stats per player', sa?.rp === 115 && sa.scored === 15 && sa.wins === 1 && sa.youth === false && sa.teamName === 'Eastside' && sb?.rp === 18 && sb.losses === 1, JSON.stringify({ sa, sb }));
+console.log('— Tournament group chat members');
+await admin(db => updateDoc(doc(db, 'leagues/L1'), { teamIds: ['t1', 't2'], teamNames: { t1: 'Eastside', t2: 'North Loop' } }));
+const pl1 = await waitFor(async () => { const l = await read('leagues/L1'); return l.players?.includes('bob') && l.players });
+check('players list includes everyone on its teams and the organizer', !!pl1 && ['alice', 'bob', 'dave'].every(u => pl1.includes(u)), JSON.stringify(pl1));
+await admin(db => updateDoc(doc(db, 'teams/t2'), { members: ['bob', 'erin'] }));
+check('a new teammate joins the group chat', !!(await waitFor(async () => (await read('leagues/L1')).players?.includes('erin'))));
+
 console.log('— Youth season');
 await admin(async db => {
   await setDoc(doc(db, 'leagues/LY'), { type: 'season', division: 'youth', ageGroup: '12U', sport: 'Football', format: '11v11', name: 'Austin Youth Football 12U', city: 'Austin, TX', organizerUid: 'carol', organizerName: 'Carol', teamIds: ['y1', 'y2'], teamNames: { y1: 'Eagles', y2: 'Panthers' }, staff: ['carol', 'dave', 'erin'] });

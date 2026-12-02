@@ -33,7 +33,17 @@ service cloud.firestore {
         && data().get('schoolName', '') is string && data().get('schoolName', '').size() <= 60
         && data().get('position', '') is string && data().get('position', '').size() <= 60
         && (data().get('heightIn', null) == null || (data().heightIn is int && data().heightIn >= 48 && data().heightIn <= 96))
-        && (data().get('weightLb', null) == null || (data().weightLb is int && data().weightLb >= 60 && data().weightLb <= 450));
+        && (data().get('weightLb', null) == null || (data().weightLb is int && data().weightLb >= 60 && data().weightLb <= 450))
+        // Inbox settings: pinned and muted chats, and chats deleted from your list (with when).
+        && data().get('pinnedChats', []) is list && data().get('pinnedChats', []).size() <= 20
+        && data().get('mutedChats', []) is list && data().get('mutedChats', []).size() <= 100
+        && data().get('hiddenChats', {}) is map && data().get('hiddenChats', {}).size() <= 200;
+    }
+    // A chat message: text, or a photo shrunk on the phone, or both.
+    function chatBodyOk() {
+      return str(data().get('text', ''), 0, 1000)
+        && (!('image' in data()) || (data().image is string && data().image.size() < 300000 && data().image.matches('data:image/jpeg;base64,[A-Za-z0-9+/=]+')))
+        && (data().get('text', '').size() > 0 || 'image' in data());
     }
     function ageGroups() { return ['6U', '8U', '10U', '12U', '14U', 'High school']; }
 
@@ -49,7 +59,9 @@ service cloud.firestore {
         && data().adult == true
         && schoolOk();
       allow update: if isMe(uid)
-        && changedOnly(['name', 'city', 'sports', 'school', 'tournamentInterest', 'photo', 'bio', 'schoolName', 'position', 'heightIn', 'weightLb'])
+        && changedOnly(['name', 'city', 'sports', 'school', 'tournamentInterest', 'photo', 'bio', 'schoolName', 'position', 'heightIn', 'weightLb', 'pinnedChats', 'mutedChats', 'hiddenChats', 'lastActive'])
+        // "On the app now": only ever the current time.
+        && (!data().diff(resource.data).affectedKeys().hasAny(['lastActive']) || data().lastActive == request.time)
         && schoolOk() && aboutOk()
         && str(data().name, 2, 40)
         && str(data().city, 2, 40)
@@ -123,8 +135,8 @@ service cloud.firestore {
       match /messages/{mid} {
         allow read: if signedIn() && me() in teamDoc(tid).members;
         allow create: if signedIn() && me() in teamDoc(tid).members
-          && data().keys().hasOnly(['uid', 'name', 'text', 'at'])
-          && data().uid == me() && str(data().name, 1, 40) && str(data().text, 1, 1000);
+          && data().keys().hasOnly(['uid', 'name', 'text', 'at', 'image'])
+          && data().uid == me() && str(data().name, 1, 40) && chatBodyOk();
       }
       // Kid players on youth teams: added by a parent, approved by a coach.
       // Only the team's coaches and the kid's own parent can see them.
@@ -189,6 +201,15 @@ service cloud.firestore {
           || (removed('teamIds') == [data().lastChange].toSet() && added('teamIds').size() == 0 && added('staff').size() == 0));
       allow delete: if signedIn() && organizer() && resource.data.teamIds.size() == 0;
 
+      // Group chat for everyone in a season or tournament: the organizer, captains (staff) and every
+      // player on its teams ("players", kept up to date by the server).
+      match /messages/{mid} {
+        function inLeague() { return signedIn() && (me() in leagueDoc(lid).staff || me() in leagueDoc(lid).get('players', [])); }
+        allow read: if inLeague();
+        allow create: if inLeague()
+          && data().keys().hasOnly(['uid', 'name', 'text', 'at', 'image'])
+          && data().uid == me() && str(data().name, 1, 40) && chatBodyOk() && data().at == request.time;
+      }
       match /entries/{teamId} {
         allow read: if signedIn() && (leagueDoc(lid).organizerUid == me() || teamDoc(teamId).captainUid == me());
         allow create: if signedIn() && teamDoc(teamId).captainUid == me()
@@ -290,6 +311,29 @@ service cloud.firestore {
           && inGame(otherSide(resource.data.report.side)))
       );
       allow delete: if signedIn() && resource.data.hostUid == me() && resource.data.status == 'open';
+    }
+
+    // ───────── Chats between a player and a team (the team's captain answers) ─────────
+    // The id is "<teamId>_<playerUid>". Only that player and the team's captain can see it.
+    match /teamInbox/{cid} {
+      function party(d) { return signedIn() && (d.uid == me() || teamDoc(d.teamId).captainUid == me()); }
+      allow read: if party(resource.data);
+      allow create: if party(data())
+        && data().keys().hasOnly(['teamId', 'uid', 'teamName', 'name', 'last', 'lastUid', 'updatedAt'])
+        && cid == data().teamId + '_' + data().uid
+        && exists(/databases/$(database)/documents/teams/$(data().teamId))
+        && str(data().teamName, 1, 40) && str(data().name, 1, 40)
+        && data().lastUid == me() && str(data().last, 1, 120);
+      allow update: if party(resource.data)
+        && changedOnly(['last', 'lastUid', 'updatedAt', 'teamName', 'name'])
+        && data().lastUid == me() && str(data().last, 1, 120);
+      match /messages/{mid} {
+        function inChat() { return party(get(/databases/$(database)/documents/teamInbox/$(cid)).data); }
+        allow read: if inChat();
+        allow create: if inChat()
+          && data().keys().hasOnly(['uid', 'name', 'text', 'at', 'image'])
+          && data().uid == me() && str(data().name, 1, 40) && chatBodyOk();
+      }
     }
 
     // ───────── Cover photos (kept apart from the player record so player lists stay small) ─────────
@@ -395,9 +439,13 @@ service cloud.firestore {
       match /messages/{mid} {
         allow read: if inConvo();
         allow create: if inConvo() && !blockedBy(other())
-          && data().keys().hasOnly(['uid', 'text', 'at'])
+          && data().keys().hasOnly(['uid', 'text', 'at', 'image', 'video'])
           && data().uid == me()
-          && str(data().text, 1, 1000);
+          && str(data().get('text', ''), 0, 1000)
+          // A photo (shrunk on the phone) or a video from the app's own storage, or just text.
+          && (!('image' in data()) || (data().image is string && data().image.size() < 300000 && data().image.matches('data:image/jpeg;base64,[A-Za-z0-9+/=]+')))
+          && (!('video' in data()) || (data().video is string && data().video.matches('https://firebasestorage[.]googleapis[.]com/.*')))
+          && (data().get('text', '').size() > 0 || 'image' in data() || 'video' in data());
       }
     }
 

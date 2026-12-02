@@ -173,7 +173,34 @@ async function onLeagueEntry(lid, teamId, e) {
   const l = await db().doc(`leagues/${lid}`).get(); if (!l.exists) return;
   await notify([l.data().organizerUid], { type: 'team', title: `${e.teamName} wants to enter ${l.data().name}`, body: `${e.captainName} asked. Open the ${l.data().type} to approve.`, link: `league/${lid}` });
 }
+// Everyone in a season or tournament (organizer + every player on its teams), for its group chat.
+async function syncLeaguePlayers(lid, league) {
+  const l = league || (await db().doc(`leagues/${lid}`).get()).data(); if (!l) return;
+  const teams = await Promise.all((l.teamIds || []).map(t => db().doc(`teams/${t}`).get()));
+  const players = [...new Set([l.organizerUid, ...teams.flatMap(t => t.exists ? t.data().members || [] : [])])].filter(Boolean).sort();
+  if (JSON.stringify(players) !== JSON.stringify([...(l.players || [])].sort())) await db().doc(`leagues/${lid}`).update({ players });
+}
+async function onTeamUpdated(tid, before, after) {
+  if (JSON.stringify(before.members || []) === JSON.stringify(after.members || [])) return;
+  const q = await db().collection('leagues').where('teamIds', 'array-contains', tid).get();
+  for (const d of q.docs) await syncLeaguePlayers(d.id, d.data());
+}
+async function onLeagueMessage(lid, m) {
+  const l = (await db().doc(`leagues/${lid}`).get()).data(); if (!l) return;
+  const to = [...new Set([...(l.players || []), ...(l.staff || [])])].filter(u => u !== m.uid);
+  const muted = await Promise.all(to.map(async u => ((await db().doc(`users/${u}`).get()).data()?.mutedChats || []).includes(lid)));
+  await pushTo(to.filter((u, i) => !muted[i]), { title: l.name, body: `${m.name}: ${m.text ? m.text.slice(0, 120) : '📷 Photo'}`, link: `league/${lid}` });
+}
+async function onTeamInboxMessage(cid, m) {
+  const c = (await db().doc(`teamInbox/${cid}`).get()).data(); if (!c) return;
+  const team = (await db().doc(`teams/${c.teamId}`).get()).data(); if (!team) return;
+  const to = m.uid === c.uid ? team.captainUid : c.uid;
+  if (((await db().doc(`users/${to}`).get()).data()?.mutedChats || []).includes(cid)) return;
+  await pushTo([to], { title: m.uid === c.uid ? `${c.name} → ${team.name}` : team.name, body: m.text ? m.text.slice(0, 140) : '📷 Sent a photo', link: 'messages' });
+}
+
 async function onLeagueUpdated(lid, before, after) {
+  if (JSON.stringify(before.teamIds || []) !== JSON.stringify(after.teamIds || []) || !after.players) await syncLeaguePlayers(lid, after);
   const added = (after.teamIds || []).filter(t => !(before.teamIds || []).includes(t));
   for (const t of added) {
     const team = await db().doc(`teams/${t}`).get(); if (!team.exists) continue;
@@ -188,7 +215,9 @@ async function onKidAdded(tid, kidId, k) {
 async function onDirectMessage(cid, m) {
   const [a, b] = cid.split('_'), to = m.uid === a ? b : a;
   if ((await db().doc(`users/${to}/blocked/${m.uid}`).get()).exists) return;
-  await pushTo([to], { title: await nameOf(m.uid), body: m.text.slice(0, 140), link: `chat/${m.uid}` });
+  // Muted chats don't send phone alerts.
+  if (((await db().doc(`users/${to}`).get()).data()?.mutedChats || []).includes(cid)) return;
+  await pushTo([to], { title: await nameOf(m.uid), body: m.text ? m.text.slice(0, 140) : m.video ? '🎥 Sent a video' : '📷 Sent a photo', link: `chat/${m.uid}` });
 }
 
 async function onTeamMessage(tid, m) {
@@ -227,4 +256,4 @@ async function sendReminders(now = new Date()) {
   return sent;
 }
 
-module.exports = { onGameCreated, onLeagueEntry, onLeagueUpdated, onKidAdded, WIN_POINTS, earnedFor, splitResult, seasonKey, awardResult, onGameUpdated, onDirectMessage, onTeamMessage, onTeamRequest, onReport, sendReminders, notify };
+module.exports = { syncLeaguePlayers, onTeamUpdated, onLeagueMessage, onTeamInboxMessage, onGameCreated, onLeagueEntry, onLeagueUpdated, onKidAdded, WIN_POINTS, earnedFor, splitResult, seasonKey, awardResult, onGameUpdated, onDirectMessage, onTeamMessage, onTeamRequest, onReport, sendReminders, notify };

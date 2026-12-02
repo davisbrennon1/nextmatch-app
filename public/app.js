@@ -136,7 +136,7 @@ const S = {
   uid: null, me: null, tab: 'today', play: 'games', feed: 'all', sport: 'All', fmt: 'All',
   games: [], posts: [], players: [], convos: [], following: new Set(), workouts: [],
   thread: null, msgs: [], profile: null, users: {}, profilePosts: {}, loaded: {},
-  myGames: [], challenges: [], places: [], placeCache: {}, covers: {}, coverPreview: null, mePhotoPreview: null, world: {}, leagues: [], staffLeagues: [], leagueCache: {}, leagueStats: {}, leagueStand: {}, leagueGames: {}, leagueEntries: {}, kidsByTeam: {}, myKids: [], seasonsFilter: 'all', rankScope: 'city', rankPeriod: 'season', teams: [], myTeams: [], notifs: [], blocked: new Set(), team: null, teamMsgs: [], teamReqs: [], myReq: {}, gameCache: {}, teamCache: {}
+  myGames: [], challenges: [], tinbox: [], teamInbox: {}, inboxAs: null, chat: null, places: [], placeCache: {}, covers: {}, coverPreview: null, mePhotoPreview: null, world: {}, leagues: [], staffLeagues: [], leagueCache: {}, leagueStats: {}, leagueStand: {}, leagueGames: {}, leagueEntries: {}, kidsByTeam: {}, myKids: [], seasonsFilter: 'all', rankScope: 'city', rankPeriod: 'season', teams: [], myTeams: [], notifs: [], blocked: new Set(), team: null, teamMsgs: [], teamReqs: [], myReq: {}, gameCache: {}, teamCache: {}
 };
 let subs = [], citySubs = [], threadSub = null, commentSub = null, teamSubs = [], sheetSub = null, worldSubs = {}, leagueSubs = {}, pageSubs = [];
 const unsubAll = () => { [...subs, ...citySubs, ...teamSubs, ...pageSubs, ...Object.values(worldSubs), ...Object.values(leagueSubs).flat()].forEach(u => u()); worldSubs = {}; leagueSubs = {}; pageSubs = []; S.world = {}; S.leagueStats = {}; S.leagueStand = {}; S.leagueGames = {}; subs = []; citySubs = []; teamSubs = []; threadSub?.(); threadSub = null; sheetSub?.(); sheetSub = null };
@@ -368,6 +368,9 @@ function enterApp(user, data) {
   subs.push(onSnapshot(collection(db, 'users', S.uid, 'following'), q => { S.following = new Set(q.docs.map(d => d.id)); renderSoon() }, fail('follows')));
   subs.push(onSnapshot(collection(db, 'users', S.uid, 'workouts'), q => { S.workouts = q.docs.map(d => ({ id: d.id, ...d.data() })); renderSoon() }, fail('workouts')));
   subs.push(onSnapshot(query(collection(db, 'conversations'), where('members', 'array-contains', S.uid), orderBy('updatedAt', 'desc'), limit(50)), q => { S.convos = q.docs.map(d => ({ id: d.id, ...d.data() })); renderSoon() }, fail('messages')));
+  // Chats you started with a team.
+  subs.push(onSnapshot(query(collection(db, 'teamInbox'), where('uid', '==', S.uid), limit(50)), q => { S.tinbox = q.docs.map(d => ({ id: d.id, ...d.data() })); renderSoon() }, fail('team chats')));
+  startPresence();
   subs.push(onSnapshot(query(collection(db, 'games'), where('players', 'array-contains', S.uid), orderBy('when', 'desc'), limit(40)), q => { S.myGames = q.docs.map(d => ({ id: d.id, ...d.data() })); S.myGames.forEach(g => ensureUsers([...g.home, ...g.away])); renderSoon() }, fail('your games')));
   // Games where another player challenged you by name.
   subs.push(onSnapshot(query(collection(db, 'games'), where('challengedUid', '==', S.uid), limit(20)), q => { S.challenges = q.docs.map(d => ({ id: d.id, ...d.data() })); ensureUsers(S.challenges.map(g => g.hostUid)); renderSoon() }, fail('challenges')));
@@ -404,7 +407,8 @@ function closeSheet() {
 document.addEventListener('keydown', e => { if (e.key === 'Escape') { if ($('#sb')) closeSheet(); else if ($('.reels')) closeOverlay() } });
 function go(tab, opts = {}) {
   S.tab = tab; Object.assign(S, opts); showBar(); closeCreate();
-  if (tab !== 'messages') { threadSub?.(); threadSub = null }
+  if (tab !== 'chat') { threadSub?.(); threadSub = null; S.chat = null }
+  if (tab !== 'messages' && tab !== 'chat') watchPresence([])
   if (tab !== 'team') { teamSubs.forEach(u => u()); teamSubs = []; teamInside = []; teamInsideId = null }
   if (tab !== 'league') { pageSubs.forEach(u => u()); pageSubs = [] }
   render(); window.scrollTo(0, 0);
@@ -443,11 +447,13 @@ function render() {
   // Keep whatever someone is typing when live data re-renders the page.
   const a = document.activeElement, keep = a && a.id && $('#view').contains(a) ? { id: a.id, v: a.value, s: a.selectionStart } : null;
   shell();
-  const V = { today, play, feed, map: mapPage, me: mePage, messages, profile: profilePage, team: teamPage, league: leaguePage }[S.tab] || today;
+  const V = { today, play, feed, map: mapPage, me: mePage, messages, chat: chatPage, profile: profilePage, team: teamPage, league: leaguePage }[S.tab] || today;
   $('#view').innerHTML = V();
   if (keep) { const el = document.getElementById(keep.id); if (el) { el.value = keep.v; el.focus(); try { el.setSelectionRange(keep.s, keep.s) } catch { } } }
   if (S.tab === 'map') mountMap();
-  if (S.tab === 'messages') { const b = $('#bubbles'); if (b) b.scrollTop = b.scrollHeight }
+  document.body.classList.toggle('in-chat', S.tab === 'chat');
+  if (S.tab === 'messages') bindInbox();
+  if (S.tab === 'chat') { const b = $('#bubbles'); if (b) b.scrollTop = b.scrollHeight; watchPresence(S.chat?.other ? [S.chat.other] : []) }
   if (S.tab === 'team') { const b = $('#teamchat'); if (b && !b.dataset.user) b.scrollTop = b.scrollHeight }
   if ($('#sb')?.dataset.kind === 'game' && !$('#sb').contains(document.activeElement)) drawGameSheet();
 }
@@ -800,7 +806,7 @@ function openSearch(kind = SEARCH.kind, mode) {
   closeSheet();
   let page = $('#spage');
   if (!page) SEARCH.mode = mode || null;
-  SEARCH.kind = SEARCH.mode === 'challenge' ? 'players' : kind;
+  SEARCH.kind = SEARCH.mode === 'message' ? 'all' : SEARCH.mode ? 'players' : kind;
   if (!page) {
     page = document.createElement('div'); page.id = 'spage'; page.className = 'spage'; page.setAttribute('role', 'dialog'); page.setAttribute('aria-label', 'Search');
     page.innerHTML = `<div class="sp-top"><div class="sp-top-in"><button class="sp-back" aria-label="Back" onclick="closeSearch()">‹</button><label class="search-box" for="sq">${ic('search')}<input id="sq" type="search" placeholder="Search NextMatch" autocomplete="off" enterkeyhint="search" aria-label="Search courts, fields, players or teams"></label></div></div><div class="sp-body"><div class="chips search-kinds" role="tablist"></div><div id="sres" aria-live="polite"></div></div>`;
@@ -810,10 +816,10 @@ function openSearch(kind = SEARCH.kind, mode) {
     input.onkeydown = e => { if (e.key === 'Enter' && input.value.trim()) { SEARCH.q = input.value; saveRecent({ t: 'q', name: input.value.trim() }); input.blur(); drawSearch() } };
     loadVenues(myCity()).then(v => { SEARCH.venues = v; drawSearch() }).catch(() => { SEARCH.venues = null; drawSearch() });
   }
-  const pick = SEARCH.mode === 'challenge';
-  $('#sq').placeholder = pick ? 'Search for a player to challenge' : 'Search NextMatch';
+  const pick = !!SEARCH.mode, msg = SEARCH.mode === 'message';
+  $('#sq').placeholder = msg ? 'Search players or teams' : pick ? 'Search for a player to challenge' : 'Search NextMatch';
   $('.sp-title')?.remove();
-  if (pick) $('.search-kinds').insertAdjacentHTML('beforebegin', '<div class="sp-title"><h2>Who do you want to challenge?</h2><p class="muted">Pick a player, then set up the game.</p></div>');
+  if (pick) $('.search-kinds').insertAdjacentHTML('beforebegin', (msg ? '<div class="sp-title"><h2>New message</h2><p class="muted">Search for a player or a team to message.</p></div>' : '<div class="sp-title"><h2>Who do you want to challenge?</h2><p class="muted">Pick a player, then set up the game.</p></div>'));
   $('.search-kinds').hidden = pick;
   $('.search-kinds').innerHTML = [['all', 'All'], ['places', 'Courts & fields'], ['players', 'Players'], ['teams', 'Teams']].map(([k, l]) => `<button class="chip ${SEARCH.kind === k ? 'on' : ''}" role="tab" aria-selected="${SEARCH.kind === k}" onclick="openSearch('${k}')">${l}</button>`).join('');
   setTimeout(() => $('#sq')?.focus(), 60);
@@ -833,10 +839,10 @@ function recentRow(r, i) {
 
 async function drawSearch() {
   const box = $('#sres'); if (!box) return;
-  const q = SEARCH.q.trim().toLowerCase(), k = SEARCH.kind, want = x => k === 'all' || k === x, cap = k === 'all' ? 4 : 20;
+  const q = SEARCH.q.trim().toLowerCase(), k = SEARCH.kind, want = x => (SEARCH.mode !== 'message' || x !== 'places') && (k === 'all' || k === x), cap = k === 'all' ? 4 : 20;
   const venues = SEARCH.venues || [];
   if (!q) {
-    const typeOk = r => SEARCH.mode === 'challenge' ? r.t === 'player' : k === 'all' || r.t === 'q' || { places: 'place', players: 'player', teams: 'team' }[k] === r.t;
+    const typeOk = r => SEARCH.mode === 'message' ? r.t === 'player' || r.t === 'team' : SEARCH.mode ? r.t === 'player' : k === 'all' || r.t === 'q' || { places: 'place', players: 'player', teams: 'team' }[k] === r.t;
     const rec = recents().map((r, i) => [r, i]).filter(([r]) => typeOk(r));
     let html = `<div class="label s-head">Recent${rec.length ? '<button class="link" onclick="clearRecents()">Clear all</button>' : ''}</div>${rec.length ? rec.map(([r, i]) => recentRow(r, i)).join('') : '<p class="muted s-note" style="margin-top:4px">No recent searches yet. What you search for and open shows up here.</p>'}`;
     if (want('players')) { const top = S.players.filter(p => p.id !== S.uid && ok(p.id)).sort((a, b) => (b.rp || 0) - (a.rp || 0)).slice(0, k === 'all' ? 4 : 12); if (top.length) html += `<div class="label s-head">Top players in ${esc(myCity())}</div>${top.map(sPlayerRow).join('')}` }
@@ -848,7 +854,7 @@ async function drawSearch() {
   const localP = want('players') ? S.players.filter(p => hit(q, p.name)) : [], localT = want('teams') ? S.teams.filter(t => hit(q, t.name, t.sport)) : [];
   const render = (rp = [], rt = []) => {
     const merge = (a, b) => { const m = new Map(); [...a, ...b].forEach(x => m.set(x.id, x)); return [...m.values()] };
-    const players = merge(localP, rp).filter(p => ok(p.id) && !(SEARCH.mode === 'challenge' && p.id === S.uid)).sort((a, b) => rank(q, a.name) - rank(q, b.name) || (b.rp || 0) - (a.rp || 0));
+    const players = merge(localP, rp).filter(p => ok(p.id) && !(SEARCH.mode && p.id === S.uid)).sort((a, b) => rank(q, a.name) - rank(q, b.name) || (b.rp || 0) - (a.rp || 0));
     const teams = merge(localT, rt).filter(t => ok(t.captainUid)).sort((a, b) => rank(q, a.name) - rank(q, b.name));
     const sec = (title, rows, all) => rows.length ? `<div class="label s-head">${title}${k === 'all' && rows.length > cap ? `<button class="link" onclick="openSearch('${all}')">See all ${rows.length} →</button>` : ''}</div>${rows.slice(0, cap).join('')}` : '';
     const html = sec('Courts & fields', places.map(([v, i]) => placeRow(v, i)), 'places') + sec('Players', players.map(sPlayerRow), 'players') + sec('Teams', teams.map(sTeamRow), 'teams');
@@ -861,17 +867,18 @@ async function drawSearch() {
   }
 }
 function pickPlayer(id) {
-  const p = SEARCH.seen[id] || S.users[id], challenge = SEARCH.mode === 'challenge';
+  const p = SEARCH.seen[id] || S.users[id], challenge = SEARCH.mode === 'challenge', message = SEARCH.mode === 'message';
   if (p && id !== S.uid) saveRecent({ t: 'player', id, name: p.name, sub: p.city || '' });
   closeSearch();
-  if (challenge && p && id !== S.uid) postGame(p.name, '', '', id); else openProfile(id);
+  if (challenge && p && id !== S.uid) postGame(p.name, '', '', id); else if (message && id !== S.uid) openThread(id); else openProfile(id);
 }
-function pickTeam(id) { const t = SEARCH.seen[id] || S.teamCache[id]; if (t) saveRecent({ t: 'team', id, name: t.name, sub: t.sport }); closeSearch(); openTeam(id) }
+function pickTeam(id) { const t = SEARCH.seen[id] || S.teamCache[id], message = SEARCH.mode === 'message'; if (t) { saveRecent({ t: 'team', id, name: t.name, sub: t.sport }); S.teamCache[id] ??= t } closeSearch(); message ? messageTeam(id) : openTeam(id) }
 function pickPlace(i) { const v = (SEARCH.venues || [])[i]; if (!v) return; saveRecent({ t: 'place', name: v.name, sub: v.kind, v }); closeSearch(); showVenue(v) }
 function pickRecent(i) {
   const r = recents()[i]; if (!r) return;
   if (r.t === 'q') { SEARCH.q = r.name; $('#sq').value = r.name; saveRecent(r); return drawSearch() }
-  if (r.t === 'player' && SEARCH.mode === 'challenge') return pickPlayer(r.id);
+  if (r.t === 'player' && SEARCH.mode) return pickPlayer(r.id);
+  if (r.t === 'team' && SEARCH.mode === 'message') return pickTeam(r.id);
   saveRecent(r); closeSearch();
   if (r.t === 'player') openProfile(r.id); else if (r.t === 'team') openTeam(r.id); else if (r.v) showVenue(r.v);
 }
@@ -1991,24 +1998,180 @@ function profilePage() {
 const convoId = o => [S.uid, o].sort().join('_');
 const otherOf = c => c.members.find(m => m !== S.uid);
 const isUnread = c => c.lastUid && c.lastUid !== S.uid && toDate(c.updatedAt) > new Date(ls.get('seen_' + c.id, 0));
-async function openThread(o) {
-  closeSheet(); await loadUser(o);
-  const id = convoId(o); S.thread = { id, other: o }; S.msgs = []; ls.set('seen_' + id, Date.now());
-  threadSub?.(); threadSub = onSnapshot(query(collection(db, 'conversations', id, 'messages'), orderBy('at'), limit(200)), q => { S.msgs = q.docs.map(d => d.data()); ls.set('seen_' + id, Date.now()); renderSoon() }, fail('this conversation'));
-  S.tab = 'messages'; render(); window.scrollTo(0, 0);
+/* ================= Messages, like Instagram ================= */
+// Inbox: your name (or a team you captain) with a ▾ switcher, ✎ new message (search players or teams),
+// a row of friends and teammates with green dots when they're on the app, and three tabs:
+// Messages (one-to-one chats and chats with teams), Team messages, Tournament messages (a group chat per tournament).
+// Swipe a chat left for Pin / Mute / Delete. Tapping a chat opens it as its own page.
+const pinnedChats = () => S.me?.pinnedChats || [], mutedChats = () => S.me?.mutedChats || [], hiddenChats = () => S.me?.hiddenChats || {};
+const chatShown = c => !(hiddenChats()[c.id] && toDate(c.updatedAt).getTime() <= hiddenChats()[c.id]);
+const isOnline = u => { const t = (u === S.uid ? S.me : S.users[u])?.lastActive; return !!t && Date.now() - toDate(t).getTime() < 150000 };
+const activeText = u => { const t = S.users[u]?.lastActive; if (!t) return ''; return isOnline(u) ? 'Active now' : 'Active ' + ago(toDate(t)) + ' ago' };
+const isRequest = c => { const x = otherOf(c); return !S.following.has(x) && !S.myTeams.some(t => t.members.includes(x)) && c.lastUid !== S.uid && !pinnedChats().includes(c.id) };
+const captainTeams = () => S.myTeams.filter(t => t.captainUid === S.uid);
+const tinUnread = c => c.lastUid && c.lastUid !== S.uid && toDate(c.updatedAt) > new Date(ls.get('seen_' + c.id, 0));
+// One chat row. kind: 'dm' (a player) or 'tin' (a chat between a player and a team).
+function chatRow(c, kind) {
+  const pinned = pinnedChats().includes(c.id), muted = mutedChats().includes(c.id);
+  let name, photo = '', online = false, unread, openKey, camFor = '';
+  if (kind === 'dm') { const x = otherOf(c); name = c.names?.[x] || 'Player'; photo = photoOf(x); online = isOnline(x); unread = isUnread(c); openKey = `dm:${x}`; camFor = x }
+  else { const asTeam = S.inboxAs === c.teamId; name = asTeam ? c.name : c.teamName; photo = asTeam ? photoOf(c.uid) : ''; online = asTeam && isOnline(c.uid); unread = tinUnread(c); openKey = `tin:${c.id}` }
+  const preview = (c.lastUid === S.uid ? 'You: ' : '') + (c.last || '');
+  const open = S.swipeOpen === c.id;
+  return `<div class="chat-swipe ${open ? 'open' : ''}" data-cid="${c.id}"><div class="chat-acts"><button data-act="pin">${pinned ? 'Unpin' : 'Pin'}</button><button data-act="mute">${muted ? 'Unmute' : 'Mute'}</button><button data-act="del">Delete</button></div>
+  <div class="chat-row ${unread ? 'unread' : ''}" role="button" tabindex="0" data-open="${openKey}" ${open ? 'style="transform:translateX(-216px)"' : ''}><span class="av-wrap">${avatar(name, 'chat-av', photo)}${online ? '<i class="online" aria-label="Online now"></i>' : ''}</span><span class="chat-txt"><b>${esc(name)}${kind === 'tin' && !S.inboxAs ? ' <em class="chat-tag">Team</em>' : ''}${pinned ? ' <i class="chat-pin" aria-label="Pinned">📌</i>' : ''}${muted ? ' <i class="chat-pin" aria-label="Muted">🔕</i>' : ''}</b><small><span>${esc(preview)}</span> · ${c.updatedAt ? ago(toDate(c.updatedAt)) : 'now'}</small></span>${unread ? '<span class="chat-dot" aria-label="Unread"></span>' : ''}${camFor ? `<button class="chat-cam" data-cam="${camFor}" aria-label="Send ${esc(name.split(' ')[0])} a photo or video">${ic('camera')}</button>` : ''}<button class="chat-more" data-more aria-label="Options">⋯</button></div></div>`;
 }
+const sortChats = list => { const pins = pinnedChats(); return list.sort((a, b) => (pins.includes(b.id) - pins.includes(a.id)) || (pins.indexOf(a.id) - pins.indexOf(b.id)) || (toDate(b.updatedAt) - toDate(a.updatedAt))) };
+const groupRow = (open, name, sub, art = '') => `<div class="chat-row" role="button" tabindex="0" data-open="${open}">${art || avatar(name, 'chat-av')}<span class="chat-txt"><b>${esc(name)}</b><small><span>${esc(sub)}</span></small></span><em class="muted chat-go">›</em></div>`;
 function messages() {
-  const t = S.thread, o = t && S.users[t.other], blocked = t && S.blocked.has(t.other);
-  return `<div class="greet"><h1>Messages</h1></div><div class="inbox ${t ? 'open' : ''}"><div class="threads">${S.convos.filter(c => ok(otherOf(c))).map(c => { const x = otherOf(c); return `<button class="thread ${t?.id === c.id ? 'on' : ''}" onclick="openThread('${x}')">${avatar(c.names?.[x], '', photoOf(x))}<div style="min-width:0"><strong>${esc(c.names?.[x] || 'Player')}</strong><small>${c.lastUid === S.uid ? 'You: ' : ''}${esc(c.last)}</small></div>${isUnread(c) ? '<span class="unread" aria-label="Unread"></span>' : '<span></span>'}</button>` }).join('') || '<div class="empty" style="border:0">No conversations yet. Open a player’s profile and tap Message.</div>'}</div><div class="convo">${t ? `<div class="convo-head"><button class="link convo-back" onclick="S.thread=null;render()" aria-label="Back to conversations">‹</button>${avatar(o?.name, 'sm')}<div style="flex:1;min-width:0"><button onclick="openProfile('${t.other}')"><strong>${esc(o?.name || 'Player')}</strong></button><small>${esc(o?.city || '')}</small></div><button class="more" aria-label="More options" onclick="moreMenu('user','${t.other}','${t.other}')">⋯</button></div><div class="bubbles" id="bubbles">${S.msgs.map(m => `<div class="bubble ${m.uid === S.uid ? 'me' : ''}">${esc(m.text)}<small>${m.at ? timeOf(toDate(m.at)) : 'Sending…'}</small></div>`).join('') || '<p class="muted" style="text-align:center;margin:auto;font-size:13px">Say hi and set up a game.</p>'}</div>${blocked ? '<p class="muted" style="padding:14px;text-align:center">You blocked this player.</p>' : `<form class="compose" id="mc"><input id="mci" maxlength="1000" placeholder="Message ${esc((o?.name || '').split(' ')[0])}…" aria-label="Message" autocomplete="off"><button class="btn btn-primary btn-sm">Send</button></form>`}` : '<div class="empty" style="margin:auto;border:0">Pick a conversation.</div>'}</div></div>`;
+  const as = S.inboxAs && captainTeams().find(t => t.id === S.inboxAs);
+  if (S.inboxAs && !as) S.inboxAs = null;
+  const tab = S.inboxTab || 'messages', meName = myName();
+  const people = [...new Set([...S.following, ...S.myTeams.flatMap(t => t.members)])].filter(u => u !== S.uid && ok(u)).sort((a, b) => isOnline(b) - isOnline(a)).slice(0, 24);
+  ensureUsers(people);
+  let rows;
+  if (as) rows = sortChats((S.teamInbox[as.id] || []).filter(chatShown)).map(c => chatRow(c, 'tin')).join('') || `<div class="empty" style="border:0">No messages to ${esc(as.name)} yet. When a player messages your team, it shows up here.</div>`;
+  else if (tab === 'teams') rows = S.myTeams.map(t => groupRow(`team:${t.id}`, t.name, `${t.sport} · ${t.members.length} member${t.members.length === 1 ? '' : 's'}`)).join('') || '<div class="empty" style="border:0">You’re not on a team yet. Your team chats show up here.</div>';
+  else if (tab === 'tours') { const tours = myLeagues().filter(l => l.type === 'tournament'); rows = tours.map(l => groupRow(`tour:${l.id}`, l.name, `${(l.teamIds || []).length} teams · ${leagueStatus(l)}`, `<span class="avatar chat-av tour-av">🏆</span>`)).join('') || '<div class="empty" style="border:0">When you’re in a tournament, its group chat with everyone in it shows up here.</div>' }
+  else rows = sortChats([...S.convos.filter(c => ok(otherOf(c)) && chatShown(c) && !isRequest(c)).map(c => ({ ...c, _k: 'dm' })), ...S.tinbox.filter(chatShown).map(c => ({ ...c, _k: 'tin' }))]).map(c => chatRow(c, c._k)).join('') || '<div class="empty" style="border:0">No messages yet. Tap ✎ to start a chat with a player or a team.</div>';
+  const reqs = S.convos.filter(c => ok(otherOf(c)) && chatShown(c) && isRequest(c));
+  return `<div class="inbox-page"><div class="inbox-top"><div class="inbox-who-wrap"><button class="inbox-who" onclick="toggleInboxWho()" aria-haspopup="menu" aria-expanded="false">${esc(as ? as.name : meName)} <span aria-hidden="true">▾</span></button>${as ? '<small class="muted">Team inbox</small>' : ''}<div class="inbox-menu" id="inbox-menu" role="menu" hidden><button role="menuitem" class="${!as ? 'on' : ''}" onclick="switchInbox('')">${avatar(meName, 'sm', photoOf(S.uid))}<span><b>${esc(meName)}</b><small>Your messages</small></span>${!as ? '<em>✓</em>' : ''}</button>${captainTeams().map(t => `<button role="menuitem" class="${as?.id === t.id ? 'on' : ''}" onclick="switchInbox('${t.id}')">${avatar(t.name, 'sm')}<span><b>${esc(t.name)}</b><small>Team inbox · you’re captain</small></span>${as?.id === t.id ? '<em>✓</em>' : ''}</button>`).join('')}${captainTeams().length ? '' : '<p class="muted" style="font-size:12px;padding:8px 12px">Captains can switch to their team’s inbox here.</p>'}</div></div>
+  <button class="icon-btn" aria-label="New message" onclick="openSearch('all','message')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-6"/><path d="M18.4 2.6a2.1 2.1 0 0 1 3 3L12 15l-4 1 1-4z"/></svg></button></div>
+  ${!as && people.length ? `<div class="people-row">${people.map(u => `<button class="person" onclick="openThread('${u}')"><span class="av-wrap">${avatar(nameOf(u), 'person-av', photoOf(u))}${isOnline(u) ? '<i class="online" aria-label="Online now"></i>' : ''}</span><span>${esc(nameOf(u).split(' ')[0])}</span></button>`).join('')}</div>` : ''}
+  ${as ? '' : `<div class="inbox-tabs" role="tablist">${[['messages', 'Messages'], ['teams', 'Team messages'], ['tours', 'Tournament messages']].map(([k, l]) => `<button role="tab" aria-selected="${tab === k}" class="${tab === k ? 'on' : ''}" onclick="S.inboxTab='${k}';render()">${l}</button>`).join('')}</div>`}
+  <div class="chat-list" id="chatlist">${rows}</div>
+  ${!as && tab === 'messages' && reqs.length ? `<details class="req-box"><summary>Message requests · ${reqs.length}</summary><div class="chat-list">${reqs.map(c => chatRow(c, 'dm')).join('')}</div></details>` : ''}</div>`;
+}
+function toggleInboxWho() { const m = $('#inbox-menu'); if (!m) return; m.hidden = !m.hidden; $('.inbox-who')?.setAttribute('aria-expanded', !m.hidden) }
+// Captains: switch the inbox to a team's messages (chats people started with the team).
+let tinSub = null;
+function switchInbox(tid) {
+  tinSub?.(); tinSub = null; S.inboxAs = tid || null;
+  if (tid) tinSub = onSnapshot(query(collection(db, 'teamInbox'), where('teamId', '==', tid), limit(100)), q => { S.teamInbox[tid] = q.docs.map(d => ({ id: d.id, ...d.data() })); q.docs.forEach(d => ensureUsers([d.data().uid])); renderSoon() }, fail('team messages'));
+  render();
+}
+async function chatSetting(cid, act) {
+  const upd = {};
+  if (act === 'pin') { const p = pinnedChats(); upd.pinnedChats = p.includes(cid) ? p.filter(x => x !== cid) : [cid, ...p].slice(0, 20) }
+  if (act === 'mute') { const m = mutedChats(); upd.mutedChats = m.includes(cid) ? m.filter(x => x !== cid) : [...m, cid].slice(-100) }
+  if (act === 'del') { upd.hiddenChats = { ...hiddenChats(), [cid]: Date.now() }; upd.pinnedChats = pinnedChats().filter(x => x !== cid) }
+  updateDoc(doc(db, 'users', S.uid), upd).catch(e => { console.error(e); toast('Couldn’t save. Try again.') });
+  toast(act === 'del' ? 'Chat deleted. It comes back if they message you again.' : act === 'pin' ? (upd.pinnedChats.includes(cid) ? 'Pinned to the top.' : 'Unpinned.') : (upd.mutedChats.includes(cid) ? 'Muted. No alerts from this chat.' : 'Unmuted.'));
+}
+// Green dots stay current: while Messages is open, the people shown are watched live.
+const presenceSubs = {};
+function watchPresence(ids) {
+  ids.forEach(u => { if (presenceSubs[u]) return; presenceSubs[u] = onSnapshot(doc(db, 'users', u), d => { if (d.exists()) { S.users[u] = { id: u, ...d.data() }; renderSoon() } }, () => { }) });
+  Object.keys(presenceSubs).forEach(u => { if (!ids.includes(u)) { presenceSubs[u](); delete presenceSubs[u] } });
+}
+// Swipe a chat left to show Pin / Mute / Delete; tap to open it. On a computer, ⋯ opens the same options.
+function bindInbox() {
+  const people = [...document.querySelectorAll('.people-row .person')].map(b => b.getAttribute('onclick').match(/'([^']+)'/)?.[1]).filter(Boolean);
+  const chatUsers = [...document.querySelectorAll('[data-open^="dm:"]')].map(r => r.dataset.open.slice(3));
+  watchPresence([...new Set([...people, ...chatUsers])].slice(0, 30));
+  document.addEventListener('click', e => { const m = $('#inbox-menu'); if (m && !m.hidden && !e.target.closest('.inbox-who-wrap')) { m.hidden = true; $('.inbox-who')?.setAttribute('aria-expanded', 'false') } }, { once: true });
+  document.querySelectorAll('.chat-list').forEach(list => {
+    if (list.dataset.bound) return; list.dataset.bound = '1';
+    let drag = null;
+    const close = except => { if (!except) S.swipeOpen = null; document.querySelectorAll('.chat-swipe.open').forEach(s => { if (s !== except) { s.classList.remove('open'); s.querySelector('.chat-row').style.transform = '' } }) };
+    list.addEventListener('pointerdown', e => { const row = e.target.closest('.chat-swipe .chat-row'); if (!row || e.target.closest('button')) return; drag = { row, sw: row.parentElement, x: e.clientX, y: e.clientY, base: row.parentElement.classList.contains('open') ? -216 : 0, moved: false } });
+    list.addEventListener('pointermove', e => { if (!drag) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y; if (!drag.moved && Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(dy)) { drag.moved = true; drag.row.setPointerCapture?.(e.pointerId); close(drag.sw) } if (drag.moved) { drag.row.style.transition = 'none'; drag.row.style.transform = `translateX(${Math.max(-260, Math.min(0, drag.base + dx))}px)` } });
+    const end = e => { if (!drag) return; const d = drag; drag = null; d.row.style.transition = ''; if (!d.moved) return; const open = d.base + (e.clientX - d.x) < -90; d.sw.classList.toggle('open', open); S.swipeOpen = open ? d.sw.dataset.cid : null; d.row.style.transform = open ? 'translateX(-216px)' : ''; d.row.dataset.justDragged = '1'; setTimeout(() => delete d.row.dataset.justDragged, 50) };
+    list.addEventListener('pointerup', end); list.addEventListener('pointercancel', end);
+    list.addEventListener('click', e => {
+      const sw = e.target.closest('.chat-swipe'), act = e.target.closest('[data-act]');
+      if (act && sw) { close(); return chatSetting(sw.dataset.cid, act.dataset.act) }
+      const cam = e.target.closest('[data-cam]'); if (cam) return openCamera(f => openThread(cam.dataset.cam).then(() => sendMedia(f)));
+      if (e.target.closest('[data-more]') && sw) { const open = !sw.classList.contains('open'); close(); sw.classList.toggle('open', open); S.swipeOpen = open ? sw.dataset.cid : null; sw.querySelector('.chat-row').style.transform = open ? 'translateX(-216px)' : ''; return }
+      const row = e.target.closest('[data-open]'); if (!row || row.dataset.justDragged) return;
+      if (sw?.classList.contains('open')) { close(); return }
+      openChatFrom(row.dataset.open);
+    });
+    list.addEventListener('keydown', e => { const row = e.target.closest('[data-open]'); if (row && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openChatFrom(row.dataset.open) } });
+  });
+}
+function openChatFrom(key) {
+  const [kind, id] = [key.slice(0, key.indexOf(':')), key.slice(key.indexOf(':') + 1)];
+  if (kind === 'dm') return openThread(id);
+  if (kind === 'team') return openChat({ kind: 'team', id });
+  if (kind === 'tour') return openChat({ kind: 'tour', id });
+  if (kind === 'tin') return openChat({ kind: 'tin', id });
+}
+
+/* ---------- A chat as its own page (one-to-one, team, tournament, or a chat with a team) ---------- */
+function chatSpec(c) {
+  if (c.kind === 'dm') return { path: ['conversations', c.id, 'messages'], title: S.users[c.other]?.name || 'Player', photo: photoOf(c.other), sub: activeText(c.other) || S.users[c.other]?.city || '', group: false, video: true, profile: c.other };
+  if (c.kind === 'team') { const t = S.teamCache[c.id] || S.myTeams.find(x => x.id === c.id); return { path: ['teams', c.id, 'messages'], title: t?.name || 'Team', sub: `Team chat · ${t?.members?.length || 0} members`, group: true, team: c.id } }
+  if (c.kind === 'tour') { const l = S.leagueCache[c.id] || myLeagues().find(x => x.id === c.id); return { path: ['leagues', c.id, 'messages'], title: l?.name || 'Tournament', sub: `Tournament chat · ${(l?.teamIds || []).length} teams`, group: true, icon: '🏆', league: c.id } }
+  const d = S.tinbox.find(x => x.id === c.id) || Object.values(S.teamInbox).flat().find(x => x.id === c.id) || c.meta || {}, asTeam = !!c.asTeam || (d.teamId && captainTeams().some(t => t.id === d.teamId) && d.uid !== S.uid);
+  return { path: ['teamInbox', c.id, 'messages'], title: asTeam ? (d.name || 'Player') : (d.teamName || 'Team'), photo: asTeam ? photoOf(d.uid) : '', sub: asTeam ? `Messaging as ${d.teamName}` : 'Messages go to the team captain', group: false, asTeam, meta: d };
+}
+async function openThread(o) { await loadUser(o); return openChat({ kind: 'dm', id: convoId(o), other: o }) }
+async function openChat(c) {
+  closeSheet(); $('#spage') && closeSearch();
+  threadSub?.(); S.chat = c; S.msgs = []; ls.set('seen_' + c.id, Date.now());
+  if (c.kind === 'dm') S.thread = { id: c.id, other: c.other };
+  const sp = chatSpec(c);
+  threadSub = onSnapshot(query(collection(db, ...sp.path), orderBy('at'), limit(200)), q => { S.msgs = q.docs.map(d => d.data()); ls.set('seen_' + c.id, Date.now()); if (sp.group) ensureUsers([...new Set(S.msgs.map(m => m.uid))]); renderSoon() }, fail('this conversation'));
+  S.tab = 'chat'; render(); window.scrollTo(0, 0);
+}
+function chatPage() {
+  const c = S.chat; if (!c) return messages();
+  const sp = chatSpec(c), blocked = c.kind === 'dm' && S.blocked.has(c.other);
+  let prev = '';
+  const bubbles = S.msgs.map(m => { const mine = m.uid === S.uid, showName = sp.group && !mine && m.uid !== prev; prev = m.uid; return `${showName ? `<div class="bubble-name">${esc(m.name || nameOf(m.uid))}</div>` : ''}<div class="bubble ${mine ? 'me' : ''} ${m.image || m.video ? 'media' : ''}">${bubbleBody(m)}<small>${m.sending ? 'Sending…' : m.at ? timeOf(toDate(m.at)) : 'Sending…'}</small></div>` }).join('');
+  const head = sp.icon ? `<span class="avatar sm tour-av">${sp.icon}</span>` : `<span class="av-wrap">${avatar(sp.title, 'sm', sp.photo || '')}${c.kind === 'dm' && isOnline(c.other) ? '<i class="online" aria-label="Online now"></i>' : ''}</span>`;
+  return `<div class="chat-page"><div class="chat-head"><button class="sp-back" aria-label="Back to messages" onclick="go('messages')">‹</button>${head}<button class="chat-who" ${sp.profile ? `onclick="openProfile('${sp.profile}')"` : sp.team ? `onclick="openTeam('${sp.team}')"` : sp.league ? `onclick="openLeague('${sp.league}')"` : ''}><b>${esc(sp.title)}</b><small class="${sp.sub === 'Active now' ? 'on' : ''}">${esc(sp.sub)}</small></button>${c.kind === 'dm' ? `<button class="more" aria-label="More options" onclick="moreMenu('user','${c.other}','${c.other}')">⋯</button>` : ''}</div>
+  <div class="bubbles chat-bubbles" id="bubbles">${bubbles || `<p class="muted chat-empty">${sp.group ? 'Say hi to everyone.' : 'Say hi and set up a game.'}</p>`}</div>
+  ${blocked ? '<p class="muted" style="padding:14px;text-align:center">You blocked this player.</p>' : `<form class="compose chat-compose" id="mc"><button type="button" class="compose-cam" aria-label="Send a photo${sp.video ? ' or video' : ''}" onclick="openCamera(sendMedia)">${ic('camera')}</button><input id="mci" maxlength="1000" placeholder="Message…" aria-label="Message" autocomplete="off"><button class="btn btn-primary btn-sm">Send</button></form>`}</div>`;
+}
+// Sending text, photos and videos to whichever chat is open.
+async function sendChat(m, lastText) {
+  const c = S.chat, sp = chatSpec(c);
+  if (c.kind === 'dm') { await setDoc(doc(db, 'conversations', c.id), { members: c.id.split('_'), names: { [S.uid]: myName(), [c.other]: S.users[c.other]?.name || 'Player' }, last: lastText, lastUid: S.uid, updatedAt: serverTimestamp() }, { merge: true }); return addDoc(collection(db, 'conversations', c.id, 'messages'), m) }
+  if (c.kind === 'tin') {
+    const d = sp.meta, name = sp.asTeam ? d.teamName : myName();
+    await setDoc(doc(db, 'teamInbox', c.id), { teamId: d.teamId, uid: d.uid, teamName: d.teamName, name: d.name, last: lastText, lastUid: S.uid, updatedAt: serverTimestamp() }, { merge: true });
+    return addDoc(collection(db, 'teamInbox', c.id, 'messages'), { ...m, name: name.slice(0, 40) });
+  }
+  return addDoc(collection(db, ...sp.path), { ...m, name: myName() });
+}
+async function sendMedia(f) {
+  const c = S.chat; if (!c || !f) return;
+  const isVideo = (f.type || '').startsWith('video/');
+  if (isVideo && (c.kind !== 'dm' || !FEATURES.uploads)) return toast(c.kind !== 'dm' ? 'Group and team chats take photos. Send videos in a one-to-one chat or a post.' : 'Videos need video storage turned on. Photos work now.');
+  if (f.size > 25 * 1024 * 1024) return toast('That file is over 25 MB. Try a shorter video.');
+  const tempUrl = URL.createObjectURL(f);
+  S.msgs = [...S.msgs, { uid: S.uid, text: '', [isVideo ? 'video' : 'image']: tempUrl, sending: true }]; render();
+  try {
+    const m = { uid: S.uid, at: serverTimestamp() };
+    if (isVideo) { const st = await import('https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js'); const r = st.ref(st.getStorage(fb), `posts/${S.uid}/dm_${Date.now()}.${f.type.includes('webm') ? 'webm' : 'mp4'}`); await st.uploadBytes(r, f, { contentType: f.type }); m.video = await st.getDownloadURL(r) }
+    else { const bmp = await decodeImage(f); m.image = await encodeImage(bmp, 1080, { quality: 0.72, limit: 290000 }); bmp.close?.() }
+    await sendChat(m, isVideo ? '🎥 Video' : '📷 Photo');
+  } catch (x) { console.error(x); toast(x?.code === 'permission-denied' ? 'This chat isn’t accepting messages from you.' : 'Couldn’t send. Try again.'); S.msgs = S.msgs.filter(m => m[isVideo ? 'video' : 'image'] !== tempUrl); render() }
+  finally { setTimeout(() => URL.revokeObjectURL(tempUrl), 30000) }
+}
+// Message a team (from ✎ search): opens your chat with that team, or your own team's chat if you're on it.
+function messageTeam(tid) {
+  const t = S.teamCache[tid] || S.teams.find(x => x.id === tid); if (!t) return;
+  if (t.members?.includes(S.uid)) return openChat({ kind: 'team', id: tid });
+  const id = tid + '_' + S.uid;
+  openChat({ kind: 'tin', id, meta: S.tinbox.find(x => x.id === id) || { teamId: tid, uid: S.uid, teamName: t.name, name: myName() } });
+}
+const bubbleBody = m => (m.image ? `<img class="bubble-img" src="${esc(m.image)}" alt="Photo" loading="lazy">` : '') + (m.video ? `<video class="bubble-img" src="${esc(m.video)}" controls playsinline preload="metadata"></video>` : '') + (m.text ? esc(m.text) : '');
+// "On the app now": your player record notes when you last had the app open (every minute while it's on screen).
+let presenceTimer = 0;
+function startPresence() {
+  if (presenceTimer) return;
+  const beat = () => { if (document.visibilityState === 'visible' && S.uid) updateDoc(doc(db, 'users', S.uid), { lastActive: serverTimestamp() }).catch(() => { }) };
+  beat(); presenceTimer = setInterval(beat, 60000); document.addEventListener('visibilitychange', beat);
 }
 document.addEventListener('submit', async e => {
   if (e.target.id === 'mc') {
-    e.preventDefault(); const input = $('#mci'), text = input.value.trim(), t = S.thread; if (!text || !t) return;
+    e.preventDefault(); const input = $('#mci'), text = input.value.trim(); if (!text || !S.chat) return;
     input.value = '';
-    try {
-      await setDoc(doc(db, 'conversations', t.id), { members: t.id.split('_'), names: { [S.uid]: myName(), [t.other]: S.users[t.other]?.name || 'Player' }, last: text.slice(0, 120), lastUid: S.uid, updatedAt: serverTimestamp() }, { merge: true });
-      await addDoc(collection(db, 'conversations', t.id, 'messages'), { uid: S.uid, text, at: serverTimestamp() });
-    } catch (x) { console.error(x); input.value = text; toast(x?.code === 'permission-denied' ? 'This player isn’t accepting messages from you.' : 'Message not sent. Try again.') }
+    try { await sendChat({ uid: S.uid, text, at: serverTimestamp() }, text.slice(0, 120)) }
+    catch (x) { console.error(x); input.value = text; toast(x?.code === 'permission-denied' ? 'This chat isn’t accepting messages from you.' : 'Message not sent. Try again.') }
   }
   if (e.target.id === 'tc') {
     e.preventDefault(); const input = $('#tci'), text = input.value.trim(); if (!text) return;
@@ -2084,4 +2247,4 @@ $('#citybtn').onclick = () => openCityPicker();
 let wide = window.innerWidth >= 960; window.addEventListener('resize', () => { if (wide !== (window.innerWidth >= 960)) { wide = !wide; render() } });
 
 // Inline onclick handlers in the templates call these.
-Object.assign(window, { openQuickChallenge, openCamera, changePhoto, removePhoto, setBracket, pickWinner, togglePaid, togglePrizePaid, mapFilter, openPlace, addPlace, placeMenu, photoMenu, deletePhoto, deletePlace, pfTab, closeCreate, openSettings, openCityPicker, openSearch, closeSearch, pickPlayer, pickTeam, pickPlace, pickRecent, removeRecent, clearRecents, SEARCH, acceptChallenge, declineChallenge, createLeague, openLeague, enterLeague, approveEntry, declineEntry, shareLeague, addKid, approveKid, removeKid, go, render, S, routeTo, setCity, pickScorer, cancelPick, openCreate, openGame, joinGame, leaveGame, cancelGame, postGame, respond, newPost, doWorkout, like, deletePost, share, openComments, delComment, follow, openReels, closeOverlay, editMe, doSignOut, openProfile, openThread, startGame, clockToggle, addPts, undoPts, nextPer, finish, closeSB, reopenSB, submitFromSB, closeSheet, interest, createTeam, openTeam, requestJoin, cancelRequest, approve, decline, removeMember, leaveTeam, renameTeam, shareTeam, openNotifs, clearNotifs, enablePush, moreMenu, reportSheet, blockSheet, unblock, manageBlocked });
+Object.assign(window, { toggleInboxWho, switchInbox, openChat, messageTeam, sendMedia, openQuickChallenge, openCamera, changePhoto, removePhoto, setBracket, pickWinner, togglePaid, togglePrizePaid, mapFilter, openPlace, addPlace, placeMenu, photoMenu, deletePhoto, deletePlace, pfTab, closeCreate, openSettings, openCityPicker, openSearch, closeSearch, pickPlayer, pickTeam, pickPlace, pickRecent, removeRecent, clearRecents, SEARCH, acceptChallenge, declineChallenge, createLeague, openLeague, enterLeague, approveEntry, declineEntry, shareLeague, addKid, approveKid, removeKid, go, render, S, routeTo, setCity, pickScorer, cancelPick, openCreate, openGame, joinGame, leaveGame, cancelGame, postGame, respond, newPost, doWorkout, like, deletePost, share, openComments, delComment, follow, openReels, closeOverlay, editMe, doSignOut, openProfile, openThread, startGame, clockToggle, addPts, undoPts, nextPer, finish, closeSB, reopenSB, submitFromSB, closeSheet, interest, createTeam, openTeam, requestJoin, cancelRequest, approve, decline, removeMember, leaveTeam, renameTeam, shareTeam, openNotifs, clearNotifs, enablePush, moreMenu, reportSheet, blockSheet, unblock, manageBlocked });

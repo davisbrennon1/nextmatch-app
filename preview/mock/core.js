@@ -200,8 +200,17 @@ function award(path) {
 const BOTS = new Set(['marcus', 'devin', 'chris', 'tyler', 'andre', 'riley', 'sam', 'kendra', 'jaylen', 'omar', 'lucia']);
 const human = () => auth.currentUser?.uid;
 const later = (ms, fn) => setTimeout(fn, ms);
+// Mirrors syncLeaguePlayers: everyone in a season or tournament, for its group chat.
+function syncLeaguePlayers(lid) {
+  const l = get('leagues/' + lid); if (!l) return;
+  const players = [...new Set([l.organizerUid, ...(l.teamIds || []).flatMap(t => get('teams/' + t)?.members || [])])].filter(Boolean).sort();
+  if (JSON.stringify(players) !== JSON.stringify([...(l.players || [])].sort())) put('leagues/' + lid, { ...l, players });
+}
+const leaguePaths = () => [...docs.keys()].filter(k => /^leagues\/[^/]+$/.test(k));
 function trigger(path, before, after) {
   const seg = path.split('/');
+  if (seg[0] === 'leagues' && seg.length === 2 && after && JSON.stringify(before?.teamIds || []) !== JSON.stringify(after.teamIds || [])) syncLeaguePlayers(seg[1]);
+  if (seg[0] === 'teams' && seg.length === 2 && before && after && JSON.stringify(before.members || []) !== JSON.stringify(after.members || [])) leaguePaths().forEach(k => { if ((get(k).teamIds || []).includes(seg[1])) syncLeaguePlayers(k.split('/')[1]) });
   if (seg[0] === 'games' && seg.length === 2 && !before && after) gameCreated(path, after);
   if (seg[0] === 'games' && seg.length === 2 && before && after) gameChanged(path, before, after);
   if (seg[0] === 'teams' && seg[2] === 'requests' && seg.length === 4 && !before && after) joinRequested(seg[1], seg[3], after);
@@ -407,6 +416,19 @@ function seed() {
   };
   convo('marcus', [['marcus', 'Run it back Saturday? Pease Park, 7pm.', D], ['you', 'I’m in. 1v1 to 21?', D - 600e3], ['marcus', 'Bet. Bring your jumper this time.', 2 * H]]);
   convo('devin', [['devin', 'Confirm our game from yesterday when you get a sec.', 20 * H]]);
+  convo('tyler', [['tyler', 'Practice still on for Thursday?', 5 * H], ['you', 'Yep, 6 at Pan Am.', 4 * H]]);
+  convo('kendra', [['kendra', 'Saw you’re in Austin. Down for a 1v1 next time I’m in town?', 7 * H]]);
+  // Who's on the app right now (green dots).
+  ['marcus', 'tyler', 'riley'].forEach(u => put('users/' + u, { ...get('users/' + u), lastActive: ts(now - 30e3) }));
+  put('users/devin', { ...get('users/devin'), lastActive: ts(now - 25 * 60e3) });
+  put('users/you', { ...get('users/you'), pinnedChats: ['marcus_you'] });
+  // A player messaged your team (Eastside Buckets, you're captain) and you messaged another team.
+  const tin = (teamId, teamName, uid, name, msgs) => { const cid = teamId + '_' + uid; msgs.forEach(([from, fromName, text, ago], i) => put(`teamInbox/${cid}/messages/m${i}`, { uid: from, name: fromName, text, at: ts(now - ago) })); const last = msgs[msgs.length - 1]; put('teamInbox/' + cid, { teamId, uid, teamName, name, last: last[2], lastUid: last[0], updatedAt: ts(now - last[3]) }) };
+  tin('eastside', 'Eastside Buckets', 'sam', 'Sam Patel', [['sam', 'Sam Patel', 'Is Eastside looking for a 4th for the Shootout?', 3 * H]]);
+  tin('outlaws', 'ATX Outlaws', 'you', 'Jordan Davis', [['you', 'Jordan Davis', 'Want a 7v7 scrimmage before the Winter Classic?', 9 * H], ['riley', 'ATX Outlaws', 'Yes! Saturday morning at Zilker?', 8 * H]]);
+  // Tournament group chat.
+  ['shootout3', 'winter7v7'].forEach(syncLeaguePlayers);
+  [['marcus', 'Marcus Williams', 'North Loop is ready. What time is check-in?', 6 * H], ['you', 'Jordan Davis', 'Check-in 9:30, first game 10. Bring $20 if you haven’t paid.', 5 * H], ['devin', 'Devin Carter', 'Mueller Mob will be there 🔥', 2 * H]].forEach(([uid, name, text, ago], i) => put(`leagues/shootout3/messages/m${i}`, { uid, name, text, at: ts(now - ago) }));
   const n = (id, type, title, body, link, read, ago) => put(`users/you/notifications/${id}`, { type, title, body, link, read, at: ts(now - ago) });
   n('n1', 'confirm', 'Confirm the final score', 'Devin Carter reported Devin Carter 21, Jordan Davis 18. Confirm it or dispute it.', 'game/needsconfirm', false, 20 * H);
   n('n2', 'team', 'Chris Evans wants to join Eastside Buckets', 'Open the team to approve or decline.', 'team/eastside', false, 3 * H);

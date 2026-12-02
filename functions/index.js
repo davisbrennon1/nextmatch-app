@@ -26,6 +26,9 @@ exports.teamRequest = onDocumentCreated('teams/{tid}/requests/{uid}', ev =>
   lib.onTeamRequest(ev.params.tid, ev.params.uid, ev.data.data()));
 
 exports.leagueEntry = onDocumentCreated('leagues/{lid}/entries/{teamId}', ev => lib.onLeagueEntry(ev.params.lid, ev.params.teamId, ev.data.data()));
+exports.teamUpdated = onDocumentUpdated('teams/{tid}', ev => lib.onTeamUpdated(ev.params.tid, ev.data.before.data(), ev.data.after.data()));
+exports.leagueMessage = onDocumentCreated('leagues/{lid}/messages/{mid}', ev => lib.onLeagueMessage(ev.params.lid, ev.data.data()));
+exports.teamInboxMessage = onDocumentCreated('teamInbox/{cid}/messages/{mid}', ev => lib.onTeamInboxMessage(ev.params.cid, ev.data.data()));
 exports.leagueUpdated = onDocumentUpdated('leagues/{lid}', ev => lib.onLeagueUpdated(ev.params.lid, ev.data.before.data(), ev.data.after.data()));
 exports.kidAdded = onDocumentCreated('teams/{tid}/kids/{kidId}', ev => lib.onKidAdded(ev.params.tid, ev.params.kidId, ev.data.data()));
 
