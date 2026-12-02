@@ -735,23 +735,38 @@ textarea{resize:vertical;min-height:84px;line-height:1.45}
 .np-tool svg{width:24px;height:24px}.np-tool small{font-size:11px;font-weight:700;color:var(--muted)}
 @media (hover:hover) and (pointer:fine){.np-tool:hover{background:var(--surface-2)}}
 
-/* In-app camera: tap for photo, hold for video */
-.cam{--p:0;position:fixed;inset:0;z-index:95;background:#000;color:#fff;touch-action:none;-webkit-user-select:none;user-select:none}
-.cam-view{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-.cam-view.mirror{transform:scaleX(-1)}
-.cam-top{position:absolute;left:0;right:0;top:0;display:flex;justify-content:space-between;align-items:center;padding:calc(12px + env(safe-area-inset-top,0px)) 16px 12px}
-.cam-btn{width:44px;height:44px;border-radius:50%;background:#0006;color:#fff;font-size:20px;display:grid;place-items:center}
-.cam-btn svg{width:22px;height:22px}
+
+/* In-app camera (Instagram-style): tap for photo, hold for video, pinch or slide to zoom, swipe for filters */
+.cam{--p:0;position:fixed;inset:0;z-index:95;background:#000;color:#fff;touch-action:none;-webkit-user-select:none;user-select:none;overflow:hidden}
+.cam-src{position:absolute;width:2px;height:2px;opacity:0;pointer-events:none}
+.cam-view{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;touch-action:none}
+.cam-flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;transition:opacity .12s}
+.cam.flashing .cam-flash{opacity:1}
+.cam-top{position:absolute;left:0;right:0;top:0;display:flex;justify-content:space-between;align-items:center;gap:10px;padding:calc(12px + env(safe-area-inset-top,0px)) 16px 12px}
+.cam-btn{width:42px;height:42px;border-radius:50%;background:#0005;color:#fff;font-size:20px;display:grid;place-items:center}
 .cam-rec{background:#e5242b;padding:5px 12px;border-radius:999px;font-weight:700;font-size:14px}
-.cam-bottom{position:absolute;left:0;right:0;bottom:0;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;justify-items:center;padding:16px 24px calc(34px + env(safe-area-inset-bottom,0px))}
-.cam-bottom .cam-lib:first-child{justify-self:start;border-radius:12px;border:2px solid #fff}
-.cam-shutter{width:84px;height:84px;border-radius:50%;border:5px solid #fff;display:grid;place-items:center;background:conic-gradient(#e5242b calc(var(--p) * 360deg),transparent 0);touch-action:none}
-.cam-shutter i{width:62px;height:62px;border-radius:50%;background:#fff;transition:transform .2s,background .2s,border-radius .2s}
+.cam-zoom{margin-left:auto;background:#0006;padding:5px 11px;border-radius:999px;font-weight:700;font-size:14px;font-variant-numeric:tabular-nums}
+.cam-name{position:absolute;left:0;right:0;top:42%;text-align:center;font:900 30px var(--display);text-transform:uppercase;letter-spacing:.5px;text-shadow:0 2px 12px #0008;opacity:0;pointer-events:none}
+.cam-name.show{animation:camname 1.2s ease forwards}
+@keyframes camname{15%{opacity:1}70%{opacity:1}100%{opacity:0}}
+.cam-tray{position:absolute;left:0;right:0;bottom:calc(150px + env(safe-area-inset-bottom,0px));display:flex;gap:14px;overflow-x:auto;padding:4px calc(50% - 30px);scroll-snap-type:x mandatory;scrollbar-width:none}
+.cam-tray::-webkit-scrollbar{display:none}
+.cam-sw{flex:0 0 auto;display:grid;justify-items:center;gap:5px;scroll-snap-align:center;color:#fff;font-size:11px;font-weight:700;text-shadow:0 1px 4px #000a}
+.cam-sw i{width:56px;height:56px;border-radius:50%;border:3px solid #fff6;display:block}
+.cam-sw.on i{border-color:#fff;box-shadow:0 0 0 3px #0006}
+.cam-bottom{position:absolute;left:0;right:0;bottom:0;display:flex;align-items:center;justify-content:center;gap:clamp(14px,5vw,26px);padding:16px 16px calc(40px + env(safe-area-inset-bottom,0px))}
+.cam-ico{width:44px;height:44px;display:grid;place-items:center;color:#fff;border-radius:50%;filter:drop-shadow(0 1px 3px #0009)}
+.cam-ico svg{width:30px;height:30px}
+.cam-ico.on,.cam-ico[aria-pressed=true]{color:#ffd54a}
+.cam-shutter{width:88px;height:88px;border-radius:50%;display:grid;place-items:center;background:conic-gradient(#e5242b calc(var(--p) * 360deg),#ffffff59 0);touch-action:none;flex-shrink:0}
+.cam-shutter i{width:66px;height:66px;border-radius:50%;background:#fff;transition:transform .2s,background .2s,border-radius .2s}
 .cam-shutter:active i{transform:scale(.92)}
-.cam.recording .cam-shutter i{background:#e5242b;transform:scale(.55);border-radius:14px}
-.cam-hint{position:absolute;left:0;right:0;bottom:calc(10px + env(safe-area-inset-bottom,0px));text-align:center;font-size:12px;font-weight:600;opacity:.85}
+.cam.recording .cam-shutter{width:104px;height:104px}
+.cam.recording .cam-shutter i{background:#e5242b;transform:scale(.45);border-radius:16px}
+.cam.recording .cam-ico{opacity:0;pointer-events:none}
+.cam-hint{position:absolute;left:0;right:0;bottom:calc(12px + env(safe-area-inset-bottom,0px));text-align:center;font-size:12px;font-weight:700;letter-spacing:.3px;opacity:.9;text-shadow:0 1px 4px #000a}
 .cam.recording .cam-hint{opacity:0}
-/* Camera can't start: explain inside the camera screen */
-.cam-msg{position:absolute;left:24px;right:24px;top:38%;translate:0 -50%;text-align:center;display:grid;gap:10px;justify-items:center}
+.cam-msg{position:absolute;left:24px;right:24px;top:40%;translate:0 -50%;text-align:center;display:grid;gap:10px;justify-items:center}
 .cam-msg b{font-size:20px}.cam-msg p{font-size:14px;line-height:1.5;opacity:.85}
-.cam.no-cam .cam-shutter,.cam.no-cam .cam-hint,.cam.no-cam [data-a="flip"]{opacity:.3;pointer-events:none}
+.cam.no-cam .cam-shutter,.cam.no-cam .cam-hint,.cam.no-cam [data-a="flip"],.cam.no-cam [data-a="flash"],.cam.no-cam [data-a="fx"]{opacity:.3;pointer-events:none}
+@media (prefers-reduced-motion: reduce){.cam-name.show{animation:none;opacity:0}}
