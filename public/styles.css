@@ -651,3 +651,13 @@ body{background:radial-gradient(1200px 500px at 50% -120px,#d6ecfa,transparent 7
 }
 .toast{transition:opacity 350ms ease,translate 350ms var(--ease-out),visibility 0s}
 .toast[hidden]{display:block!important;opacity:0;translate:0 14px;visibility:hidden;pointer-events:none;transition:opacity 200ms ease,translate 200ms ease,visibility 0s 200ms}
+
+/* Quick challenge: two big choices */
+.qc-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:10px}
+.qc-opt{display:grid;grid-template-columns:48px minmax(0,1fr) auto;gap:14px;align-items:center;width:100%;text-align:left;padding:14px;border-radius:var(--r);background:var(--surface);border:1px solid var(--line)}
+.qc-opt b{display:block;font-size:16px}.qc-opt small{display:block;font-size:13px;color:var(--muted);margin-top:2px}
+.qc-opt em{font-style:normal;color:var(--muted);font-size:20px}
+.qc-ic{width:48px;height:48px;border-radius:14px;display:grid;place-items:center;background:color-mix(in srgb,var(--brand) 14%,var(--surface));color:var(--brand)}
+.qc-ic svg{width:24px;height:24px}
+@media (hover:hover) and (pointer:fine){.qc-opt:hover{border-color:var(--brand)}}
+.sp-title{margin:16px 0 4px}.sp-title h2{font-size:24px}.sp-title p{font-size:13px;margin-top:4px}

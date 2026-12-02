@@ -751,9 +751,12 @@ function saveRecent(r) { ls.set(recentKey(), [{ ...r, at: Date.now() }, ...recen
 function removeRecent(i, e) { e?.stopPropagation(); const list = recents(); list.splice(i, 1); ls.set(recentKey(), list); drawSearch() }
 function clearRecents() { ls.set(recentKey(), []); drawSearch() }
 
-function openSearch(kind = SEARCH.kind) {
-  closeSheet(); SEARCH.kind = kind;
+// mode 'challenge': the page is for picking a player to challenge (from Quick challenge on Today).
+function openSearch(kind = SEARCH.kind, mode) {
+  closeSheet();
   let page = $('#spage');
+  if (!page) SEARCH.mode = mode || null;
+  SEARCH.kind = SEARCH.mode === 'challenge' ? 'players' : kind;
   if (!page) {
     page = document.createElement('div'); page.id = 'spage'; page.className = 'spage'; page.setAttribute('role', 'dialog'); page.setAttribute('aria-label', 'Search');
     page.innerHTML = `<div class="sp-top"><div class="sp-top-in"><button class="sp-back" aria-label="Back" onclick="closeSearch()">‹</button><label class="search-box" for="sq">${ic('search')}<input id="sq" type="search" placeholder="Search NextMatch" autocomplete="off" enterkeyhint="search" aria-label="Search courts, fields, players or teams"></label></div></div><div class="sp-body"><div class="chips search-kinds" role="tablist"></div><div id="sres" aria-live="polite"></div></div>`;
@@ -763,6 +766,11 @@ function openSearch(kind = SEARCH.kind) {
     input.onkeydown = e => { if (e.key === 'Enter' && input.value.trim()) { SEARCH.q = input.value; saveRecent({ t: 'q', name: input.value.trim() }); input.blur(); drawSearch() } };
     loadVenues(myCity()).then(v => { SEARCH.venues = v; drawSearch() }).catch(() => { SEARCH.venues = null; drawSearch() });
   }
+  const pick = SEARCH.mode === 'challenge';
+  $('#sq').placeholder = pick ? 'Search for a player to challenge' : 'Search NextMatch';
+  $('.sp-title')?.remove();
+  if (pick) $('.search-kinds').insertAdjacentHTML('beforebegin', '<div class="sp-title"><h2>Who do you want to challenge?</h2><p class="muted">Pick a player, then set up the game.</p></div>');
+  $('.search-kinds').hidden = pick;
   $('.search-kinds').innerHTML = [['all', 'All'], ['places', 'Courts & fields'], ['players', 'Players'], ['teams', 'Teams']].map(([k, l]) => `<button class="chip ${SEARCH.kind === k ? 'on' : ''}" role="tab" aria-selected="${SEARCH.kind === k}" onclick="openSearch('${k}')">${l}</button>`).join('');
   setTimeout(() => $('#sq')?.focus(), 60);
   drawSearch();
@@ -784,7 +792,7 @@ async function drawSearch() {
   const q = SEARCH.q.trim().toLowerCase(), k = SEARCH.kind, want = x => k === 'all' || k === x, cap = k === 'all' ? 4 : 20;
   const venues = SEARCH.venues || [];
   if (!q) {
-    const typeOk = r => k === 'all' || r.t === 'q' || { places: 'place', players: 'player', teams: 'team' }[k] === r.t;
+    const typeOk = r => SEARCH.mode === 'challenge' ? r.t === 'player' : k === 'all' || r.t === 'q' || { places: 'place', players: 'player', teams: 'team' }[k] === r.t;
     const rec = recents().map((r, i) => [r, i]).filter(([r]) => typeOk(r));
     let html = `<div class="label s-head">Recent${rec.length ? '<button class="link" onclick="clearRecents()">Clear all</button>' : ''}</div>${rec.length ? rec.map(([r, i]) => recentRow(r, i)).join('') : '<p class="muted s-note" style="margin-top:4px">No recent searches yet. What you search for and open shows up here.</p>'}`;
     if (want('players')) { const top = S.players.filter(p => p.id !== S.uid && ok(p.id)).sort((a, b) => (b.rp || 0) - (a.rp || 0)).slice(0, k === 'all' ? 4 : 12); if (top.length) html += `<div class="label s-head">Top players in ${esc(myCity())}</div>${top.map(sPlayerRow).join('')}` }
@@ -796,7 +804,7 @@ async function drawSearch() {
   const localP = want('players') ? S.players.filter(p => hit(q, p.name)) : [], localT = want('teams') ? S.teams.filter(t => hit(q, t.name, t.sport)) : [];
   const render = (rp = [], rt = []) => {
     const merge = (a, b) => { const m = new Map(); [...a, ...b].forEach(x => m.set(x.id, x)); return [...m.values()] };
-    const players = merge(localP, rp).filter(p => ok(p.id)).sort((a, b) => rank(q, a.name) - rank(q, b.name) || (b.rp || 0) - (a.rp || 0));
+    const players = merge(localP, rp).filter(p => ok(p.id) && !(SEARCH.mode === 'challenge' && p.id === S.uid)).sort((a, b) => rank(q, a.name) - rank(q, b.name) || (b.rp || 0) - (a.rp || 0));
     const teams = merge(localT, rt).filter(t => ok(t.captainUid)).sort((a, b) => rank(q, a.name) - rank(q, b.name));
     const sec = (title, rows, all) => rows.length ? `<div class="label s-head">${title}${k === 'all' && rows.length > cap ? `<button class="link" onclick="openSearch('${all}')">See all ${rows.length} →</button>` : ''}</div>${rows.slice(0, cap).join('')}` : '';
     const html = sec('Courts & fields', places.map(([v, i]) => placeRow(v, i)), 'places') + sec('Players', players.map(sPlayerRow), 'players') + sec('Teams', teams.map(sTeamRow), 'teams');
@@ -808,12 +816,18 @@ async function drawSearch() {
     if (SEARCH.q.trim().toLowerCase() === q && SEARCH.kind === k && $('#sres')) render(rp, rt);
   }
 }
-function pickPlayer(id) { const p = SEARCH.seen[id] || S.users[id]; if (p && id !== S.uid) saveRecent({ t: 'player', id, name: p.name, sub: p.city || '' }); closeSearch(); openProfile(id) }
+function pickPlayer(id) {
+  const p = SEARCH.seen[id] || S.users[id], challenge = SEARCH.mode === 'challenge';
+  if (p && id !== S.uid) saveRecent({ t: 'player', id, name: p.name, sub: p.city || '' });
+  closeSearch();
+  if (challenge && p && id !== S.uid) postGame(p.name, '', '', id); else openProfile(id);
+}
 function pickTeam(id) { const t = SEARCH.seen[id] || S.teamCache[id]; if (t) saveRecent({ t: 'team', id, name: t.name, sub: t.sport }); closeSearch(); openTeam(id) }
 function pickPlace(i) { const v = (SEARCH.venues || [])[i]; if (!v) return; saveRecent({ t: 'place', name: v.name, sub: v.kind, v }); closeSearch(); showVenue(v) }
 function pickRecent(i) {
   const r = recents()[i]; if (!r) return;
   if (r.t === 'q') { SEARCH.q = r.name; $('#sq').value = r.name; saveRecent(r); return drawSearch() }
+  if (r.t === 'player' && SEARCH.mode === 'challenge') return pickPlayer(r.id);
   saveRecent(r); closeSearch();
   if (r.t === 'player') openProfile(r.id); else if (r.t === 'team') openTeam(r.id); else if (r.v) showVenue(r.v);
 }
@@ -1101,9 +1115,12 @@ function challengesCard() {
   const list = myChallenges();
   return `<div class="sec"><h2>Challenges for you</h2>${list.length ? `<span class="label">${list.length} waiting</span>` : ''}</div>${list.length ? `<div class="games">${list.map(g => { const w = toDate(g.when); return `<div class="game chal ${sportCls(g.sport)}"><div class="fmt">${esc(g.format)}<small>${g.sport === 'Basketball' ? 'HOOPS' : 'FLAG'}</small></div><div style="min-width:0"><h3>${esc(g.homeTeamName || g.hostName)}</h3><div class="sub" style="color:var(--sport);font-weight:700">challenged ${g.challengedUid === S.uid ? 'you' : esc(g.awayTeamName)}</div><div class="sub">${dayLabel(w)}, ${timeOf(w)} · ${esc(g.venue)}</div></div><div class="row"><button class="btn btn-primary btn-sm" onclick="acceptChallenge('${g.id}')">Accept</button><button class="btn btn-ghost btn-sm" onclick="declineChallenge('${g.id}')">Decline</button><button class="link" onclick="openGame('${g.id}')">Details</button></div></div>` }).join('')}</div>` : '<div class="empty">No challenges right now. Open a player’s profile and tap ⚔ Challenge to call someone out.</div>'}`;
 }
+// Quick challenge on Today: challenge one player (pick them from search), or post an open match anyone can join.
 function quickCard() {
-  const row = (sport, short) => `<div class="quick-row ${sportCls(sport)}"><span class="label">${short}</span><div class="chips">${FORMATS[sport].map(f => `<button class="chip qc" onclick="postGame('','','','',{sport:'${sport}',format:'${f}'})">${f}</button>`).join('')}</div></div>`;
-  return `<div class="sec"><h2>Quick challenge</h2><button class="link" onclick="go('play',{play:'games'})">Find a game →</button></div><section class="card quick"><p class="muted" style="font-size:13px">Pick a game type to post an open challenge anyone in ${esc(myCity())} can accept.</p>${row('Basketball', 'Hoops')}${row('Flag football', 'Flag')}</section>`;
+  const opt = (icon, title, text, action) => `<button class="qc-opt" onclick="${action}"><span class="qc-ic">${ic(icon)}</span><span><b>${title}</b><small>${text}</small></span><em>›</em></button>`;
+  return `<div class="sec"><h2>Quick challenge</h2><button class="link" onclick="go('play',{play:'games'})">Find a game →</button></div><div class="qc-grid">
+  ${opt('me', 'Challenge a player', 'Search for someone and send them a challenge', "openSearch('players','challenge')")}
+  ${opt('users', 'Open match', `Post a game anyone in ${esc(myCity().split(',')[0])} can join`, 'postGame()')}</div>`;
 }
 function today() {
   const now = new Date(), hr = now.getHours(), hi = hr < 12 ? 'Morning' : hr < 17 ? 'Afternoon' : 'Evening';
