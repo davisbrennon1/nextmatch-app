@@ -470,7 +470,7 @@ function closeSheet() {
   back.removeAttribute('id'); back.querySelector('#sheetbody')?.removeAttribute('id'); back.classList.add('out');
   setTimeout(() => back.remove(), matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 240);
 }
-document.addEventListener('keydown', e => { if (e.key === 'Escape') { if ($('#sb')) closeSheet(); else if ($('.reels')) closeOverlay() } });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { if ($('#sb')) closeSheet(); else if (document.querySelector('.rc-panel')) closeReelComments(); else if ($('.reels')) closeOverlay() } });
 function go(tab, opts = {}) {
   S.tab = tab; Object.assign(S, opts); showBar(); closeCreate();
   if (tab !== 'chat') { threadSub?.(); threadSub = null; S.chat = null }
@@ -2250,18 +2250,33 @@ function share() { const url = location.origin; (navigator.share ? navigator.sha
 // Comments (posts and reels): a full page like Facebook's. The post sits on top, then the comments with
 // replies under each one, thumbs up / thumbs down, a sort menu (Most relevant, Newest, Oldest), and the
 // "Comment as …" bar at the bottom (words and/or a photo). A new comment shows "Posting…" until it's saved.
-const CM = { pid: '', owner: '', list: [], sort: 'relevant', reply: null, image: '', open: false };
+const CM = { pid: '', owner: '', list: [], sort: 'relevant', reply: null, image: '', open: false, expanded: new Set() };
 const findPost = pid => S.posts.find(x => x.id === pid) || Object.values(S.profilePosts || {}).flat().find(x => x.id === pid);
-function openComments(pid, owner) {
-  commentSub?.(); Object.assign(CM, { pid, owner, list: [], reply: null, image: '', open: false });
+// From a reel (reel = true) the comments slide up as a panel over the bottom of the reel, which keeps playing
+// above; drag the handle down (or tap the reel) to close it. From a post they open as a full page.
+function openComments(pid, owner, reel = false) {
+  commentSub?.(); Object.assign(CM, { pid, owner, list: [], reply: null, image: '', open: false, expanded: new Set() });
   const p = findPost(pid), l = p && (p.likedBy || []).includes(S.uid), blocked = S.blocked.has(owner);
-  sheet(`<div class="cm-page"><div class="pg-top cm-top"><button type="button" class="sp-back" aria-label="Back" onclick="closeSheet()">‹</button>${p ? `<button class="cm-who" onclick="closeSheet();closeOverlay();openProfile('${p.uid}')">${avatar(p.name, 'sm', photoOf(p.uid))}<span><b>${esc(p.name)}</b><small>${ago(toDate(p.createdAt))} · ${esc(p.city || '')}</small></span></button><button class="more" aria-label="More options" onclick="moreMenu('post','${p.id}','${p.uid}')">⋯</button>` : '<h2>Comments</h2>'}</div>
-  <div class="cm-scroll" id="cm-scroll">${p ? `<p class="cap" style="margin:10px 0">${esc(p.caption)}</p>${p.mediaUrl ? `<div class="cm-media">${p.mediaType?.startsWith('video/') ? `<video src="${esc(p.mediaUrl)}#t=0.001" controls playsinline preload="metadata"></video>` : `<img src="${esc(p.mediaUrl)}" alt="">`}</div>` : ''}
+  const html = `<div class="cm-page ${reel ? 'in-reel' : ''}">${reel ? '<div class="rc-grab" id="rc-grab" aria-label="Drag down to close"><i></i></div>' : `<div class="pg-top cm-top"><button type="button" class="sp-back" aria-label="Back" onclick="closeSheet()">‹</button>${p ? `<button class="cm-who" onclick="closeSheet();closeOverlay();openProfile('${p.uid}')">${avatar(p.name, 'sm', photoOf(p.uid))}<span><b>${esc(p.name)}</b><small>${ago(toDate(p.createdAt))} · ${esc(p.city || '')}</small></span></button><button class="more" aria-label="More options" onclick="moreMenu('post','${p.id}','${p.uid}')">⋯</button>` : '<h2>Comments</h2>'}</div>`}
+  <div class="cm-scroll" id="cm-scroll">${reel ? '' : p ? `<p class="cap" style="margin:10px 0">${esc(p.caption)}</p>${p.mediaUrl ? `<div class="cm-media">${p.mediaType?.startsWith('video/') ? `<video src="${esc(p.mediaUrl)}#t=0.001" controls playsinline preload="metadata"></video>` : `<img src="${esc(p.mediaUrl)}" alt="">`}</div>` : ''}
     <div class="cm-counts"><span>${ic('heart', true)} ${(p.likedBy || []).length}</span><span id="cm-count">${ic('chat')} …</span></div>
     <div class="post"><div class="acts" style="padding:0"><button class="${l ? 'on' : ''}" onclick="like('${p.id}').then(()=>openComments('${pid}','${owner}'))">${ic('heart', l)} Like</button>${p.uid !== S.uid ? `<button onclick="challengeFrom('${p.id}')">${ic('swords')} Challenge</button>` : ''}<button onclick="share()">${ic('share')} Share</button></div></div>` : ''}
     <div class="cm-sortbar"><button class="cm-sort" id="cm-sort" aria-haspopup="menu">Most relevant ▾</button><div class="cm-menu" id="cm-menu" role="menu" hidden>${[['relevant', 'Most relevant', 'Comments with the most thumbs up first.'], ['newest', 'Newest', 'The newest comments first.'], ['oldest', 'Oldest', 'In the order they were posted.']].map(([k, t, d]) => `<button role="menuitemradio" data-sort="${k}"><span><b>${t}</b><small>${d}</small></span><i></i></button>`).join('')}</div></div>
     <div id="clist"><div class="loading">Loading comments…</div></div></div>
-  ${blocked ? '<p class="muted" style="padding:14px;text-align:center">You can’t comment on this post.</p>' : `<form id="cf" class="cm-bar"><div class="cm-replying" id="cm-replying" hidden></div><div class="cm-att" id="cm-att" hidden></div><div class="cm-row"><input id="cfi" maxlength="500" placeholder="Comment as ${esc(myName())}" aria-label="Write a comment" autocomplete="off" enterkeyhint="send"><button type="button" class="cm-ic" id="cm-photo" aria-label="Add a photo">${ic('camera')}</button><button class="cm-send" id="cm-send" aria-label="Post comment" disabled><svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 20.5 21 12 3 3.5l2.6 7.2L14 12l-8.4 1.3z"/></svg></button></div></form>`}</div>`, 'postgame');
+  ${blocked ? '<p class="muted" style="padding:14px;text-align:center">You can’t comment on this post.</p>' : `<form id="cf" class="cm-bar"><div class="cm-replying" id="cm-replying" hidden></div><div class="cm-att" id="cm-att" hidden></div><div class="cm-row"><input id="cfi" maxlength="500" placeholder="Comment as ${esc(myName())}" aria-label="Write a comment" autocomplete="off" enterkeyhint="send"><button type="button" class="cm-ic" id="cm-photo" aria-label="Add a photo">${ic('camera')}</button><button class="cm-send" id="cm-send" aria-label="Post comment" disabled><svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 20.5 21 12 3 3.5l2.6 7.2L14 12l-8.4 1.3z"/></svg></button></div></form>`}</div>`;
+  if (reel) {
+    document.querySelector('.rc-panel')?.remove();
+    const host = document.querySelector('.reels'); if (!host) return;
+    const panel = document.createElement('div'); panel.className = 'rc-panel'; panel.innerHTML = `<div class="rc-shade"></div><div class="rc-sheet" role="dialog" aria-label="Comments">${html}</div>`; host.appendChild(panel);
+    requestAnimationFrame(() => panel.classList.add('in'));
+    panel.querySelector('.rc-shade').onclick = closeReelComments;
+    // Drag the handle down to close.
+    const sh = panel.querySelector('.rc-sheet'), grab = panel.querySelector('#rc-grab'); let y0 = null;
+    grab.addEventListener('pointerdown', e => { y0 = e.clientY; grab.setPointerCapture?.(e.pointerId); sh.style.transition = 'none' });
+    grab.addEventListener('pointermove', e => { if (y0 !== null) sh.style.transform = `translateY(${Math.max(0, e.clientY - y0)}px)` });
+    const end = e => { if (y0 === null) return; const dy = e.clientY - y0; y0 = null; sh.style.transition = ''; sh.style.transform = ''; if (dy > 90) closeReelComments() };
+    grab.addEventListener('pointerup', end); grab.addEventListener('pointercancel', end);
+  } else sheet(html, 'postgame');
   CM.open = true;
   commentSub = onSnapshot(query(collection(db, 'posts', pid, 'comments'), orderBy('at'), limit(300)), q => { CM.list = q.docs.map(d => ({ id: d.id, ...d.data() })).filter(c => ok(c.uid)); ensureUsers(CM.list.map(c => c.uid)); drawComments() }, e => { console.error(e); const el = $('#clist'); if (el) el.innerHTML = '<p class="muted">Couldn’t load comments.</p>' });
   // Sort menu
@@ -2279,10 +2294,13 @@ function openComments(pid, owner) {
   f.onsubmit = async e => {
     e.preventDefault(); const text = $('#cfi').value.trim(), image = CM.image; if (!text && !image) return;
     const c = { uid: S.uid, name: myName(), text, up: [], down: [], at: serverTimestamp(), ...(image ? { image } : {}), ...(CM.reply ? { parentId: CM.reply.id } : {}) };
+    if (CM.reply) CM.expanded.add(CM.reply.id);
     $('#cfi').value = ''; CM.image = ''; $('#cm-att').hidden = true; setReply(null); sync();
     try { await addDoc(collection(db, 'posts', pid, 'comments'), c) } catch (x) { console.error(x); toast('Couldn’t post your comment.'); $('#cfi').value = text }
   };
 }
+function closeReelComments() { commentSub?.(); commentSub = null; CM.open = false; const p = document.querySelector('.rc-panel'); if (!p) return; p.classList.remove('in'); setTimeout(() => p.remove(), 240) }
+function toggleReplies(cid) { CM.expanded.has(cid) ? CM.expanded.delete(cid) : CM.expanded.add(cid); drawComments() }
 function drawSortMenu() { document.querySelectorAll('#cm-menu [data-sort]').forEach(b => b.classList.toggle('on', b.dataset.sort === CM.sort)) }
 function setReply(c) {
   CM.reply = c; const r = $('#cm-replying'); if (!r) return;
@@ -2297,13 +2315,16 @@ function drawComments() {
     return `<div class="cm ${reply ? 'reply' : ''}"><button class="cm-av" onclick="closeSheet();closeOverlay();openProfile('${c.uid}')">${avatar(c.name, reply ? 'xs' : 'sm', photoOf(c.uid))}</button><div class="cm-body"><div class="cm-head"><b>${esc(c.name)}</b><small>${c.at ? ago(toDate(c.at)) : ''}</small></div>${c.text ? `<p>${esc(c.text)}</p>` : ''}${c.image ? `<img class="cm-img" src="${esc(c.image)}" alt="Photo from ${esc(c.name)}" loading="lazy">` : ''}
       <div class="cm-foot">${c.at ? `<button onclick="replyTo('${c.parentId || c.id}')">Reply</button>${n ? `<span class="cm-likes">👍 ${n}</span>` : ''}${c.uid === S.uid ? `<button onclick="delComment('${CM.pid}','${c.id}')">Delete</button>` : ''}` : '<span class="cm-posting">Posting…</span>'}</div></div>
       <div class="cm-votes"><button class="${up ? 'on' : ''}" aria-pressed="${up}" aria-label="Thumbs up" onclick="voteComment('${c.id}','up')">${THUMB}</button><button class="${dn ? 'on' : ''} down" aria-pressed="${dn}" aria-label="Thumbs down" onclick="voteComment('${c.id}','down')">${THUMB}</button></div></div>` };
-  el.innerHTML = tops.length ? tops.map(c => row(c, false) + CM.list.filter(x => x.parentId === c.id).sort((a, b) => when(a) - when(b)).map(x => row(x, true)).join('')).join('') + `<p class="cm-note">${CM.sort === 'relevant' ? 'Most relevant is selected, so comments with the most thumbs up show first.' : CM.sort === 'newest' ? 'Showing the newest comments first.' : 'Showing comments in the order they were posted.'}</p>` : '<p class="cm-empty">No comments yet. Be the first.</p>';
+  // Replies stay folded under "View N replies" until tapped (yours open by themselves).
+  const replies = c => { const r = CM.list.filter(x => x.parentId === c.id).sort((a, b) => when(a) - when(b)); if (!r.length) return ''; const open = CM.expanded.has(c.id);
+    return open ? r.map(x => row(x, true)).join('') + `<button class="cm-more" onclick="toggleReplies('${c.id}')">⌃ Hide replies</button>` : `<button class="cm-more" onclick="toggleReplies('${c.id}')">⌄ View ${r.length} repl${r.length === 1 ? 'y' : 'ies'}</button>` };
+  el.innerHTML = tops.length ? tops.map(c => row(c, false) + replies(c)).join('') + `<p class="cm-note">${CM.sort === 'relevant' ? 'Most relevant is selected, so comments with the most thumbs up show first.' : CM.sort === 'newest' ? 'Showing the newest comments first.' : 'Showing comments in the order they were posted.'}</p>` : '<p class="cm-empty">No comments yet. Be the first.</p>';
   $('#cm-sort').textContent = { relevant: 'Most relevant', newest: 'Newest', oldest: 'Oldest' }[CM.sort] + ' ▾';
   const cnt = $('#cm-count'); if (cnt) cnt.innerHTML = `${ic('chat')} ${CM.list.length} comment${CM.list.length === 1 ? '' : 's'}`;
   drawSortMenu();
 }
 const THUMB = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M7 10v11H3V10zM7 10l4-7a2 2 0 0 1 3 2l-1 5h6a2 2 0 0 1 2 2.3l-1.4 7A2 2 0 0 1 17.6 21H7"/></svg>';
-function replyTo(cid) { const c = CM.list.find(x => x.id === cid); if (c) setReply(c) }
+function replyTo(cid) { const c = CM.list.find(x => x.id === cid); if (c) { CM.expanded.add(cid); drawComments(); setReply(c) } }
 // Thumbs up and thumbs down: tap again to take it back; picking one takes back the other.
 async function voteComment(cid, kind) {
   const c = CM.list.find(x => x.id === cid); if (!c) return;
@@ -2325,7 +2346,7 @@ async function follow(uid) { const f = S.following.has(uid), r = doc(db, 'users'
 /* ================= Reels ================= */
 function openReels(start = 0) {
   const list = visiblePosts(S.posts); if (!list.length) return toast('No posts yet.');
-  $('#overlay').innerHTML = `<div class="reels" role="dialog" aria-label="Reels"><button class="reels-close" aria-label="Close reels" onclick="closeOverlay()">✕</button><div class="reels-stream" id="rs" tabindex="0">${list.map(p => { const l = (p.likedBy || []).includes(S.uid); return `<article class="reel">${p.mediaUrl ? (p.mediaType?.startsWith('video/') ? `<div class="vid-wrap reel-vid"><video class="auto-vid" src="${esc(p.mediaUrl)}#t=0.001" muted loop playsinline preload="metadata" onclick="vidSound(this)"></video><span class="vid-snd" aria-hidden="true">🔇</span></div>` : `<img src="${esc(p.mediaUrl)}" alt="">`) : art(p.art)}<div class="reel-txt"><button class="reel-who" onclick="closeOverlay();openProfile('${p.uid}')">${avatar(p.name, 'sm', photoOf(p.uid))}<b style="margin:0">${esc(p.name)}</b></button><b>${esc(p.caption)}</b><small>${esc(p.kind)} · ${ago(toDate(p.createdAt))}</small></div><div class="reel-acts"><button class="${l ? 'on' : ''}" aria-label="Like" onclick="like('${p.id}').then(()=>openReels(${list.indexOf(p)}))">${ic('heart', l)}${(p.likedBy || []).length}</button><button aria-label="Comments" onclick="openComments('${p.id}','${p.uid}')">${ic('chat')}Comment</button>${p.uid !== S.uid ? `<button aria-label="Challenge ${esc(p.name)}" onclick="closeOverlay();challengeFrom('${p.id}')">${ic('swords')}Challenge</button>` : ''}<button aria-label="Share" onclick="share()">${ic('share')}Share</button></div></article>` }).join('')}</div></div>`;
+  $('#overlay').innerHTML = `<div class="reels" role="dialog" aria-label="Reels"><button class="reels-close" aria-label="Close reels" onclick="closeOverlay()">✕</button><div class="reels-stream" id="rs" tabindex="0">${list.map(p => { const l = (p.likedBy || []).includes(S.uid); return `<article class="reel">${p.mediaUrl ? (p.mediaType?.startsWith('video/') ? `<div class="vid-wrap reel-vid"><video class="auto-vid" src="${esc(p.mediaUrl)}#t=0.001" muted loop playsinline preload="metadata" onclick="vidSound(this)"></video><span class="vid-snd" aria-hidden="true">🔇</span></div>` : `<img src="${esc(p.mediaUrl)}" alt="">`) : art(p.art)}<div class="reel-txt"><button class="reel-who" onclick="closeOverlay();openProfile('${p.uid}')">${avatar(p.name, 'sm', photoOf(p.uid))}<b style="margin:0">${esc(p.name)}</b></button><b>${esc(p.caption)}</b><small>${esc(p.kind)} · ${ago(toDate(p.createdAt))}</small></div><div class="reel-acts"><button class="${l ? 'on' : ''}" aria-label="Like" onclick="like('${p.id}').then(()=>openReels(${list.indexOf(p)}))">${ic('heart', l)}${(p.likedBy || []).length}</button><button aria-label="Comments" onclick="openComments('${p.id}','${p.uid}',true)">${ic('chat')}Comment</button>${p.uid !== S.uid ? `<button aria-label="Challenge ${esc(p.name)}" onclick="closeOverlay();challengeFrom('${p.id}')">${ic('swords')}Challenge</button>` : ''}<button aria-label="Share" onclick="share()">${ic('share')}Share</button></div></article>` }).join('')}</div></div>`;
   const rs = $('#rs'); rs.scrollTop = start * rs.clientHeight; rs.focus(); bindAutoVideos(rs);
 }
 // Videos in the feed and in reels play by themselves (no sound) while they're mostly on screen, and pause
@@ -2339,7 +2360,7 @@ function bindAutoVideos(root, times = {}) {
   });
 }
 function vidSound(v) { v.muted = !v.muted; if (!v.muted) document.querySelectorAll('video.auto-vid').forEach(o => { if (o !== v) o.muted = true }); v.play().catch(() => { }); document.querySelectorAll('.vid-snd').forEach(b => { b.textContent = b.previousElementSibling?.muted === false ? '🔊' : '🔇' }) }
-function closeOverlay() { $('#overlay').innerHTML = '' }
+function closeOverlay() { if (document.querySelector('.rc-panel')) { commentSub?.(); commentSub = null } $('#overlay').innerHTML = '' }
 
 /* ================= Notifications ================= */
 function openNotifs(markRead = true) {
@@ -2899,4 +2920,4 @@ $('#citybtn').onclick = () => openCityPicker();
 let wide = window.innerWidth >= 960; window.addEventListener('resize', () => { if (wide !== (window.innerWidth >= 960)) { wide = !wide; render() } });
 
 // Inline onclick handlers in the templates call these.
-Object.assign(window, { replyTo, voteComment, challengeFrom, makeResultCard, CARD_THEMES, vidSound, shareFromSB, shareGame, openEditor, confirmPlace, practiceSetup, practicePick, practiceStart, toggleInboxWho, switchInbox, openChat, messageTeam, sendMedia, openQuickChallenge, openCamera, changePhoto, removePhoto, setBracket, pickWinner, togglePaid, togglePrizePaid, mapFilter, openPlace, addPlace, placeMenu, photoMenu, deletePhoto, deletePlace, pfTab, closeCreate, openSettings, openCityPicker, openSearch, closeSearch, pickPlayer, pickTeam, pickPlace, pickRecent, removeRecent, clearRecents, SEARCH, acceptChallenge, declineChallenge, createLeague, openLeague, enterLeague, approveEntry, declineEntry, shareLeague, addKid, approveKid, removeKid, go, render, S, routeTo, setCity, pickScorer, cancelPick, openCreate, openGame, joinGame, leaveGame, cancelGame, postGame, respond, newPost, doWorkout, like, deletePost, share, openComments, delComment, follow, openReels, closeOverlay, editMe, doSignOut, openProfile, openThread, startGame, clockToggle, addPts, undoPts, nextPer, finish, closeSB, reopenSB, submitFromSB, closeSheet, interest, createTeam, openTeam, requestJoin, cancelRequest, approve, decline, removeMember, leaveTeam, renameTeam, shareTeam, openNotifs, clearNotifs, enablePush, moreMenu, reportSheet, blockSheet, unblock, manageBlocked });
+Object.assign(window, { toggleReplies, closeReelComments, replyTo, voteComment, challengeFrom, makeResultCard, CARD_THEMES, vidSound, shareFromSB, shareGame, openEditor, confirmPlace, practiceSetup, practicePick, practiceStart, toggleInboxWho, switchInbox, openChat, messageTeam, sendMedia, openQuickChallenge, openCamera, changePhoto, removePhoto, setBracket, pickWinner, togglePaid, togglePrizePaid, mapFilter, openPlace, addPlace, placeMenu, photoMenu, deletePhoto, deletePlace, pfTab, closeCreate, openSettings, openCityPicker, openSearch, closeSearch, pickPlayer, pickTeam, pickPlace, pickRecent, removeRecent, clearRecents, SEARCH, acceptChallenge, declineChallenge, createLeague, openLeague, enterLeague, approveEntry, declineEntry, shareLeague, addKid, approveKid, removeKid, go, render, S, routeTo, setCity, pickScorer, cancelPick, openCreate, openGame, joinGame, leaveGame, cancelGame, postGame, respond, newPost, doWorkout, like, deletePost, share, openComments, delComment, follow, openReels, closeOverlay, editMe, doSignOut, openProfile, openThread, startGame, clockToggle, addPts, undoPts, nextPer, finish, closeSB, reopenSB, submitFromSB, closeSheet, interest, createTeam, openTeam, requestJoin, cancelRequest, approve, decline, removeMember, leaveTeam, renameTeam, shareTeam, openNotifs, clearNotifs, enablePush, moreMenu, reportSheet, blockSheet, unblock, manageBlocked });

@@ -949,7 +949,7 @@ body.in-chat .wrap{padding:0;max-width:none}
 /* Comments page (posts and reels), like Facebook */
 .cm-top{gap:10px}
 .cm-page{display:flex;flex-direction:column;min-height:100%}.cm-scroll{flex:1}
-@media (max-width:639px){.cm-page{min-height:100dvh}}
+@media (max-width:639px){.cm-page:not(.in-reel){min-height:100dvh}}
 .cm-who{display:flex;align-items:center;gap:10px;min-width:0;flex:1;text-align:left}
 .cm-who span{min-width:0}.cm-who b{display:block;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.cm-who small{font-size:12px;color:var(--muted)}
 .cm-media{margin:0 -18px;background:#000}.cm-media img,.cm-media video{display:block;width:100%;max-height:70vh;object-fit:contain}
@@ -986,6 +986,17 @@ body.in-chat .wrap{padding:0;max-width:none}
 .cm-replying{font-size:13px;color:var(--muted);padding:0 6px 6px;display:flex;gap:6px;align-items:center}.cm-replying button{margin-left:auto;color:var(--muted)}
 .cm-att{position:relative;width:max-content;margin:0 6px 8px}.cm-att img{height:72px;border-radius:12px;display:block}
 .cm-att button{position:absolute;top:-6px;right:-6px;width:22px;height:22px;border-radius:50%;background:var(--ink);color:var(--bg);font-size:11px}
+/* Reels comments: a panel sliding up over the bottom three quarters of the reel */
+.rc-panel{position:absolute;inset:0;z-index:10;color:var(--ink)}
+.rc-shade{position:absolute;inset:0;background:#0000;transition:background .24s}
+.rc-panel.in .rc-shade{background:#0005}
+.rc-sheet{position:absolute;left:0;right:0;bottom:0;height:75%;max-width:620px;margin:0 auto;background:var(--bg);border-radius:18px 18px 0 0;overflow:auto;padding:0 18px;transform:translateY(100%);transition:transform .24s var(--ease-out,ease-out);overscroll-behavior:contain}
+.rc-panel.in .rc-sheet{transform:none}
+.rc-grab{position:sticky;top:0;z-index:5;display:grid;place-items:center;height:22px;margin:0 -18px;background:var(--bg);touch-action:none;cursor:grab}
+.rc-grab i{width:40px;height:5px;border-radius:3px;background:var(--line)}
+.cm-page.in-reel{min-height:100%}.cm-page.in-reel .cm-sortbar{margin-top:2px}
+.cm-more{display:block;margin:-2px 0 6px 46px;font-size:13px;font-weight:700;color:var(--muted);padding:4px 0}
+@media (prefers-reduced-motion: reduce){.rc-sheet,.rc-shade{transition:none}}
 /* Result picture style picker (Create post) */
 .np-style{margin-top:14px}.np-style.busy{opacity:.6;pointer-events:none}
 .np-themes{display:flex;gap:12px;overflow-x:auto;padding:4px 2px;scrollbar-width:none}.np-themes::-webkit-scrollbar{display:none}
