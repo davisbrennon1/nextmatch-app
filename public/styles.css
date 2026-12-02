@@ -898,6 +898,13 @@ body.in-chat .wrap{padding:0;max-width:none}
 .sb-to{display:block;margin-top:6px;font-weight:700;font-size:14px;opacity:.85}
 .side .pts.letters{letter-spacing:.06em;font-size:72px}
 @media (max-width:520px){.side .pts.letters{font-size:48px}}
+/* Practice scoreboard setup */
+.add button.letter{grid-column:1/-1;width:100%;font-size:18px;white-space:nowrap}
+.sb-h{font:900 34px var(--display);text-transform:uppercase;margin-top:18px;text-align:center}
+.sb-pick-sec{margin-top:18px}.sb-pick-sec .label{color:var(--sb-text);opacity:.75;margin-bottom:8px}
+.sb .bub{background:var(--sb-panel);color:var(--sb-text);border:1px solid var(--sb-line)}
+.sb .bub.on{background:var(--sb-led);color:#000;border-color:var(--sb-led)}
+.sb-rules{text-align:left;margin-top:18px}.sb-rules .label{color:var(--sb-text);opacity:.75}
 /* Crop screen for profile and cover pictures */
 .crp-stage{position:relative;flex:1;min-height:0;overflow:hidden;touch-action:none}
 .crp-img{position:absolute;left:0;top:0;transform-origin:0 0;max-width:none;pointer-events:none}
