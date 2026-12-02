@@ -119,7 +119,7 @@ body.sp-open{overflow:hidden}
   .rail{display:flex;flex-direction:column;gap:18px}
 }
 .rail-brand,.rail-foot{display:none}
-@media (max-width:959px){.topbar-in{gap:8px}.wordmark{font-size:23px}.city{padding:5px 10px;font-size:0;gap:0}.city select{max-width:96px}.top-actions{gap:0}.icon-btn{width:38px;height:38px}}
+@media (max-width:959px){.topbar-in{gap:8px}.wordmark{font-size:23px}.city{padding:5px 10px;font-size:0;gap:0}.city select{max-width:96px}.top-actions{gap:4px}.icon-btn{width:38px;height:38px}}
 @media (max-width:359px){.topbar .wordmark{font-size:20px}.topbar .wordmark small{display:none}}
 
 /* ---------- Cards & lists ---------- */
@@ -247,11 +247,12 @@ body.sp-open{overflow:hidden}
 .post .media.natural img,.post .media.natural video,.post .media.natural .vid-wrap{position:static;display:block;width:100%;height:auto;max-height:80vh;object-fit:contain}
 .reel-who{display:flex;gap:10px;align-items:center;color:#fff;text-align:left}
 .post .stats{display:flex;gap:12px;flex-wrap:wrap;padding:12px 16px 0;font:600 12px var(--mono);color:var(--muted)}
-.post .acts{display:flex;padding:6px 8px}
-.post .acts button{flex:1;padding:10px 4px;border-radius:8px;font-size:13px;font-weight:700;color:var(--muted);display:flex;align-items:center;justify-content:center;gap:6px}
+.post .acts{display:flex;justify-content:space-evenly;padding:6px 4px}
+.post .acts button{flex:0 1 auto;min-width:0;white-space:nowrap;padding:10px 8px;border-radius:8px;font-size:13px;font-weight:700;color:var(--muted);display:flex;align-items:center;justify-content:center;gap:6px}
 @media (hover:hover) and (pointer:fine){.post .acts button:hover{background:var(--surface-2)}}
 .post .acts .on{color:var(--live)}
-.post .acts svg{width:19px;height:19px}
+.post .acts svg{width:19px;height:19px;flex:none}
+@media (max-width:400px){.post .acts button{gap:4px;font-size:12.5px;padding:10px 5px}}
 .kind{font:600 10px var(--mono);letter-spacing:1px;text-transform:uppercase;border:1.5px solid var(--line);border-radius:6px;padding:3px 7px;color:var(--muted)}
 .composer{display:flex;gap:10px;align-items:center;margin-bottom:14px}
 .composer>button{flex:1;text-align:left;background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:12px 16px;color:var(--muted);font-size:14px}
@@ -478,8 +479,8 @@ body{background:radial-gradient(1200px 500px at 50% -120px,#d6ecfa,transparent 7
    (the home-swipe area on iPhones is part of the bar, like Instagram's).
    It slides off when scrolling down and back when scrolling up (see the scroll listener in app.js). */
 @media (max-width:959px){
-  .tabbar{left:0;right:0;bottom:0;padding:6px max(10px,env(safe-area-inset-right,0px)) calc(6px + env(safe-area-inset-bottom,0px)) max(10px,env(safe-area-inset-left,0px));gap:2px;border:0;border-top:1px solid var(--line);border-radius:0;background:var(--surface);box-shadow:0 -4px 16px #0b2a3f10;transform:translate3d(0,0,0);transition:transform .38s cubic-bezier(.22,.9,.24,1);will-change:transform}
-  .tabbar.hide{transform:translate3d(0,calc(100% + 24px),0);pointer-events:none}
+  .tabbar{left:max(12px,env(safe-area-inset-left,0px));right:max(12px,env(safe-area-inset-right,0px));bottom:calc(10px + env(safe-area-inset-bottom,0px));padding:6px;gap:2px;border:1px solid var(--line);border-radius:999px;background:var(--surface);box-shadow:0 10px 30px #0b2a3f24,0 1px 3px #0b2a3f14;transform:translate3d(0,0,0);transition:transform .38s cubic-bezier(.22,.9,.24,1);will-change:transform}
+  .tabbar.hide{transform:translate3d(0,calc(100% + 34px + env(safe-area-inset-bottom,0px)),0);pointer-events:none}
   .tab{position:relative;padding:10px 0;border-radius:999px;gap:0;transition:background .2s}
   .tab span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
   .tab svg{width:25px;height:25px}
@@ -1054,8 +1055,8 @@ body.in-chat .wrap{padding:0;max-width:none}
    rest with the page's background color. The script in index.html adds the class "vgap" when that happens. Then the
    home-swipe space is already outside the page, so the bottom bar drops its extra bottom padding and sits at the
    bottom, and the leftover strip is painted the bar's color so the two look like one piece. */
-html.vgap{background:var(--surface)}
+html.vgap{background:var(--bg)}
 html.vgap:has(#gate:not([hidden])){background:#8fd2f5}
 html.vgap:has(.cam),html.vgap:has(.ed),html.vgap:has(.reels){background:#000}
 html.vgap .app{padding-bottom:94px}
-@media (max-width:959px){html.vgap .tabbar{padding-bottom:14px}}
+@media (max-width:959px){html.vgap .tabbar{bottom:12px}}

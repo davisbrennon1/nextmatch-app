@@ -2913,8 +2913,6 @@ addEventListener('scroll', () => {
 }, { passive: true });
 $('#btn-search').innerHTML = ic('search') + '<span>Search courts, players, teams</span>';
 $('#btn-search').onclick = () => openSearch();
-$('#btn-settings').innerHTML = ic('settings');
-$('#btn-settings').onclick = () => openSettings();
 $('#btn-me').onclick = () => go('me');
 $('#citybtn').onclick = () => openCityPicker();
 let wide = window.innerWidth >= 960; window.addEventListener('resize', () => { if (wide !== (window.innerWidth >= 960)) { wide = !wide; render() } });
