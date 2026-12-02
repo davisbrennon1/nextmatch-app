@@ -241,6 +241,7 @@ body.sp-open{overflow:hidden}
 .post p.cap{padding:0 16px 12px;font-size:15px;white-space:pre-wrap;overflow-wrap:anywhere}
 .post .media{position:relative;aspect-ratio:4/3;max-width:100%;background:#000}
 .post .media svg,.post .media img,.post .media video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.post .media .vid-wrap{position:absolute;inset:0}
 .post .stats{display:flex;gap:12px;flex-wrap:wrap;padding:12px 16px 0;font:600 12px var(--mono);color:var(--muted)}
 .post .acts{display:flex;padding:6px 8px}
 .post .acts button{flex:1;padding:10px 4px;border-radius:8px;font-size:13px;font-weight:700;color:var(--muted);display:flex;align-items:center;justify-content:center;gap:6px}
@@ -363,7 +364,10 @@ body.sp-open{overflow:hidden}
 .reels-stream{height:100%;overflow-y:auto;scroll-snap-type:y mandatory;scrollbar-width:none}
 .reels-stream::-webkit-scrollbar{display:none}
 .reel{position:relative;height:100%;scroll-snap-align:start;max-width:520px;margin:0 auto;overflow:hidden}
-.reel svg.art,.reel img,.reel video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.reel svg.art{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+/* Reels show the whole photo or video (no zooming in), so text on it isn't cut off. */
+.reel img,.reel video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000}
+.reel .vid-wrap{position:absolute;inset:0}
 .reel::after{content:"";position:absolute;inset:0;background:linear-gradient(transparent 50%,#000d)}
 .reel-txt{position:absolute;z-index:2;left:16px;right:80px;bottom:calc(28px + env(safe-area-inset-bottom,0px))}
 .reel-txt b{display:block;font-size:17px;margin:10px 0 4px}
@@ -881,6 +885,25 @@ body.in-chat .wrap{padding:0;max-width:none}
 .compose-cam{width:42px;height:42px;border-radius:50%;display:grid;place-items:center;background:var(--brand);color:#fff;flex-shrink:0}
 .compose-cam svg{width:20px;height:20px}
 
+/* Videos that play by themselves in the feed and reels (tap for sound) */
+.vid-wrap{position:relative}
+.vid-wrap video{display:block;width:100%;cursor:pointer}
+.vid-snd{position:absolute;right:10px;bottom:10px;width:32px;height:32px;border-radius:50%;display:grid;place-items:center;background:#000a;font-size:15px;pointer-events:none}
+.reel .vid-snd{bottom:auto;top:calc(16px + env(safe-area-inset-top,0px));right:16px;z-index:3}
+/* Map: calendar of NextMatch bookings */
+.cal-strip{display:flex;gap:8px;overflow-x:auto;padding:2px 2px 8px;scrollbar-width:none}.cal-strip::-webkit-scrollbar{display:none}
+.cal-day{flex:0 0 54px;display:grid;justify-items:center;gap:2px;padding:8px 0 6px;border-radius:14px;background:var(--surface-2);color:var(--ink);border:1.5px solid transparent}
+.cal-day small{font-size:11px;font-weight:700;color:var(--muted)}.cal-day b{font:800 22px var(--display)}
+.cal-day i{font-style:normal;font-size:8px;letter-spacing:1px;color:var(--brand);height:10px}
+.cal-day.busy{border-color:color-mix(in srgb,var(--brand) 40%,transparent)}
+.cal-day.on{background:var(--brand);color:#fff}.cal-day.on small,.cal-day.on i{color:#fff}
+.cal-list{display:grid;gap:8px;margin-top:6px}
+.cal-slot{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;text-align:left;padding:10px 12px;border-radius:14px;background:var(--surface);border:1px solid var(--line);border-left:4px solid var(--sport)}
+.cal-slot b{display:block;font-size:14px}.cal-slot small{display:block;font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cal-time{min-width:78px}.cal-time b{font:800 18px var(--display)}
+.cal-free{font-size:13px;color:var(--muted);padding:12px;border-radius:14px;background:var(--surface-2);margin:0}
+.cal-note{font-size:12px;line-height:1.5;color:var(--muted);margin-top:10px;padding:10px 12px;border-radius:12px;border:1px dashed var(--line)}
+.pg-clash{margin-top:10px;padding:10px 12px;border-radius:12px;font-size:13px;line-height:1.45;background:color-mix(in srgb,var(--gold) 16%,var(--surface));color:var(--ink)}
 /* Map: confirmed vs. not confirmed places */
 .pin.pin-u{background:#eef1f3;border-color:#a7b1b9;color:#8b96a0;box-shadow:0 2px 5px #0b2a3f26;opacity:.9}
 .pin.pin-c b{font-size:17px}
