@@ -1557,7 +1557,7 @@ function newPost(kind = 'Highlight', prefill = '') {
     box.querySelector('.np-x')?.addEventListener('click', () => setMedia(null));
   };
   $('#np-cam').onclick = () => openCamera(setMedia);
-  $('#np-lib').onclick = () => pickFile('image/*,video/*', false, setMedia);
+  $('#np-lib').onclick = () => pickFile('image/*,video/*', false, f => openEditor(f, setMedia));
   $('#np').onsubmit = async e => {
     e.preventDefault(); const cap = $('#npc').value.trim(), err = $('#nperr'), f = media?.file;
     const fail = t => { err.hidden = false; err.textContent = t; $('#npgo').disabled = false; $('#npgo').textContent = 'Post' };
@@ -1638,8 +1638,227 @@ function camRenderer(canvas) {
     }
   };
 }
-async function openCamera(done) {
-  let facing = 'environment', stream = null, rec = null, chunks = [], holdTimer = 0, startAt = 0, tick = 0, closed = false, raf = 0;
+// Review screen after the camera or a library pick, before a post or a message goes out (like Instagram's editor):
+// Filters, Adjust (light and color), Crop (shape, drag/pinch to frame, rotate, flip) and Text you can drag around.
+// Everything is drawn through WebGL; photos are saved from that drawing, and videos are played through it once
+// and re-recorded with their sound. With no changes the original file is used as is.
+// opts.action is the button word ("Send" in chats, "Done" for posts); opts.retake goes back to the camera.
+const ED_RATIOS = [['Original', 0], ['Square', 1], ['4:5', 4 / 5], ['9:16', 9 / 16], ['16:9', 16 / 9]];
+const ED_COLORS = ['#ffffff', '#0b2a3f', '#ffd54a', '#e5242b', '#3fa9f5', '#3ddc84', '#ff8a3d'];
+const ED_ADJ = [['b', 'Brightness'], ['c', 'Contrast'], ['s', 'Saturation'], ['w', 'Warmth']];
+function edRenderer(canvas) {
+  const gl = canvas.getContext('webgl', { preserveDrawingBuffer: true, premultipliedAlpha: false }); if (!gl) return null;
+  const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s };
+  const prog = gl.createProgram();
+  gl.attachShader(prog, sh(gl.VERTEX_SHADER, 'attribute vec2 p;varying vec2 v;void main(){v=p*.5+.5;gl_Position=vec4(p,0.,1.);}'));
+  // crop is in the turned-and-flipped picture (top-left origin); rot counts quarter turns clockwise.
+  gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, `precision mediump float;varying vec2 v;uniform sampler2D t;uniform vec4 crop;uniform float rot,flip,bri,con,sat,temp,tintAmt,fade,vig;uniform vec3 tint;
+    void main(){vec2 d=vec2(crop.x+v.x*crop.z,crop.y+(1.-v.y)*crop.w);if(flip>.5)d.x=1.-d.x;vec2 s=d;
+    if(rot>2.5)s=vec2(1.-d.y,d.x);else if(rot>1.5)s=1.-d;else if(rot>.5)s=vec2(d.y,1.-d.x);
+    vec3 c=texture2D(t,vec2(s.x,1.-s.y)).rgb;c+=bri;c=(c-.5)*con+.5;
+    float l=dot(c,vec3(.299,.587,.114));c=mix(vec3(l),c,sat);c.r+=temp;c.b-=temp;c=mix(c,c*tint*1.15,tintAmt*2.);c=fade+c*(1.-fade);
+    c*=1.-vig*smoothstep(.35,.9,distance(v,vec2(.5)));gl_FragColor=vec4(clamp(c,0.,1.),1.);}`));
+  gl.linkProgram(prog); if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return null; gl.useProgram(prog);
+  const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+  const loc = gl.getAttribLocation(prog, 'p'); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+  const tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tex); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+  [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T].forEach(k => gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE)); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  const U = n => gl.getUniformLocation(prog, n);
+  return {
+    draw(src, c, rot, flip, f, fresh = true) {
+      gl.viewport(0, 0, canvas.width, canvas.height);
+      if (fresh) try { gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, src) } catch { return }
+      gl.uniform4f(U('crop'), c.x, c.y, c.w, c.h); gl.uniform1f(U('rot'), rot); gl.uniform1f(U('flip'), flip ? 1 : 0);
+      gl.uniform1f(U('bri'), f[1]); gl.uniform1f(U('con'), f[2]); gl.uniform1f(U('sat'), f[3]); gl.uniform1f(U('temp'), f[4]);
+      gl.uniform3fv(U('tint'), f[5]); gl.uniform1f(U('tintAmt'), f[6]); gl.uniform1f(U('fade'), f[7]); gl.uniform1f(U('vig'), f[8]);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    }
+  };
+}
+async function openEditor(file, done, opts = {}) {
+  const isVideo = (file.type || '').startsWith('video/') || /\.(mp4|mov|webm|m4v)$/i.test(file.name || '');
+  const st = { f: 0, adj: { b: 0, c: 0, s: 0, w: 0 }, ratio: 0, rot: 0, flip: false, zoom: 1, cx: .5, cy: .5 };
+  const texts = []; let sel = -1, tab = 'filter', closed = false, busy = false, raf = 0, fw = 1, fh = 1, W = 1, H = 1, srcEl = null, url = null, texDirty = true, ro = null;
+  const box = document.createElement('div'); box.className = 'ed'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', isVideo ? 'Edit video' : 'Edit photo');
+  const tabIc = {
+    filter: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="9" cy="9" r="6"/><circle cx="15" cy="9" r="6"/><circle cx="12" cy="15" r="6"/></svg>',
+    adjust: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>',
+    crop: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 2v16h16"/><path d="M2 6h16v16"/></svg>',
+    text: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 19 8.5 5h1L15 19M5 14.5h8"/><path d="M17 11.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5zM19.5 11v8"/></svg>'
+  };
+  box.innerHTML = `<div class="ed-top"><button class="ed-x" data-a="back" aria-label="${opts.retake ? 'Retake' : 'Cancel'}">${opts.retake ? '‹' : '✕'}</button>${opts.retake ? '<span class="ed-lbl">Retake</span>' : ''}<span class="ed-sp"></span>${isVideo ? '<button class="ed-x ed-snd" data-a="snd" aria-label="Turn sound on" aria-pressed="false">🔇</button>' : ''}<button class="ed-go" data-a="go">${esc(opts.action || 'Done')} <span aria-hidden="true">→</span></button></div>
+  <div class="ed-stage"><div class="ed-frame"><canvas class="ed-cv"></canvas><div class="ed-grid" hidden></div><div class="ed-texts"></div></div></div>
+  <div class="ed-panel"></div>
+  <nav class="ed-tabs">${[['filter', 'Filters'], ['adjust', 'Adjust'], ['crop', 'Crop'], ['text', 'Text']].map(([k, l]) => `<button class="ed-tab ${k === tab ? 'on' : ''}" data-t="${k}" aria-pressed="${k === tab}">${tabIc[k]}<span>${l}</span></button>`).join('')}</nav>
+  <div class="ed-busy" hidden><div><b>Getting your video ready…</b><span>0%</span><small>Keep this screen open.</small></div></div>`;
+  document.body.appendChild(box);
+  const cv = box.querySelector('.ed-cv'), fr = box.querySelector('.ed-frame'), stage = box.querySelector('.ed-stage'), panel = box.querySelector('.ed-panel'), tl = box.querySelector('.ed-texts');
+  const r = edRenderer(cv);
+  const close = () => { closed = true; cancelAnimationFrame(raf); ro?.disconnect(); if (srcEl?.pause) { srcEl.pause(); srcEl.removeAttribute('src'); srcEl.load?.() } if (url) URL.revokeObjectURL(url); box.remove(); document.removeEventListener('keydown', onKey) };
+  const finishWith = f => { close(); done(f) };
+  const onKey = e => { if (e.key === 'Escape' && !busy && !e.target.closest?.('input')) back() };
+  document.addEventListener('keydown', onKey);
+  // Load the picture or video. If it can't be edited here, it goes through unchanged.
+  try {
+    if (!r) throw 0;
+    if (isVideo) {
+      url = URL.createObjectURL(file);
+      const v = document.createElement('video'); v.className = 'ed-src'; v.playsInline = true; v.muted = true; v.loop = true; v.preload = 'auto'; v.setAttribute('playsinline', ''); v.src = url; box.appendChild(v);
+      await new Promise((ok, bad) => { v.onloadeddata = ok; v.onerror = bad; setTimeout(bad, 12000) });
+      W = v.videoWidth; H = v.videoHeight; if (!W || !H) throw 0; srcEl = v; v.play().catch(() => { });
+    } else {
+      const bmp = await decodeImage(file), k = Math.min(1, 2160 / Math.max(bmp.width, bmp.height)), c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(bmp.width * k)); c.height = Math.max(1, Math.round(bmp.height * k)); c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height); bmp.close?.();
+      W = c.width; H = c.height; srcEl = c;
+    }
+  } catch { if (!closed) finishWith(file); return }
+  if (closed) return;
+  const dW = () => st.rot % 2 ? H : W, dH = () => st.rot % 2 ? W : H;
+  // The kept part of the (turned and flipped) picture, as fractions of it.
+  const cropRect = () => {
+    const A = st.ratio || dW() / dH(); let cw = 1, ch = 1;
+    if (dW() / dH() > A) cw = A * dH() / dW(); else ch = dW() / (A * dH());
+    cw /= st.zoom; ch /= st.zoom;
+    st.cx = Math.min(1 - cw / 2, Math.max(cw / 2, st.cx)); st.cy = Math.min(1 - ch / 2, Math.max(ch / 2, st.cy));
+    return { x: st.cx - cw / 2, y: st.cy - ch / 2, w: cw, h: ch };
+  };
+  const dims = max => { const c = cropRect(), ow = c.w * dW(), oh = c.h * dH(), k = Math.min(1, max / Math.max(ow, oh)); return { w: Math.max(2, Math.round(ow * k / 2) * 2), h: Math.max(2, Math.round(oh * k / 2) * 2) } };
+  const params = () => { const f = CAM_FILTERS[st.f], a = st.adj; return [f[0], f[1] + a.b * .25, f[2] * (1 + a.c * .5), f[3] * (1 + a.s), f[4] + a.w * .12, f[5], f[6], f[7], f[8]] };
+  const untouched = () => !st.f && !st.adj.b && !st.adj.c && !st.adj.s && !st.adj.w && !st.ratio && !st.rot && !st.flip && st.zoom === 1 && !texts.some(t => t.text.trim());
+  const draw = () => { if (srcEl && !closed) { r.draw(srcEl, cropRect(), st.rot, st.flip, params(), isVideo || texDirty); texDirty = false } };
+  let queued = false; const redraw = () => { if (isVideo || queued) return; queued = true; requestAnimationFrame(() => { queued = false; draw() }) };
+  const drawTexts = (g, w, h) => texts.forEach(t => {
+    if (!t.text.trim()) return; const px = t.size * w;
+    g.save(); g.font = `800 ${px}px Figtree, system-ui, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.shadowColor = 'rgba(0,0,0,.55)'; g.shadowBlur = px * .25; g.shadowOffsetY = px * .04; g.fillStyle = t.color;
+    g.fillText(t.text, t.x * w, t.y * h); g.restore();
+  });
+  const showTexts = () => { tl.innerHTML = texts.map((t, i) => `<div class="ed-t ${i === sel ? 'sel' : ''} ${t.text.trim() ? '' : 'empty'}" data-i="${i}" style="left:${t.x * 100}%;top:${t.y * 100}%;color:${t.color};font-size:${t.size * fw}px">${esc(t.text.trim() ? t.text : 'Type below')}</div>`).join('') };
+  // Fit the frame to the space between the top bar and the tools.
+  const layout = () => {
+    if (closed) return; const { w: ow, h: oh } = dims(1e9), sr = stage.getBoundingClientRect(), sw = Math.max(40, sr.width - 28), sh = Math.max(40, sr.height - 12);
+    fw = Math.min(sw, sh * ow / oh); fh = fw * oh / ow; fr.style.width = fw + 'px'; fr.style.height = fh + 'px';
+    const p = dims(isVideo ? 1080 : 1440); if (!busy && cv.width !== p.w || cv.height !== p.h) { cv.width = p.w; cv.height = p.h }
+    showTexts(); draw();
+  };
+  ro = window.ResizeObserver ? new ResizeObserver(() => layout()) : null; ro?.observe(stage); addEventListener('resize', layout, { once: true });
+  const exp = { on: false, comp: null, g: null, out: box.querySelector('.ed-busy span') };
+  const loop = () => {
+    if (closed) return;
+    if (isVideo && srcEl.readyState >= 2) {
+      draw();
+      if (exp.on) { exp.g.drawImage(cv, 0, 0, exp.comp.width, exp.comp.height); drawTexts(exp.g, exp.comp.width, exp.comp.height); if (isFinite(srcEl.duration) && srcEl.duration) exp.out.textContent = Math.min(99, Math.round(srcEl.currentTime / srcEl.duration * 100)) + '%' }
+    }
+    raf = requestAnimationFrame(loop);
+  };
+  // Tool panels
+  const slider = (k, l) => `<label class="ed-sl"><span>${l}</span><input type="range" min="-100" max="100" step="1" value="${Math.round(st.adj[k] * 100)}" data-adj="${k}" aria-label="${l}"><output>${Math.round(st.adj[k] * 100)}</output></label>`;
+  const showPanel = () => {
+    box.querySelectorAll('.ed-tab').forEach(b => { b.classList.toggle('on', b.dataset.t === tab); b.setAttribute('aria-pressed', b.dataset.t === tab) });
+    box.querySelector('.ed-grid').hidden = tab !== 'crop';
+    if (tab === 'filter') panel.innerHTML = `<div class="ed-row">${CAM_FILTERS.map((f, i) => `<button class="cam-sw ${i === st.f ? 'on' : ''}" data-f="${i}" aria-label="${f[0]} filter" aria-pressed="${i === st.f}"><i style="background:${camSwatch(f)}"></i><span>${f[0]}</span></button>`).join('')}</div>`;
+    else if (tab === 'adjust') panel.innerHTML = `<div class="ed-sls">${ED_ADJ.map(([k, l]) => slider(k, l)).join('')}</div>`;
+    else if (tab === 'crop') panel.innerHTML = `<div class="ed-chips">${ED_RATIOS.map(([l, v]) => `<button class="ed-chip ${st.ratio === v ? 'on' : ''}" data-r="${v}" aria-pressed="${st.ratio === v}">${l}</button>`).join('')}</div>
+      <div class="ed-chips"><button class="ed-chip" data-a="rot">↻ Rotate</button><button class="ed-chip ${st.flip ? 'on' : ''}" data-a="flip" aria-pressed="${st.flip}">⇋ Flip</button><button class="ed-chip" data-a="reset">Reset</button></div>
+      <p class="ed-hint">Drag the picture to move it · pinch or use the slider to zoom</p><label class="ed-sl ed-zoom"><span>Zoom</span><input type="range" min="1" max="4" step=".01" value="${st.zoom}" data-zoom aria-label="Zoom"><output>${st.zoom.toFixed(1)}×</output></label>`;
+    else {
+      const t = texts[sel];
+      panel.innerHTML = `<div class="ed-trow"><input class="ed-in" maxlength="80" placeholder="${t ? 'Type your text…' : 'Tap “Add text”'}" value="${t ? esc(t.text) : ''}" ${t ? '' : 'disabled'} aria-label="Text"><button class="ed-chip on" data-a="addt">＋ Add text</button></div>
+      ${t ? `<div class="ed-trow"><div class="ed-cols">${ED_COLORS.map(c => `<button class="ed-col ${t.color === c ? 'on' : ''}" data-c="${c}" style="background:${c}" aria-label="Color"></button>`).join('')}</div><button class="ed-chip" data-a="delt" aria-label="Remove text">🗑</button></div>
+      <label class="ed-sl ed-zoom"><span>Size</span><input type="range" min="4" max="22" step=".5" value="${t.size * 100}" data-tsize aria-label="Text size"><output>${Math.round(t.size * 100)}</output></label>` : '<p class="ed-hint">Add words on top. Drag them to move.</p>'}`;
+    }
+    if (tab === 'filter') panel.querySelector('.cam-sw.on')?.scrollIntoView({ inline: 'center', block: 'nearest' });
+  };
+  const addText = () => { texts.push({ text: '', color: '#ffffff', size: .09, x: .5, y: .35 + (texts.length % 4) * .1 }); sel = texts.length - 1; showPanel(); showTexts(); panel.querySelector('.ed-in')?.focus() };
+  const setTab = t => { tab = t; if (t === 'text' && !texts.length) return addText(); if (t !== 'text') sel = -1; showPanel(); showTexts() };
+  panel.addEventListener('input', e => {
+    const el = e.target, out = el.parentElement.querySelector('output');
+    if (el.dataset.adj) { st.adj[el.dataset.adj] = el.value / 100; out.textContent = el.value }
+    else if ('zoom' in el.dataset) { st.zoom = +el.value; out.textContent = st.zoom.toFixed(1) + '×'; return layout() }
+    else if ('tsize' in el.dataset && texts[sel]) { texts[sel].size = el.value / 100; out.textContent = Math.round(el.value); showTexts() }
+    else if (el.classList.contains('ed-in') && texts[sel]) { texts[sel].text = el.value; showTexts() }
+    redraw();
+  });
+  panel.addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.f) { st.f = +b.dataset.f; showPanel(); return redraw() }
+    if (b.dataset.r !== undefined) { st.ratio = +b.dataset.r; st.zoom = 1; st.cx = st.cy = .5; showPanel(); return layout() }
+    if (b.dataset.c && texts[sel]) { texts[sel].color = b.dataset.c; showPanel(); return showTexts() }
+    const a = b.dataset.a;
+    if (a === 'rot') { st.rot = (st.rot + 1) % 4; st.cx = st.cy = .5; layout() }
+    else if (a === 'flip') { st.flip = !st.flip; showPanel(); redraw() }
+    else if (a === 'reset') { Object.assign(st, { ratio: 0, rot: 0, flip: false, zoom: 1, cx: .5, cy: .5 }); showPanel(); layout() }
+    else if (a === 'addt') addText();
+    else if (a === 'delt') { texts.splice(sel, 1); sel = texts.length - 1; showPanel(); showTexts() }
+  });
+  // On the picture: drag text to move it (tap it to change it); in Crop, drag to move the picture and pinch to zoom.
+  const pts = new Map(); let drag = null;
+  fr.addEventListener('pointerdown', e => {
+    if (busy) return; fr.setPointerCapture?.(e.pointerId); pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const te = e.target.closest('.ed-t');
+    if (te && pts.size === 1) drag = { kind: 'text', i: +te.dataset.i, x: e.clientX, y: e.clientY, moved: 0 };
+    else if (tab === 'crop' && pts.size === 1) drag = { kind: 'pan', x: e.clientX, y: e.clientY };
+    else if (tab === 'crop' && pts.size === 2) { const [p, q] = [...pts.values()]; drag = { kind: 'pinch', d: Math.hypot(p.x - q.x, p.y - q.y) || 1, z: st.zoom } }
+  });
+  fr.addEventListener('pointermove', e => {
+    if (!pts.has(e.pointerId)) return; pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (!drag) return;
+    if (drag.kind === 'text') {
+      const t = texts[drag.i], dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.moved += Math.abs(dx) + Math.abs(dy); drag.x = e.clientX; drag.y = e.clientY;
+      t.x = Math.min(1, Math.max(0, t.x + dx / fw)); t.y = Math.min(1, Math.max(0, t.y + dy / fh));
+      const el = tl.querySelector(`[data-i="${drag.i}"]`); if (el) { el.style.left = t.x * 100 + '%'; el.style.top = t.y * 100 + '%' }
+    } else if (drag.kind === 'pan') {
+      const c = cropRect(); st.cx -= (e.clientX - drag.x) / fw * c.w; st.cy -= (e.clientY - drag.y) / fh * c.h; drag.x = e.clientX; drag.y = e.clientY; redraw();
+    } else if (drag.kind === 'pinch' && pts.size === 2) {
+      const [p, q] = [...pts.values()]; st.zoom = Math.min(4, Math.max(1, drag.z * Math.hypot(p.x - q.x, p.y - q.y) / drag.d));
+      const z = panel.querySelector('[data-zoom]'); if (z) { z.value = st.zoom; z.parentElement.querySelector('output').textContent = st.zoom.toFixed(1) + '×' } layout();
+    }
+  });
+  const lift = e => {
+    if (!pts.delete(e.pointerId)) return;
+    if (drag?.kind === 'text' && drag.moved < 6) { sel = drag.i; tab = 'text'; showPanel(); showTexts(); panel.querySelector('.ed-in')?.focus() }
+    else if (drag?.kind === 'text') { sel = drag.i; if (tab === 'text') showPanel(); showTexts() }
+    if (pts.size === 1 && tab === 'crop') { const [p] = [...pts.values()]; drag = { kind: 'pan', ...p } } else if (!pts.size) drag = null;
+  };
+  fr.addEventListener('pointerup', lift); fr.addEventListener('pointercancel', lift);
+  // Save: photos are drawn once at full size; videos are played through the edits once and recorded with their sound.
+  function back() { if (busy) return; close(); opts.retake?.() }
+  const finish = () => {
+    if (busy) return;
+    if (untouched()) return finishWith(file);
+    if (!isVideo) {
+      busy = true; const { w, h } = dims(2160), out = document.createElement('canvas'); out.width = w; out.height = h; cv.width = w; cv.height = h; texDirty = true; draw();
+      const g = out.getContext('2d'); g.drawImage(cv, 0, 0); drawTexts(g, w, h);
+      return out.toBlob(b => finishWith(b ? new File([b], 'photo.jpg', { type: 'image/jpeg' }) : file), 'image/jpeg', 0.92);
+    }
+    if (!window.MediaRecorder || !HTMLCanvasElement.prototype.captureStream) { toast('This phone can’t save video edits, so the original is used.'); return finishWith(file) }
+    busy = true; box.querySelector('.ed-busy').hidden = false;
+    const v = srcEl; let actx = null, dest = null;
+    // Sound: the video's audio is routed into the recording (and not out of the speaker) while it plays through.
+    try { actx = new (window.AudioContext || window.webkitAudioContext)(); const s = actx.createMediaElementSource(v); dest = actx.createMediaStreamDestination(); s.connect(dest); actx.resume?.() } catch { dest = null }
+    v.pause(); v.loop = false; v.muted = false; try { v.currentTime = 0 } catch { }
+    const { w, h } = dims(1920); cv.width = w; cv.height = h; exp.comp = document.createElement('canvas'); exp.comp.width = w; exp.comp.height = h; exp.g = exp.comp.getContext('2d');
+    draw(); exp.g.drawImage(cv, 0, 0, w, h); drawTexts(exp.g, w, h);
+    const type = ['video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm'].find(t => MediaRecorder.isTypeSupported?.(t)) || '';
+    const stream = new MediaStream([...exp.comp.captureStream(30).getVideoTracks(), ...(dest ? dest.stream.getAudioTracks() : [])]);
+    const chunks = [], rec = new MediaRecorder(stream, { ...(type ? { mimeType: type } : {}), videoBitsPerSecond: 5000000 });
+    rec.ondataavailable = e => e.data.size && chunks.push(e.data);
+    rec.onstop = () => { exp.on = false; actx?.close?.(); const t = (rec.mimeType || type || 'video/mp4').split(';')[0], blob = new Blob(chunks, { type: t }); if (!closed) finishWith(blob.size ? new File([blob], 'video.' + (t.includes('webm') ? 'webm' : 'mp4'), { type: t }) : file) };
+    const end = () => { if (rec.state === 'recording') rec.stop() };
+    v.onended = end; if (isFinite(v.duration)) setTimeout(end, (v.duration + 4) * 1000);
+    rec.start(); exp.on = true;
+    v.play().catch(() => { v.muted = true; v.play().catch(end) });
+  };
+  box.addEventListener('click', e => {
+    const tb = e.target.closest('.ed-tab'); if (tb && !busy) return setTab(tb.dataset.t);
+    const a = e.target.closest('.ed-top [data-a]')?.dataset.a;
+    if (a === 'back') back(); else if (a === 'go') finish();
+    else if (a === 'snd') { srcEl.muted = !srcEl.muted; const b = box.querySelector('.ed-snd'); b.textContent = srcEl.muted ? '🔇' : '🔊'; b.setAttribute('aria-pressed', !srcEl.muted); b.setAttribute('aria-label', srcEl.muted ? 'Turn sound on' : 'Turn sound off'); srcEl.play().catch(() => { }) }
+  });
+  showPanel(); layout(); if (isVideo) loop();
+}
+async function openCamera(done, opts = {}) {
+  // mic is kept separate from the picture so flipping the camera mid-video keeps the sound recording.
+  let facing = 'environment', stream = null, mic = null, switching = false, rec = null, chunks = [], holdTimer = 0, startAt = 0, tick = 0, closed = false, raf = 0;
   let zoom = 1, filter = 0, flash = false, renderer = null; // starts on Normal each time, like Instagram
   const box = document.createElement('div'); box.className = 'cam'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', 'Camera');
   box.innerHTML = `<video class="cam-src" autoplay playsinline muted></video><canvas class="cam-view"></canvas><div class="cam-flash"></div>
@@ -1650,21 +1869,26 @@ async function openCamera(done) {
   <div class="cam-bottom"><button class="cam-ico" data-a="lib" aria-label="Choose from your photos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m4 18 5-5 4 4 3-3 4 4"/></svg></button><button class="cam-ico" data-a="flash" aria-label="Flash off" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><circle cx="12" cy="12" r="9.5"/><path d="M13 5.5 8.5 13h3.5l-1 5.5 4.5-7.5H12z"/></svg></button>
   <button class="cam-shutter" aria-label="Tap for a photo, hold for a video"><i></i></button>
   <button class="cam-ico" data-a="flip" aria-label="Switch camera"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 9a7.5 7.5 0 0 1 13-2.5l1.5 2"/><path d="M19.5 4.5v4h-4"/><path d="M19 15a7.5 7.5 0 0 1-13 2.5l-1.5-2"/><path d="M4.5 19.5v-4h4"/></svg></button><button class="cam-ico" data-a="fx" aria-label="Filters" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="13" r="8"/><circle cx="8.3" cy="11.5" r=".6" fill="currentColor"/><circle cx="13.7" cy="11.5" r=".6" fill="currentColor"/><path d="M8 15.5a4 4 0 0 0 6 0"/><path d="M19 2.5v4M17 4.5h4M21.5 8v2M20.5 9h2"/></svg></button></div>
-  <p class="cam-hint">Tap for photo · hold for video</p>`;
+  <p class="cam-hint">Tap for photo · hold for video · double-tap to flip</p>`;
   document.body.appendChild(box);
   const src = box.querySelector('.cam-src'), view = box.querySelector('.cam-view'), shutter = box.querySelector('.cam-shutter');
   const showName = text => { const n = box.querySelector('.cam-name'); n.textContent = text; n.classList.remove('show'); void n.offsetWidth; n.classList.add('show') };
   const setZoom = z => { zoom = Math.min(5, Math.max(1, z)); const zl = box.querySelector('.cam-zoom'); zl.hidden = zoom < 1.05 && !rec; zl.textContent = zoom.toFixed(1) + '×' };
   const setFilter = i => { filter = (i + CAM_FILTERS.length) % CAM_FILTERS.length; box.querySelectorAll('.cam-sw').forEach((b, j) => b.classList.toggle('on', j === filter)); box.querySelector(`.cam-sw[data-f="${filter}"]`)?.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' }); showName(CAM_FILTERS[filter][0]) };
   const torch = on => { const t = stream?.getVideoTracks()[0]; if (t?.getCapabilities?.().torch) t.applyConstraints({ advanced: [{ torch: on }] }).catch(() => { }); return !!t?.getCapabilities?.().torch };
-  const stop = () => { cancelAnimationFrame(raf); stream?.getTracks().forEach(t => t.stop()); stream = null };
+  const stop = () => { cancelAnimationFrame(raf); stream?.getTracks().forEach(t => t.stop()); mic?.getTracks().forEach(t => t.stop()); stream = mic = null };
   const close = () => { closed = true; clearInterval(tick); clearTimeout(holdTimer); if (rec?.state === 'recording') rec.stop(); stop(); box.remove() };
-  const loop = () => { if (closed) return; if (stream && src.videoWidth) { const w = src.videoWidth, h = src.videoHeight, k = Math.min(1, 1920 / Math.max(w, h)); if (view.width !== Math.round(w * k)) { view.width = Math.round(w * k); view.height = Math.round(h * k) } renderer.draw(src, zoom, facing === 'user', CAM_FILTERS[filter]) } raf = requestAnimationFrame(loop) };
+  const loop = () => { if (closed) return; if (stream && src.videoWidth) { const w = src.videoWidth, h = src.videoHeight, k = Math.min(1, 1920 / Math.max(w, h)); if (view.width !== Math.round(w * k) && rec?.state !== 'recording') { view.width = Math.round(w * k); view.height = Math.round(h * k) } renderer.draw(src, zoom, false, CAM_FILTERS[filter]) } raf = requestAnimationFrame(loop) };
+  // (Re)starts the picture. While a video is recording, only the picture is swapped: the canvas keeps
+  // its last frame until the other camera is ready, and the microphone keeps going.
   const start = async () => {
-    stop();
-    if (!navigator.mediaDevices?.getUserMedia) { stream = null } else try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: true }) }
+    cancelAnimationFrame(raf); stream?.getVideoTracks().forEach(t => t.stop()); stream = null;
+    const recording = rec?.state === 'recording';
+    if (!navigator.mediaDevices?.getUserMedia) { stream = null } else try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: !mic && !recording }) }
     catch { try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing } }) } catch { stream = null } }
     if (closed) return stop();
+    if (stream && !mic && stream.getAudioTracks().length) mic = new MediaStream(stream.getAudioTracks());
+    if (!stream && recording) endVideo();
     if (!stream) {
       const preview = location.hostname.includes('claude') || window.self !== window.top;
       box.querySelector('.cam-msg p').textContent = preview ? 'The preview link isn’t allowed to use cameras. In the NextMatch app on your phone, this screen shows your camera.' : 'NextMatch needs permission to use your camera and microphone. Tap Allow when your phone asks, or turn it on for NextMatch in your phone’s settings (iPhone: Settings → Apps → Safari → Camera).';
@@ -1673,23 +1897,27 @@ async function openCamera(done) {
     src.srcObject = stream; src.play?.().catch(() => { });
     renderer ??= camRenderer(view);
     if (!renderer.filters) box.querySelector('[data-a="fx"]').hidden = true;
-    setZoom(1); loop();
+    // The front camera is shown like a mirror, but photos and videos are saved the right way round.
+    view.style.transform = facing === 'user' ? 'scaleX(-1)' : '';
+    if (!recording) setZoom(1); loop();
   };
   // Photo: the filtered, zoomed drawing. Front camera with flash on: the screen flashes white first.
+  const flipCam = () => { if (switching || box.classList.contains('no-cam')) return; switching = true; facing = facing === 'user' ? 'environment' : 'user'; start().finally(() => { switching = false }) };
+  const edit = f => { close(); openEditor(f, done, { ...opts, retake: () => openCamera(done, opts) }) };
   const photo = async () => {
     if (!stream) return;
     if (flash && facing === 'user') { box.classList.add('flashing'); await new Promise(r => setTimeout(r, 180)) }
     else if (flash) { torch(true); await new Promise(r => setTimeout(r, 350)) }
-    renderer.draw(src, zoom, facing === 'user', CAM_FILTERS[filter]);
-    view.toBlob(b => { box.classList.remove('flashing'); if (flash) torch(false); if (!b) return; close(); done(new File([b], 'photo.jpg', { type: 'image/jpeg' })) }, 'image/jpeg', 0.9);
+    renderer.draw(src, zoom, false, CAM_FILTERS[filter]);
+    view.toBlob(b => { box.classList.remove('flashing'); if (flash) torch(false); if (!b) return; edit(new File([b], 'photo.jpg', { type: 'image/jpeg' })) }, 'image/jpeg', 0.9);
   };
   const startVideo = () => {
     if (!window.MediaRecorder || !view.captureStream) return toast('Video isn’t supported on this phone. Tap for a photo.');
     const type = ['video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm'].find(t => MediaRecorder.isTypeSupported?.(t)) || '';
-    const out = new MediaStream([...view.captureStream(30).getVideoTracks(), ...stream.getAudioTracks()]);
+    const out = new MediaStream([...view.captureStream(30).getVideoTracks(), ...(mic ? mic.getAudioTracks() : [])]);
     chunks = []; rec = new MediaRecorder(out, { ...(type ? { mimeType: type } : {}), videoBitsPerSecond: 2500000 });
     rec.ondataavailable = e => e.data.size && chunks.push(e.data);
-    rec.onstop = () => { if (flash) torch(false); const t = (rec.mimeType || type || 'video/mp4').split(';')[0], blob = new Blob(chunks, { type: t }); if (!closed && blob.size) { close(); done(new File([blob], 'video.' + (t.includes('webm') ? 'webm' : 'mp4'), { type: t })) } };
+    rec.onstop = () => { if (flash) torch(false); const t = (rec.mimeType || type || 'video/mp4').split(';')[0], blob = new Blob(chunks, { type: t }); if (!closed && blob.size) edit(new File([blob], 'video.' + (t.includes('webm') ? 'webm' : 'mp4'), { type: t })) };
     if (flash && facing !== 'user') torch(true);
     rec.start(); startAt = Date.now(); box.classList.add('recording'); box.querySelector('.cam-rec').hidden = false; box.querySelector('.cam-tray').hidden = true;
     tick = setInterval(() => { const s = Math.floor((Date.now() - startAt) / 1000); box.querySelector('.cam-rec b').textContent = `0:${String(s).padStart(2, '0')}`; box.style.setProperty('--p', Math.min(1, (Date.now() - startAt) / 30000)); if (s >= 30) endVideo() }, 100);
@@ -1704,17 +1932,20 @@ async function openCamera(done) {
   shutter.addEventListener('contextmenu', e => e.preventDefault());
   shutter.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); photo() } });
   // On the picture: pinch with two fingers to zoom; swipe left or right to change filters.
-  const pts = new Map(); let pinch0 = 0, pinchZoom = 1, swipeX = null;
-  view.addEventListener('pointerdown', e => { pts.set(e.pointerId, e); if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch0 = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY); pinchZoom = zoom; swipeX = null } else swipeX = e.clientX });
+  // Double-tap anywhere on the picture to switch between the front and back camera, even while recording.
+  const pts = new Map(); let pinch0 = 0, pinchZoom = 1, swipeX = null, tapAt = 0, downAt = 0, downX = 0, downY = 0;
+  view.addEventListener('pointerdown', e => { pts.set(e.pointerId, e); if (pts.size === 1) { downAt = Date.now(); downX = e.clientX; downY = e.clientY } if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch0 = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY); pinchZoom = zoom; swipeX = null } else swipeX = e.clientX });
   view.addEventListener('pointermove', e => { if (!pts.has(e.pointerId)) return; pts.set(e.pointerId, e); if (pts.size === 2 && pinch0) { const [a, b] = [...pts.values()]; setZoom(pinchZoom * Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) / pinch0) } });
-  const up = e => { if (pts.size === 1 && swipeX !== null && !rec && renderer?.filters) { const dx = e.clientX - swipeX; if (Math.abs(dx) > 60) setFilter(filter + (dx < 0 ? 1 : -1)) } pts.delete(e.pointerId); if (pts.size < 2) pinch0 = 0; swipeX = null; if (zoom < 1.05) setZoom(1) };
+  const up = e => {
+    if (pts.size === 1 && Date.now() - downAt < 300 && Math.hypot(e.clientX - downX, e.clientY - downY) < 24) { if (Date.now() - tapAt < 350) { tapAt = 0; flipCam() } else tapAt = Date.now() }
+    if (pts.size === 1 && swipeX !== null && !rec && renderer?.filters) { const dx = e.clientX - swipeX; if (Math.abs(dx) > 60) setFilter(filter + (dx < 0 ? 1 : -1)) } pts.delete(e.pointerId); if (pts.size < 2) pinch0 = 0; swipeX = null; if (zoom < 1.05) setZoom(1) };
   view.addEventListener('pointerup', up); view.addEventListener('pointercancel', up);
   box.addEventListener('click', e => {
     const sw = e.target.closest('[data-f]'); if (sw) return setFilter(+sw.dataset.f);
     const a = e.target.closest('[data-a]')?.dataset.a;
     if (a === 'close') close();
-    else if (a === 'flip') { facing = facing === 'user' ? 'environment' : 'user'; start() }
-    else if (a === 'lib') { close(); pickFile('image/*,video/*', false, done) }
+    else if (a === 'flip') flipCam()
+    else if (a === 'lib') { close(); pickFile('image/*,video/*', false, f => openEditor(f, done, opts)) }
     else if (a === 'fx') { const t = box.querySelector('.cam-tray'); t.hidden = !t.hidden; e.target.closest('[data-a]').setAttribute('aria-pressed', !t.hidden); if (!t.hidden) box.querySelector('.cam-sw.on')?.scrollIntoView({ inline: 'center', block: 'nearest' }) }
     else if (a === 'flash') { flash = !flash; const b = e.target.closest('[data-a]'); b.classList.toggle('on', flash); b.setAttribute('aria-pressed', flash); b.setAttribute('aria-label', flash ? 'Flash on' : 'Flash off'); showName(flash ? 'Flash on' : 'Flash off') }
   });
@@ -2081,7 +2312,7 @@ function bindInbox() {
     list.addEventListener('click', e => {
       const sw = e.target.closest('.chat-swipe'), act = e.target.closest('[data-act]');
       if (act && sw) { close(); return chatSetting(sw.dataset.cid, act.dataset.act) }
-      const cam = e.target.closest('[data-cam]'); if (cam) return openCamera(f => openThread(cam.dataset.cam).then(() => sendMedia(f)));
+      const cam = e.target.closest('[data-cam]'); if (cam) return openCamera(f => openThread(cam.dataset.cam).then(() => sendMedia(f)), { action: 'Send' });
       if (e.target.closest('[data-more]') && sw) { const open = !sw.classList.contains('open'); close(); sw.classList.toggle('open', open); S.swipeOpen = open ? sw.dataset.cid : null; sw.querySelector('.chat-row').style.transform = open ? 'translateX(-216px)' : ''; return }
       const row = e.target.closest('[data-open]'); if (!row || row.dataset.justDragged) return;
       if (sw?.classList.contains('open')) { close(); return }
@@ -2123,7 +2354,7 @@ function chatPage() {
   const head = sp.icon ? `<span class="avatar sm tour-av">${sp.icon}</span>` : `<span class="av-wrap">${avatar(sp.title, 'sm', sp.photo || '')}${c.kind === 'dm' && isOnline(c.other) ? '<i class="online" aria-label="Online now"></i>' : ''}</span>`;
   return `<div class="chat-page"><div class="chat-head"><button class="sp-back" aria-label="Back to messages" onclick="go('messages')">‹</button>${head}<button class="chat-who" ${sp.profile ? `onclick="openProfile('${sp.profile}')"` : sp.team ? `onclick="openTeam('${sp.team}')"` : sp.league ? `onclick="openLeague('${sp.league}')"` : ''}><b>${esc(sp.title)}</b><small class="${sp.sub === 'Active now' ? 'on' : ''}">${esc(sp.sub)}</small></button>${c.kind === 'dm' ? `<button class="more" aria-label="More options" onclick="moreMenu('user','${c.other}','${c.other}')">⋯</button>` : ''}</div>
   <div class="bubbles chat-bubbles" id="bubbles">${bubbles || `<p class="muted chat-empty">${sp.group ? 'Say hi to everyone.' : 'Say hi and set up a game.'}</p>`}</div>
-  ${blocked ? '<p class="muted" style="padding:14px;text-align:center">You blocked this player.</p>' : `<form class="compose chat-compose" id="mc"><button type="button" class="compose-cam" aria-label="Send a photo${sp.video ? ' or video' : ''}" onclick="openCamera(sendMedia)">${ic('camera')}</button><input id="mci" maxlength="1000" placeholder="Message…" aria-label="Message" autocomplete="off"><button class="btn btn-primary btn-sm">Send</button></form>`}</div>`;
+  ${blocked ? '<p class="muted" style="padding:14px;text-align:center">You blocked this player.</p>' : `<form class="compose chat-compose" id="mc"><button type="button" class="compose-cam" aria-label="Send a photo${sp.video ? ' or video' : ''}" onclick="openCamera(sendMedia,{action:'Send'})">${ic('camera')}</button><input id="mci" maxlength="1000" placeholder="Message…" aria-label="Message" autocomplete="off"><button class="btn btn-primary btn-sm">Send</button></form>`}</div>`;
 }
 // Sending text, photos and videos to whichever chat is open.
 async function sendChat(m, lastText) {
@@ -2247,4 +2478,4 @@ $('#citybtn').onclick = () => openCityPicker();
 let wide = window.innerWidth >= 960; window.addEventListener('resize', () => { if (wide !== (window.innerWidth >= 960)) { wide = !wide; render() } });
 
 // Inline onclick handlers in the templates call these.
-Object.assign(window, { toggleInboxWho, switchInbox, openChat, messageTeam, sendMedia, openQuickChallenge, openCamera, changePhoto, removePhoto, setBracket, pickWinner, togglePaid, togglePrizePaid, mapFilter, openPlace, addPlace, placeMenu, photoMenu, deletePhoto, deletePlace, pfTab, closeCreate, openSettings, openCityPicker, openSearch, closeSearch, pickPlayer, pickTeam, pickPlace, pickRecent, removeRecent, clearRecents, SEARCH, acceptChallenge, declineChallenge, createLeague, openLeague, enterLeague, approveEntry, declineEntry, shareLeague, addKid, approveKid, removeKid, go, render, S, routeTo, setCity, pickScorer, cancelPick, openCreate, openGame, joinGame, leaveGame, cancelGame, postGame, respond, newPost, doWorkout, like, deletePost, share, openComments, delComment, follow, openReels, closeOverlay, editMe, doSignOut, openProfile, openThread, startGame, clockToggle, addPts, undoPts, nextPer, finish, closeSB, reopenSB, submitFromSB, closeSheet, interest, createTeam, openTeam, requestJoin, cancelRequest, approve, decline, removeMember, leaveTeam, renameTeam, shareTeam, openNotifs, clearNotifs, enablePush, moreMenu, reportSheet, blockSheet, unblock, manageBlocked });
+Object.assign(window, { openEditor, toggleInboxWho, switchInbox, openChat, messageTeam, sendMedia, openQuickChallenge, openCamera, changePhoto, removePhoto, setBracket, pickWinner, togglePaid, togglePrizePaid, mapFilter, openPlace, addPlace, placeMenu, photoMenu, deletePhoto, deletePlace, pfTab, closeCreate, openSettings, openCityPicker, openSearch, closeSearch, pickPlayer, pickTeam, pickPlace, pickRecent, removeRecent, clearRecents, SEARCH, acceptChallenge, declineChallenge, createLeague, openLeague, enterLeague, approveEntry, declineEntry, shareLeague, addKid, approveKid, removeKid, go, render, S, routeTo, setCity, pickScorer, cancelPick, openCreate, openGame, joinGame, leaveGame, cancelGame, postGame, respond, newPost, doWorkout, like, deletePost, share, openComments, delComment, follow, openReels, closeOverlay, editMe, doSignOut, openProfile, openThread, startGame, clockToggle, addPts, undoPts, nextPer, finish, closeSB, reopenSB, submitFromSB, closeSheet, interest, createTeam, openTeam, requestJoin, cancelRequest, approve, decline, removeMember, leaveTeam, renameTeam, shareTeam, openNotifs, clearNotifs, enablePush, moreMenu, reportSheet, blockSheet, unblock, manageBlocked });
