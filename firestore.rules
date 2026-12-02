@@ -238,8 +238,10 @@ service cloud.firestore {
 
       allow read: if signedIn();
       allow create: if signedIn()
-        && data().keys().hasOnly(['hostUid', 'hostName', 'sport', 'format', 'need', 'venue', 'venueLat', 'venueLng', 'city', 'when', 'home', 'away', 'players', 'status', 'homeTeamId', 'homeTeamName', 'awayTeamId', 'awayTeamName', 'leagueId', 'leagueName', 'challengedUid', 'placeId', 'createdAt'])
+        && data().keys().hasOnly(['hostUid', 'hostName', 'sport', 'format', 'need', 'venue', 'venueLat', 'venueLng', 'city', 'when', 'home', 'away', 'players', 'status', 'homeTeamId', 'homeTeamName', 'awayTeamId', 'awayTeamName', 'leagueId', 'leagueName', 'challengedUid', 'placeId', 'mode', 'createdAt'])
         && (!('placeId' in data()) || str(data().placeId, 1, 40))
+        // The game mode (rules both sides agree to), picked from the list in the app.
+        && (!('mode' in data()) || data().mode in ['b11', 'b15', 'b21', 'b3x3', 'bq', 'bh', 'horse', 'pig', 'fh', 'fnfl', 'f7', 'f28', 'ftouch', 'f1v1', 'fcatch'])
         // A challenge to one player by name: a real player who isn't you and hasn't blocked you.
         && (!('challengedUid' in data()) || (data().challengedUid is string && data().challengedUid != me()
             && data().get('leagueId', null) == null

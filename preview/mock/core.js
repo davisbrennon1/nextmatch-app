@@ -368,7 +368,7 @@ function seed() {
   put('teams/eastside/messages/m2', { uid: 'sam', name: 'Sam Patel', text: 'I got it. Court’s booked for 6.', at: ts(now - 4 * H) });
   put('teams/eastside/requests/chris', { name: 'Chris Evans', at: ts(now - 3 * H) });
   const game = (id, g) => put('games/' + id, { sport: 'Basketball', city: 'Austin, TX', away: [], status: 'open', createdAt: ts(now - 2 * D), ...g, players: [...g.home, ...(g.away || [])] });
-  game('marcus1v1', { hostUid: 'marcus', hostName: 'Marcus Williams', format: '1v1', need: 'Open challenge', venue: 'Pease Park Courts', when: soon(), home: ['marcus'] });
+  game('marcus1v1', { hostUid: 'marcus', hostName: 'Marcus Williams', format: '1v1', mode: 'b11', need: 'Open challenge', venue: 'Pease Park Courts', when: soon(), home: ['marcus'] });
   game('pickup3', { hostUid: 'tyler', hostName: 'Tyler Brooks', format: '3v3', need: 'Need players', venue: 'Pan Am Recreation Center', when: at(0, 23, 30) > Timestamp.fromMillis(now + H) ? at(0, 23, 30) : at(1, 19), home: ['tyler', 'sam'], away: ['devin'] });
   game('teamgame', { hostUid: 'you', hostName: 'Jordan Davis', format: '3v3', need: 'Team challenge', venue: 'Pan Am Recreation Center', when: at(2, 18), home: ['you', 'tyler'], away: ['marcus'], homeTeamId: 'eastside', homeTeamName: 'Eastside Buckets', awayTeamId: 'northloop', awayTeamName: 'North Loop Ballers' });
   game('outlaws', { sport: 'Flag football', hostUid: 'riley', hostName: 'Riley Ortiz', format: '5v5', need: 'Need players', venue: 'Zilker Metropolitan Park', when: at(1, 10), home: ['riley', 'andre'] });
@@ -390,8 +390,8 @@ function seed() {
   put('users/marcus', { ...get('users/marcus'), photo: marcusPic, bio: 'Point guard. Runs Pease every Saturday. Losers buy the Gatorade.', position: 'Point guard, Shooting guard', schoolName: 'UT Rec League', school: 'Out of school', heightIn: 74, weightLb: 185 });
   put('covers/marcus', { data: marcusCover, at: ts(now - 3 * D) });
   // Challenges waiting for you on the Today page: one to you by name, one to your team.
-  game('chal-marcus', { hostUid: 'marcus', hostName: 'Marcus Williams', format: '1v1', need: 'Challenge: Jordan Davis', venue: 'Pease Park Courts', when: at(1, 18, 30), home: ['marcus'], challengedUid: 'you', createdAt: ts(now - 2 * H) });
-  game('chal-flag', { sport: 'Flag football', hostUid: 'chris', hostName: 'Chris Evans', format: '1v1', need: 'Challenge: Jordan Davis', venue: 'Zilker Metropolitan Park', when: at(2, 17), home: ['chris'], challengedUid: 'you', createdAt: ts(now - 5 * H) });
+  game('chal-marcus', { hostUid: 'marcus', hostName: 'Marcus Williams', format: '1v1', mode: 'b11', need: 'Challenge: Jordan Davis', venue: 'Pease Park Courts', when: at(1, 18, 30), home: ['marcus'], challengedUid: 'you', createdAt: ts(now - 2 * H) });
+  game('chal-flag', { sport: 'Flag football', hostUid: 'chris', hostName: 'Chris Evans', format: '1v1', mode: 'f1v1', need: 'Challenge: Jordan Davis', venue: 'Zilker Metropolitan Park', when: at(2, 17), home: ['chris'], challengedUid: 'you', createdAt: ts(now - 5 * H) });
   game('chal-team', { hostUid: 'marcus', hostName: 'Marcus Williams', format: '3v3', need: 'Team challenge', venue: 'Givens District Park', when: at(3, 19), home: ['marcus', 'devin'], homeTeamId: 'northloop', homeTeamName: 'North Loop Ballers', awayTeamId: 'eastside', awayTeamName: 'Eastside Buckets', createdAt: ts(now - 6 * H) });
   game('devin2v2', { hostUid: 'devin', hostName: 'Devin Carter', format: '2v2', need: 'Open challenge', venue: 'Givens District Park', when: at(3, 18), home: ['devin'] });
   game('dallas1', { city: 'Dallas, TX', hostUid: 'kendra', hostName: 'Kendra Reed', format: '2v2', need: 'Need players', venue: 'Fair Park Courts', when: at(1, 18), home: ['kendra', 'jaylen'] });

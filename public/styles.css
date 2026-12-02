@@ -497,7 +497,7 @@ body{background:radial-gradient(1200px 500px at 50% -120px,#d6ecfa,transparent 7
 /* Profiles laid out like Facebook: cover, big round picture, stats, buttons, tabs */
 .pf{max-width:760px}
 .pf-head{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
-.pf-cover{position:relative;height:150px;background:linear-gradient(135deg,var(--ice-deep,#0d5a92),#2b8fd2 55%,var(--ice,#5ab8ec))}
+.pf-cover{position:relative;aspect-ratio:2.6/1;background:linear-gradient(135deg,var(--ice-deep,#0d5a92),#2b8fd2 55%,var(--ice,#5ab8ec))}
 .pf-cover.sport-flag{background:linear-gradient(135deg,#075a63,#0b7680 55%,#4fb6c0)}
 .pf-cover>svg{position:absolute;inset:0;width:100%;height:100%}
 .pf-tier{position:absolute;right:12px;bottom:12px;font:700 11px var(--mono);letter-spacing:1px;text-transform:uppercase;color:#fff;background:#0b2a3f55;padding:5px 10px;border-radius:999px}
@@ -526,7 +526,7 @@ body{background:radial-gradient(1200px 500px at 50% -120px,#d6ecfa,transparent 7
 .pf-compose{display:grid;grid-template-columns:40px minmax(0,1fr) 24px;gap:12px;align-items:center;width:100%;text-align:left;color:var(--muted);font-size:15px}
 .pf-compose>span:nth-child(2){background:var(--surface-2);border-radius:999px;padding:10px 14px}
 .pf-compose svg{width:22px;height:22px;color:var(--brand)}
-@media (max-width:560px){.pf-wide{display:none}.pf-btns{gap:6px}.pf-cover{height:128px}.avatar.pf-pic{width:104px;height:104px;font-size:46px;margin-top:-54px}.pf-id h1{font-size:30px}.pf-btns .btn-ghost{padding-inline:12px}}
+@media (max-width:560px){.pf-wide{display:none}.pf-btns{gap:6px}.avatar.pf-pic{width:104px;height:104px;font-size:46px;margin-top:-54px}.pf-id h1{font-size:30px}.pf-btns .btn-ghost{padding-inline:12px}}
 
 /* ───────── Map tab ───────── */
 /* The parts of Leaflet's own stylesheet the map needs (Leaflet 1.9.4, BSD-2-Clause), kept here so no extra file loads. */
@@ -713,7 +713,7 @@ body{background:radial-gradient(1200px 500px at 50% -120px,#d6ecfa,transparent 7
 .avatar.em-pic{margin-top:0;width:88px;height:88px;font-size:38px;border-width:0;box-shadow:none}
 .em-media-btns{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
 .em-media-btns .btn{display:inline-flex;align-items:center;gap:6px}.em-media-btns svg{width:16px;height:16px}
-.em-cover{position:relative;height:110px;border-radius:14px;overflow:hidden;background:linear-gradient(135deg,var(--ice-deep,#0d5a92),#2b8fd2 55%,var(--ice,#5ab8ec))}
+.em-cover{position:relative;aspect-ratio:2.6/1;border-radius:14px;overflow:hidden;background:linear-gradient(135deg,var(--ice-deep,#0d5a92),#2b8fd2 55%,var(--ice,#5ab8ec))}
 .em-cover.sport-flag{background:linear-gradient(135deg,#075a63,#0b7680 55%,#4fb6c0)}
 .em-cover img,.em-cover svg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;max-width:none}
 .em-count{font-size:12px;text-align:right;margin-top:4px}
@@ -880,6 +880,29 @@ body.in-chat .wrap{padding:0;max-width:none}
 .chat-compose input{flex:1;border-radius:999px}
 .compose-cam{width:42px;height:42px;border-radius:50%;display:grid;place-items:center;background:var(--brand);color:#fff;flex-shrink:0}
 .compose-cam svg{width:20px;height:20px}
+
+/* Map: confirmed vs. not confirmed places */
+.pin.pin-u{background:#eef1f3;border-color:#a7b1b9;color:#8b96a0;box-shadow:0 2px 5px #0b2a3f26;opacity:.9}
+.pin.pin-c b{font-size:17px}
+.map-key{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.pin-k{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;font-size:12px;margin-left:6px}
+.pin-k.pin-c{background:var(--brand);color:#fff}.pin-k.pin-u{background:#eef1f3;color:#8b96a0;border:1.5px solid #a7b1b9}
+.place-card.unconf{filter:grayscale(1);opacity:.75}
+.pc-tags i.unc{background:var(--surface-2);color:var(--muted)}
+.pc-tags i.ok{background:color-mix(in srgb,var(--brand) 14%,var(--surface));color:var(--brand)}
+.unconf-box{border-style:dashed}
+/* Game modes and their rules */
+.mode-rules{margin-top:12px;padding:12px 14px;border-radius:14px;background:var(--surface-2)}
+.mode-rules summary{cursor:pointer}
+.rules{margin:8px 0 0;padding-left:18px;display:grid;gap:5px;font-size:13.5px;line-height:1.45}
+.sb-to{display:block;margin-top:6px;font-weight:700;font-size:14px;opacity:.85}
+.side .pts.letters{letter-spacing:.06em;font-size:72px}
+@media (max-width:520px){.side .pts.letters{font-size:48px}}
+/* Crop screen for profile and cover pictures */
+.crp-stage{position:relative;flex:1;min-height:0;overflow:hidden;touch-action:none}
+.crp-img{position:absolute;left:0;top:0;transform-origin:0 0;max-width:none;pointer-events:none}
+.crp-frame{position:absolute;pointer-events:none;border:2px solid #fff;border-radius:12px;box-shadow:0 0 0 9999px #000000a8}
+.crp-frame.round{border-radius:50%}
 
 /* ---------- Home-screen gap ----------
    Some iPhones (home-screen app) stop drawing the page a little above the real bottom of the screen, and fill the

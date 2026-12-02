@@ -157,6 +157,8 @@ await t('carol cannot delete bob’s picture', assertFails(deleteDoc(doc(C, 'pla
 await t('place owner can delete any picture of it', assertSucceeds(deleteDoc(doc(A, 'places/pl1/photos/ph1'))));
 await t('game linked to a place', assertSucceeds(setDoc(doc(A, 'games/gp1'), game('alice', { placeId: 'pl1', venue: 'Pease Park Courts' }))));
 await t('games at a place query', assertSucceeds(getDocs(query(collection(B, 'games'), where('placeId', '==', 'pl1')))));
+await t('game with a game mode', assertSucceeds(setDoc(doc(A, 'games/gm1'), game('alice', { mode: 'b11' }))));
+await t('game with an unknown game mode', assertFails(setDoc(doc(A, 'games/gm2'), game('alice', { mode: 'anything goes' }))));
 await t('report a place', assertSucceeds(addDoc(collection(C, 'reports'), { by: 'carol', targetType: 'place', targetId: 'pl1', targetUid: 'alice', reason: 'Spam or scam', details: '', at: serverTimestamp() })));
 await t('bob cannot delete alice’s place', assertFails(deleteDoc(doc(B, 'places/pl2'))));
 await t('alice deletes her place', assertSucceeds(deleteDoc(doc(A, 'places/pl2'))));

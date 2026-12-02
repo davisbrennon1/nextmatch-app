@@ -67,6 +67,53 @@ function art(kind) {
 /* ================= Game rules and sample content ================= */
 const SPORTS = ['Basketball', 'Flag football'];
 const FORMATS = { Basketball: ['1v1', '2v2', '3v3', '4v4', '5v5'], 'Flag football': ['1v1', '2v2', '3v3', '4v4', '5v5', '6v6', '7v7'], Football: ['8v8', '9v9', '11v11'] };
+// Game modes: picked when posting a game or sending a challenge, so both sides agree on the rules up front.
+// sizes: which game sizes it fits (null = all). inc: score buttons on the scoreboard. to/by: first to that score,
+// winning by that much (the scoreboard ends the game there). clock: periods and their length in seconds.
+// letters: shot games like H-O-R-S-E, where the score is letters put on the other side.
+// Saved on the game as "mode" (the id). Old games without one show the old default rules.
+const GAME_MODES = [
+  { id: 'b11', sport: 'Basketball', name: 'First to 11 · 1s & 2s', sizes: ['1v1', '2v2', '3v3'], inc: [1, 2], to: 11, by: 2,
+    rules: ['Inside the 3-point line = 1 point. Behind the 3-point line = 2 points.', 'First to 11 wins. You must win by 2.', 'Make it, take it: whoever scores keeps the ball.', 'Check the ball at the top before every possession.', 'Take it back past the 3-point line after a miss, a steal or a defensive rebound.', 'Call your own fouls. The player fouled keeps the ball (no free throws).'] },
+  { id: 'b15', sport: 'Basketball', name: 'First to 15 · 1s & 2s', sizes: ['2v2', '3v3', '4v4', '5v5'], inc: [1, 2], to: 15, by: 2,
+    rules: ['Inside the 3-point line = 1 point. Behind the 3-point line = 2 points.', 'First to 15 wins. You must win by 2.', 'Loser’s ball: after a score, the other team gets the ball.', 'Half court: take it back past the 3-point line after a miss or a steal.', 'Call your own fouls. The team fouled keeps the ball.'] },
+  { id: 'b21', sport: 'Basketball', name: 'First to 21 · 2s & 3s', sizes: null, inc: [1, 2, 3], to: 21, by: 2,
+    rules: ['Regular scoring: 2 points inside the arc, 3 points behind it.', 'First to 21 wins. You must win by 2.', 'Loser’s ball after every score.', 'Take it back past the 3-point line after a miss or a steal (half court).', 'Call your own fouls. Fouled side keeps the ball.'] },
+  { id: 'b3x3', sport: 'Basketball', name: '3x3 rules · to 21 or 10 min', sizes: ['3v3'], inc: [1, 2], to: 21, by: 1, clock: { n: 1, len: 600, unit: 'Game' },
+    rules: ['Official-style 3x3, half court.', 'Inside the arc = 1 point. Behind the arc = 2 points.', 'First to 21 wins right away. If no one gets there, the team ahead after 10 minutes wins.', 'Tied after 10 minutes: next basket wins.', 'Loser’s ball. Take it back behind the arc after every change of possession.', '12 seconds to shoot once you have it back.'] },
+  { id: 'bq', sport: 'Basketball', name: '4 × 10-min quarters', sizes: ['3v3', '4v4', '5v5'], inc: [1, 2, 3], clock: { n: 4, len: 600, unit: 'Quarter' },
+    rules: ['Full court, regular scoring: 2s, 3s, and 1 point for each free throw.', 'Four 10-minute quarters. Highest score at the end wins.', 'Tied at the end: a 3-minute overtime.', 'Clock stops on fouls and timeouts; otherwise it keeps running.', 'Shooting fouls are 2 free throws (3 for a 3-point shot).'] },
+  { id: 'bh', sport: 'Basketball', name: '2 × 20-min halves', sizes: ['3v3', '4v4', '5v5'], inc: [1, 2, 3], clock: { n: 2, len: 1200, unit: 'Half' },
+    rules: ['Full court, regular scoring: 2s, 3s, and 1 point for each free throw.', 'Two 20-minute halves, running clock.', 'Tied at the end: next basket wins.', 'Call your own fouls; shooting fouls are 1 free throw worth 2 (or 3 behind the arc).'] },
+  { id: 'horse', sport: 'Basketball', name: 'H-O-R-S-E', sizes: ['1v1', '2v2'], letters: 'HORSE', inc: [1],
+    rules: ['Take turns. Call your shot (spot and style), then make it.', 'If you make it, the other side has to make the same shot.', 'Miss a copied shot and you get a letter.', 'Spell H-O-R-S-E and you lose.', 'On the scoreboard, tap “+ Letter” on the side that missed. The score is the letters you put on the other side.'] },
+  { id: 'pig', sport: 'Basketball', name: 'P-I-G (quick)', sizes: ['1v1', '2v2'], letters: 'PIG', inc: [1],
+    rules: ['Same as H-O-R-S-E, but only 3 letters: P-I-G.', 'Call your shot and make it; the other side has to copy it.', 'Miss a copied shot and you get a letter. Spell P-I-G and you lose.'] },
+  { id: 'fh', sport: 'Flag football', name: '2 × 20-min halves', sizes: ['4v4', '5v5', '6v6', '7v7'], inc: [1, 2, 6], clock: { n: 2, len: 1200, unit: 'Half' },
+    rules: ['Two 20-minute halves, running clock. Highest score wins.', 'Touchdown = 6. Then try for 1 point from 5 yards or 2 points from 12 yards. Safety = 2.', 'Start at your own 5-yard line. 4 downs to cross midfield, then 4 more to score.', 'Rushers start 7 yards back, or count “7 Mississippi” before rushing.', 'Flag pulled = play over. No tackling, blocking or guarding your flags.'] },
+  { id: 'fnfl', sport: 'Flag football', name: 'NFL FLAG-style 5v5', sizes: ['5v5'], inc: [1, 2, 6], clock: { n: 2, len: 1200, unit: 'Half' },
+    rules: ['Field about 70 × 25 yards with 10-yard end zones.', '3 downs to cross midfield, then 3 downs to score.', 'Quarterback has 7 seconds to throw and can’t run. Rushers start 7 yards back.', 'Touchdown = 6. Extra point: 1 from 5 yards or 2 from 12 yards. Safety = 2.', 'Two 20-minute halves. Flag pulled = play over. No contact.'] },
+  { id: 'f7', sport: 'Flag football', name: '7v7 passing (no rush)', sizes: ['6v6', '7v7'], inc: [1, 2, 6], clock: { n: 2, len: 1200, unit: 'Half' },
+    rules: ['Passing only: no rushing the quarterback and no handoffs.', 'Quarterback has 4 seconds to throw.', 'Start at the 40. 3 downs to get a first down at the 25 and the 10, then 3 downs to score.', 'Touchdown = 6. Extra point: 1 from the 3-yard line or 2 from the 10.', 'An interception returned for a score = 3. Two 20-minute halves, running clock.'] },
+  { id: 'f28', sport: 'Flag football', name: 'First to 28', sizes: null, inc: [1, 2, 6], to: 28, by: 1,
+    rules: ['No clock: first team to 28 points wins.', 'Touchdown = 6, then 1 point from 5 yards or 2 points from 12 yards.', '4 downs to score from midfield (or cross midfield, then 4 more if the field is long).', 'Rushers start 7 yards back or count “7 Mississippi”.', 'Flag pulled = play over. No contact.'] },
+  { id: 'ftouch', sport: 'Flag football', name: 'Two-hand touch', sizes: null, inc: [1, 2, 6], to: 28, by: 1,
+    rules: ['No flags needed: two hands on the ball carrier at the same time = down.', 'First to 28 wins. Touchdown = 6, then 1 or 2 points like flag.', '4 downs to score from midfield.', 'Count “5 Mississippi” before rushing the quarterback.', 'No tackling, pushing or shoving.'] },
+  { id: 'f1v1', sport: 'Flag football', name: '1-on-1 flag pull', sizes: ['1v1'], inc: [1], to: 5, by: 1,
+    rules: ['The runner starts with the ball 15 yards from the end zone; the defender starts 5 yards away facing them.', 'The runner tries to score without losing a flag. The defender tries to pull it.', 'Score = 1 point. Then switch: runner becomes defender.', 'Stay inside a 10-yard-wide lane. Stepping out = stopped.', 'First to 5 wins.'] },
+  { id: 'fcatch', sport: 'Flag football', name: '1-on-1 routes (with a QB)', sizes: ['1v1'], inc: [1], to: 5, by: 1,
+    rules: ['Bring a friend (or take turns) as the quarterback for both sides.', 'Receiver vs. defender from 20 yards out. 4 plays to score.', 'Touchdown = 1 point. Then switch sides.', 'Defender can’t touch the receiver before the ball is thrown.', 'First to 5 touchdowns wins.'] },
+];
+const OLD_RULES = { Basketball: 'Games to 21, win by 2 unless captains agree otherwise.', 'Flag football': 'Flag pulls end the play. No tackling. Captains confirm field size and scoring before kickoff.' };
+const modesFor = (sport, fmt) => GAME_MODES.filter(m => m.sport === sport && (!m.sizes || m.sizes.includes(fmt)));
+const modeById = id => GAME_MODES.find(m => m.id === id);
+function defaultMode(sport, fmt) {
+  const pref = { Basketball: { '1v1': 'b11', '2v2': 'b21', '3v3': 'b21', '4v4': 'b15', '5v5': 'bq' }, 'Flag football': { '1v1': 'f1v1', '5v5': 'fnfl', '7v7': 'f7', '6v6': 'f7' } }[sport]?.[fmt];
+  const list = modesFor(sport, fmt); return list.find(m => m.id === pref) || list[0] || null;
+}
+// The mode a game is played with, or a fill-in for older games (timed, like before).
+const modeOf = g => modeById(g.mode) || (g.sport === 'Flag football' ? modeById('fh') : g.format === '1v1' ? null : modeById('bq')) || { id: '', sport: g.sport, name: '', inc: [1, 2, 3], clock: { n: 4, len: 600, unit: 'Quarter' }, rules: [] };
+const rulesHTML = m => `<ul class="rules">${m.rules.map(r => `<li>${esc(r)}</li>`).join('')}</ul>`;
 // Seasons and tournaments: what someone can organize.
 const DIVISIONS = [
   { id: 'adult-hoops', label: 'Adult basketball', division: 'adult', sport: 'Basketball', format: '5v5' },
@@ -509,7 +556,7 @@ function statusChip(g) {
 function gameRow(g) {
   const w = toDate(g.when), n = (g.home?.length || 0) + (g.away?.length || 0), sd = sideOf(g);
   const line = g.status !== 'open' || started(g) ? statusChip(g) : `${sd ? (g.hostUid === S.uid ? '★ Your game' : '✓ You’re in') : esc(g.need)} · ${n}/${size(g) * 2} players`;
-  return `<button class="game ${sportCls(g.sport)}" onclick="openGame('${g.id}')"><div class="fmt">${esc(g.format)}<small>${g.sport === 'Basketball' ? 'HOOPS' : 'FLAG'}</small></div><div style="min-width:0"><h3>${esc(gameTitle(g))}</h3><div class="sub">${esc(g.venue)}</div><div class="sub" style="color:var(--sport);font-weight:700">${line}</div></div><div class="right"><span class="time">${dayLabel(w) === 'Today' ? timeOf(w) : w.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</span><span class="rp">Win +${WIN_POINTS}</span></div></button>`;
+  return `<button class="game ${sportCls(g.sport)}" onclick="openGame('${g.id}')"><div class="fmt">${esc(g.format)}<small>${g.sport === 'Basketball' ? 'HOOPS' : 'FLAG'}</small></div><div style="min-width:0"><h3>${esc(gameTitle(g))}</h3><div class="sub">${esc(g.venue)}${modeById(g.mode) ? ' · ' + esc(modeById(g.mode).name) : ''}</div><div class="sub" style="color:var(--sport);font-weight:700">${line}</div></div><div class="right"><span class="time">${dayLabel(w) === 'Today' ? timeOf(w) : w.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</span><span class="rp">Win +${WIN_POINTS}</span></div></button>`;
 }
 
 function openGame(id) {
@@ -536,7 +583,7 @@ function drawGameSheet() {
   const col = s => `<div class="side-col"><div class="label">${s === 'home' ? 'Home' : 'Away'}${g[s + 'TeamName'] ? ' · Team' : ''}</div><h3>${esc(sideName(g, s))}</h3><div class="roster">${(g[s] || []).map(u => `<button class="chip" onclick="closeSheet();openProfile('${u}')">${esc(nameOf(u))}${u === g.hostUid ? ' ★' : ''}</button>`).join('') || '<span class="muted" style="font-size:13px">No one yet</span>'}</div><div class="muted" style="font-size:12px;margin-top:8px">${(g[s] || []).length}/${size(g)}</div>${canJoin(g, s) ? `<button class="btn btn-primary btn-sm" style="margin-top:10px" onclick="joinGame('${g.id}','${s}')">Join ${s}</button>` : g[s + 'TeamId'] && !myTeamIds().has(g[s + 'TeamId']) && !mine(g) && g.status === 'open' ? '<p class="muted" style="font-size:12px;margin-top:8px">Team members only</p>' : ''}</div>`;
   let result = '';
   if (g.status === 'declined') result = `<div class="result-box bad"><div class="label">Challenge declined</div><p>${esc(nameOf(g.responseBy))} said no to this one.</p></div>`;
-  else if (challengeForMe(g)) result = `<div class="result-box"><div class="label">${g.challengedUid === S.uid ? 'You’ve been challenged' : 'Your team has been challenged'}</div><p>${esc(g.hostName)} wants to play ${esc(g.format)}. Accept to take the other side.</p></div>`;
+  else if (challengeForMe(g)) result = `<div class="result-box"><div class="label">${g.challengedUid === S.uid ? 'You’ve been challenged' : 'Your team has been challenged'}</div><p>${esc(g.hostName)} wants to play ${esc(g.format)}${modeById(g.mode) ? ': <b>' + esc(modeById(g.mode).name) + '</b>' : ''}. Check the rules below, then accept to take the other side.</p></div>`;
   else if (g.status === 'final' && (g.final.youth || youth)) result = `<div class="result-box final"><div class="label">Final · confirmed by both coaches</div><div class="final-score">${g.final.home}–${g.final.away}</div><p>${g.final.winner ? esc(sideName(g, g.final.winner)) + ' wins.' : 'A draw.'} Kids’ points are in the ${L ? `<button class="link" onclick="closeSheet();openLeague('${L.id}')">${esc(L.name)}</button>` : 'season'} leaders.</p></div>`;
   else if (g.status === 'final') result = `<div class="result-box final"><div class="label">Final · confirmed by both sides</div><div class="final-score">${g.final.home}–${g.final.away}</div><p>${g.final.winner ? esc(sideName(g, g.final.winner)) + ' wins.' : 'A draw.'}</p><div class="earned">${['home', 'away'].map(s => `<div class="earned-side"><span class="label">${esc(sideName(g, s))}${g.final.winner === s ? ' · Win' : ''}</span>${(g[s] || []).map(u => `<div class="earned-row ${u === S.uid ? 'me' : ''}"><span>${esc(nameOf(u))}${u === S.uid ? ' (you)' : ''}<small>${g.final.winner === s ? WIN_POINTS + ' win + ' : ''}${scoredBy(g, u, s)} scored</small></span><b>+${earnedBy(g, u, s)}</b></div>`).join('')}</div>`).join('')}</div><p class="muted" style="font-size:12px;margin-top:8px">Player points earned in this game.</p></div>`;
   else if (g.status === 'confirmed') result = `<div class="result-box"><div class="label">Score confirmed</div><div class="final-score">${g.report.home}–${g.report.away}</div><p>Awarding player points…</p></div>`;
@@ -547,7 +594,7 @@ function drawGameSheet() {
     const ready = g.home.length && g.away.length;
     result = `<div class="result-box ${g.status === 'disputed' ? 'bad' : ''}">${g.status === 'disputed' ? `<div class="label">Score disputed</div><p style="margin-bottom:10px">The last report (${g.report.home}–${g.report.away}) was disputed. Agree on the score, then report it again.</p>` : '<div class="label">Report the final score</div>'}${ready && youth ? `<form id="rfy" class="rf"><div class="score-form"><label for="rh"><span>${esc(sideName(g, 'home'))}</span><input id="rh" type="number" inputmode="numeric" min="0" max="999" required></label><span class="dash">–</span><label for="ra"><span>${esc(sideName(g, 'away'))}</span><input id="ra" type="number" inputmode="numeric" min="0" max="999" required></label></div>${kidInputs('rk', 'Your players’ points')}<button class="btn btn-primary btn-sm" style="margin-top:12px">Submit final score</button></form><p class="muted" style="font-size:12px;margin-top:8px">The other coach confirms the score and adds their players’ points.</p>` : ready ? `<form id="rf" class="rf"><div class="rf-sides">${['home', 'away'].map(s => `<fieldset class="rf-side"><legend><span>${esc(sideName(g, s))}</span><b id="rt-${s}">0</b></legend>${g[s].map(u => `<label class="rf-p" for="rp-${u}"><span>${esc(nameOf(u))}${u === S.uid ? ' (you)' : ''}</span><input id="rp-${u}" data-side="${s}" data-uid="${u}" type="number" inputmode="numeric" min="0" max="999" placeholder="0" aria-label="Points scored by ${esc(nameOf(u))}"></label>`).join('')}</fieldset>`).join('')}</div><button class="btn btn-primary btn-sm" style="margin-top:12px">Submit final score</button></form><p class="muted" style="font-size:12px;margin-top:8px">Enter the points each player scored. Team totals add up for you. The other side confirms before anyone gets points.</p>` : '<p class="muted">Both sides need at least one player before a score can be reported.</p>'}</div>`;
   }
-  $('#sheetbody').innerHTML = `<div style="display:flex;justify-content:space-between;gap:10px;align-items:start"><span class="sportbar ${sportCls(g.sport)}"><span class="dot"></span>${esc(g.sport)} · ${esc(g.format)}</span><button class="more" aria-label="More options" onclick="moreMenu('game','${g.id}','${g.hostUid}')">⋯</button></div>${g.leagueId ? `<button class="league-link" onclick="closeSheet();openLeague('${g.leagueId}')">${L?.type === 'tournament' ? '🏆' : '📅'} ${esc(g.leagueName || 'Season game')} ›</button>` : ''}<h2 style="margin-top:8px">${esc(gameTitle(g))}</h2><div style="display:grid;gap:4px;font-size:14px;margin-top:10px"><span>◷ ${dayLabel(w)}, ${timeOf(w)}</span><span>⌖ ${esc(g.venue)}, ${esc(g.city)} · <a class="link" href="${mapsLink(g)}" target="_blank" rel="noopener">Directions ↗</a></span><span style="color:var(--gold);font-weight:700">Win: +${WIN_POINTS} player points, plus 1 for every point you score</span></div>${result}<div class="sides-grid">${col('home')}${col('away')}</div><p class="muted" style="font-size:13px;margin-top:12px">${g.sport === 'Flag football' ? 'Flag pulls end the play. No tackling. Captains confirm field size and scoring before kickoff.' : 'Games to 21, win by 2 unless captains agree otherwise.'}</p><div class="actions">${challengeForMe(g) ? `<button class="btn btn-ghost" onclick="declineChallenge('${g.id}')">Decline</button><button class="btn btn-primary" onclick="closeSheet();acceptChallenge('${g.id}')">Accept challenge</button>` : ''}${host && g.status === 'open' ? `<button class="btn btn-ghost" onclick="cancelGame('${g.id}')">Cancel game</button>` : ''}${sd && !host && g.status === 'open' ? `<button class="btn btn-ghost" onclick="leaveGame('${g.id}')">Leave game</button>` : ''}${sd && !['final', 'confirmed'].includes(g.status) ? `<button class="btn btn-primary" onclick="startGame('${g.id}')">Open scoreboard</button>` : `<button class="btn btn-ghost" onclick="closeSheet()">Close</button>`}</div>`;
+  $('#sheetbody').innerHTML = `<div style="display:flex;justify-content:space-between;gap:10px;align-items:start"><span class="sportbar ${sportCls(g.sport)}"><span class="dot"></span>${esc(g.sport)} · ${esc(g.format)}${modeById(g.mode) ? ' · ' + esc(modeById(g.mode).name) : ''}</span><button class="more" aria-label="More options" onclick="moreMenu('game','${g.id}','${g.hostUid}')">⋯</button></div>${g.leagueId ? `<button class="league-link" onclick="closeSheet();openLeague('${g.leagueId}')">${L?.type === 'tournament' ? '🏆' : '📅'} ${esc(g.leagueName || 'Season game')} ›</button>` : ''}<h2 style="margin-top:8px">${esc(gameTitle(g))}</h2><div style="display:grid;gap:4px;font-size:14px;margin-top:10px"><span>◷ ${dayLabel(w)}, ${timeOf(w)}</span><span>⌖ ${esc(g.venue)}, ${esc(g.city)} · <a class="link" href="${mapsLink(g)}" target="_blank" rel="noopener">Directions ↗</a></span><span style="color:var(--gold);font-weight:700">Win: +${WIN_POINTS} player points, plus 1 for every point you score</span></div>${result}<div class="sides-grid">${col('home')}${col('away')}</div>${modeById(g.mode) ? `<details class="mode-rules" open><summary class="label">Rules · ${esc(modeById(g.mode).name)}</summary>${rulesHTML(modeById(g.mode))}</details>` : `<p class="muted" style="font-size:13px;margin-top:12px">${OLD_RULES[g.sport] || ''}</p>`}<div class="actions">${challengeForMe(g) ? `<button class="btn btn-ghost" onclick="declineChallenge('${g.id}')">Decline</button><button class="btn btn-primary" onclick="closeSheet();acceptChallenge('${g.id}')">Accept challenge</button>` : ''}${host && g.status === 'open' ? `<button class="btn btn-ghost" onclick="cancelGame('${g.id}')">Cancel game</button>` : ''}${sd && !host && g.status === 'open' ? `<button class="btn btn-ghost" onclick="leaveGame('${g.id}')">Leave game</button>` : ''}${sd && !['final', 'confirmed'].includes(g.status) ? `<button class="btn btn-primary" onclick="startGame('${g.id}')">Open scoreboard</button>` : `<button class="btn btn-ghost" onclick="closeSheet()">Close</button>`}</div>`;
   // Youth forms: keep typed values, show totals, check they add up.
   const kidsOf = (form, prefix) => { const m = {}; let sum = 0, bad = false; form.querySelectorAll('input[data-kid]').forEach(i => { const v = i.value.trim() === '' ? 0 : Number(i.value); if (!Number.isInteger(v) || v < 0 || v > 999) bad = true; m[i.dataset.kid] = v; sum += v }); const t = document.getElementById(prefix + '-total'); if (t) t.textContent = sum; return { m, sum, bad } };
   const fy = $('#rfy');
@@ -633,6 +680,7 @@ function loadVenues(city) {
     return (await httpsCallable(fns, 'venues')({ city })).data.venues || [];
   })().catch(e => { delete VENUES[city]; throw e });
 }
+const COVER_RATIO = 2.6; // cover photos are this many times wider than tall, on the profile and in the crop frame
 const VENUE_ICON = { 'Basketball court': '◉', Field: '▭', 'Sports court': '◎', 'Rec center': '⌂', Park: '♣', Gym: '⌂' };
 const milesBetween = (a, b, c, d) => { const r = Math.PI / 180, x = (d - b) * r * Math.cos((a + c) / 2 * r), y = (c - a) * r; return Math.sqrt(x * x + y * y) * 3959 };
 function bindVenueField(id, city, sportOf) {
@@ -700,9 +748,9 @@ function postGame(vs = '', vsTeam = '', leagueId = '', vsUid = '', preset = null
   <p class="pg-sub">${vs ? `Set up the game and ${esc(vs.split(' ')[0])} gets a challenge to accept.` : `Anyone in ${esc(myCity())} can join.`}</p>
   <form id="pg">
   <select id="pgs" hidden>${sports0.map(s => `<option value="${s}" ${sport0 === s ? 'selected' : ''}>${s === 'Football' ? 'Tackle (youth)' : s}</option>`).join('')}</select>
-  <select id="pgl" hidden></select><select id="pgf" hidden></select><select id="pgt" hidden></select><select id="pgo" hidden></select>
+  <select id="pgl" hidden></select><select id="pgf" hidden></select><select id="pgm" hidden></select><select id="pgt" hidden></select><select id="pgo" hidden></select>
   <select id="pgn" hidden>${(vs ? ['Challenge: ' + vs] : ['Open challenge', 'Need players', 'Team challenge', 'Casual run']).map(x => `<option>${esc(x.slice(0, 40))}</option>`).join('')}</select>
-  ${sec('pgs', 'Sport')}${sec('pgl', 'Season or tournament')}${sec('pgf', 'Game size')}${sec('pgn', 'Type of game')}${sec('pgt', 'Play as')}${sec('pgo', 'Opponent team')}
+  ${sec('pgs', 'Sport')}${sec('pgl', 'Season or tournament')}${sec('pgf', 'Game size')}<div class="pg-sec" id="pgm-sec"><div class="pg-h">Game mode</div><div class="bubs" id="pgm-b" role="radiogroup" aria-label="Game mode"></div><div class="mode-rules" id="pgm-rules"></div></div>${sec('pgn', 'Type of game')}${sec('pgt', 'Play as')}${sec('pgo', 'Opponent team')}
   <div class="pg-sec"><label class="pg-h" for="pgv">Where</label><div class="cityfield venuefield"><input id="pgv" required minlength="2" maxlength="100" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="pgv-list" placeholder="Search courts, fields and parks"><div class="city-sug" id="pgv-list" role="listbox" hidden></div></div><div class="venue-quick" id="pgv-quick" aria-label="Quick picks"></div><p class="muted venue-hint" id="pgv-hint">Looking up courts and fields in ${esc(myCity())}…</p></div>
   <div class="pg-sec"><div class="pg-h">When</div><div class="bubs" id="pgday-b" role="radiogroup" aria-label="Day"></div><div class="bubs" id="pgtime-b" role="radiogroup" aria-label="Time" style="margin-top:8px"></div><div id="pgd-wrap" hidden style="margin-top:10px"><input id="pgd" type="datetime-local" required value="${local}" aria-label="Exact day and time"></div></div>
   <p id="pgerr" class="auth-err" hidden></p>
@@ -721,7 +769,7 @@ function postGame(vs = '', vsTeam = '', leagueId = '', vsUid = '', preset = null
   $('#pgd').oninput = () => syncAll();
   // One row of bubbles per hidden select; a row with a single fixed choice is hidden.
   function syncAll() {
-    ['pgs', 'pgl', 'pgf', 'pgn', 'pgt', 'pgo'].forEach(id => {
+    ['pgs', 'pgl', 'pgf', 'pgm', 'pgn', 'pgt', 'pgo'].forEach(id => {
       const sel = $('#' + id), box = $('#' + id + '-b'); if (!sel || !box) return;
       const opts = [...sel.options];
       box.innerHTML = opts.map(o => `<button type="button" class="bub ${id === 'pgs' ? 'big ' + sportCls(o.value === 'Football' ? 'Flag football' : o.value) : ''} ${o.selected ? 'on' : ''}" aria-pressed="${o.selected}" data-v="${esc(o.value)}">${id === 'pgs' ? `<i>${o.value === 'Basketball' ? '◉' : '▭'}</i>` : ''}${esc(o.textContent)}</button>`).join('');
@@ -729,8 +777,10 @@ function postGame(vs = '', vsTeam = '', leagueId = '', vsUid = '', preset = null
       box.onclick = e => { const b = e.target.closest('[data-v]'); if (!b) return; sel.value = b.dataset.v; sel.dispatchEvent(new Event('change')); syncAll() };
     });
     drawWhen();
+    const m = modeById($('#pgm').value);
+    $('#pgm-sec').hidden = !m; $('#pgm-rules').innerHTML = m ? `<div class="label">Rules both sides agree to</div>${rulesHTML(m)}` : '';
     const d = new Date($('#pgd').value), v = $('#pgv').value.trim();
-    $('#pg-sum').innerHTML = `<b>${esc($('#pgf').value)} ${esc($('#pgs').value === 'Football' ? 'Tackle' : $('#pgs').value)}</b><span>${isNaN(d) ? 'Pick a time' : dayLabel(d) + ', ' + timeOf(d)}${v ? ' · ' + esc(v) : ''}</span>`;
+    $('#pg-sum').innerHTML = `<b>${esc($('#pgf').value)} ${esc($('#pgs').value === 'Football' ? 'Tackle' : $('#pgs').value)}${m ? ' · ' + esc(m.name) : ''}</b><span>${isNaN(d) ? 'Pick a time' : dayLabel(d) + ', ' + timeOf(d)}${v ? ' · ' + esc(v) : ''}</span>`;
   }
   let lid = leagueId;
   const fill = () => {
@@ -743,6 +793,7 @@ function postGame(vs = '', vsTeam = '', leagueId = '', vsUid = '', preset = null
     const mineT = L ? S.myTeams.filter(t => L.teamIds.includes(t.id)) : S.myTeams.filter(t => t.sport === sp && !t.youth);
     const opp = L ? L.teamIds.filter(t => !myTeamIds().has(t)).map(t => ({ id: t, name: L.teamNames?.[t] || 'Team' })) : S.teams.filter(t => t.sport === sp && !t.youth && !myTeamIds().has(t.id) && ok(t.captainUid));
     $('#pgf').innerHTML = (L ? [L.format] : FORMATS[sp]).map(f => `<option ${f === fmt0 || f === L?.format ? 'selected' : ''}>${f}</option>`).join('');
+    fillModes();
     $('#pgt').innerHTML = (L ? '' : `<option value="">Just me (pickup)</option>`) + mineT.map(t => `<option value="${t.id}">${esc(t.name)}</option>`).join('');
     $('#pgo').innerHTML = (L ? '' : `<option value="">Anyone</option>`) + opp.map(t => `<option value="${t.id}" ${t.id === vsTeam ? 'selected' : ''}>${esc(t.name)}</option>`).join('');
     $('#pgo-sec .pg-h').textContent = L ? 'Opponent' : 'Opponent team (optional)';
@@ -751,6 +802,13 @@ function postGame(vs = '', vsTeam = '', leagueId = '', vsUid = '', preset = null
     if (need) $('#pgn').value = need;
     syncAll();
   };
+  // Game modes for the chosen sport and size, keeping the current pick when it still fits.
+  function fillModes() {
+    const sp = $('#pgs').value, f = $('#pgf').value, list = modesFor(sp, f), cur = $('#pgm').value;
+    const pick = list.find(m => m.id === cur) || list.find(m => m.id === preset?.mode) || defaultMode(sp, f);
+    $('#pgm').innerHTML = list.map(m => `<option value="${m.id}" ${m === pick ? 'selected' : ''}>${esc(m.name)}</option>`).join('');
+  }
+  $('#pgf').onchange = () => { fillModes(); syncAll() };
   $('#pgs').onchange = () => { lid = ''; fill(); venueBox.refresh() };
   $('#pgl').onchange = () => { lid = $('#pgl').value; fill() };
   fill();
@@ -767,7 +825,7 @@ function postGame(vs = '', vsTeam = '', leagueId = '', vsUid = '', preset = null
     if (L && (!ht || !at)) { err.hidden = false; err.textContent = `Pick your team and an opponent from ${L.name}.`; return }
     $('#pggo').disabled = true;
     try {
-      const g = { hostUid: S.uid, hostName: myName(), sport: $('#pgs').value, format: $('#pgf').value, need: $('#pgn').value, venue, city: myCity(), when: Timestamp.fromDate(when), home: [S.uid], away: [], players: [S.uid], status: 'open', createdAt: serverTimestamp() };
+      const g = { hostUid: S.uid, hostName: myName(), sport: $('#pgs').value, format: $('#pgf').value, ...($('#pgm').value ? { mode: $('#pgm').value } : {}), need: $('#pgn').value, venue, city: myCity(), when: Timestamp.fromDate(when), home: [S.uid], away: [], players: [S.uid], status: 'open', createdAt: serverTimestamp() };
       const spot = venueBox.picked() || (preset?.venue && venue === preset.venue.name && Number.isFinite(preset.venue.lat) ? preset.venue : null); if (spot) Object.assign(g, { venueLat: spot.lat, venueLng: spot.lng });
       if (ht) Object.assign(g, { homeTeamId: ht, homeTeamName: S.teamCache[ht].name });
       if (at) Object.assign(g, { awayTeamId: at, awayTeamName: L ? L.teamNames?.[at] || 'Team' : S.teamCache[at].name });
@@ -909,7 +967,10 @@ function addTiles(L, m) {
   if (MAP_TILES?.url) L.tileLayer(MAP_TILES.url, { maxZoom: 19, attribution: MAP_TILES.attribution || '' }).addTo(m);
   else m.getContainer().classList.add('no-tiles');
 }
-const pinIcon = (L, p, community) => L.divIcon({ className: '', html: `<span class="pin ${community ? 'pin-c' : ''} ${sportCls((p.sports || [])[0])}"><b>${VENUE_ICON[p.kind] || '★'}</b></span>`, iconSize: [34, 34], iconAnchor: [17, 34] });
+// Pins: places a player has confirmed (added) show as a basketball court 🏀 or a football field 🏈 in color.
+// Places only found on the map, that no player has confirmed yet, keep their icon but are grayed out.
+const SPORT_PIN = { Basketball: '🏀', 'Flag football': '🏈' };
+const pinIcon = (L, p, community) => L.divIcon({ className: '', html: `<span class="pin ${community ? 'pin-c' : 'pin-u'} ${sportCls((p.sports || [])[0])}"><b>${community ? SPORT_PIN[(p.sports || [])[0]] || VENUE_ICON[p.kind] || '★' : VENUE_ICON[p.kind] || '★'}</b></span>`, iconSize: [34, 34], iconAnchor: [17, 34] });
 // Community places, then the automatically found ones that nobody has added yet.
 function mapPlaces() {
   const f = MAP.filter, mine = S.places.filter(p => !p.hidden && ok(p.addedBy));
@@ -919,13 +980,14 @@ function mapPlaces() {
 function mapPage() {
   const list = mapPlaces(), mine = list.filter(p => !p.osm);
   const chip = (k, l) => `<button class="chip ${MAP.filter === k ? 'on' : ''}" aria-pressed="${MAP.filter === k}" onclick="mapFilter('${k}')">${l}</button>`;
-  const card = p => `<button class="place-card ${sportCls((p.sports || [])[0])}" onclick="openPlace('${p.id}')">${p.thumb ? `<img src="${esc(p.thumb)}" alt="">` : `<span class="pc-art">${VENUE_ICON[p.kind] || '★'}</span>`}<span style="min-width:0"><b>${esc(p.name)}</b><small>${esc(p.kind)} · ${esc((p.sports || []).join(' & '))}</small><span class="pc-tags"><i class="${p.access === 'Private' ? 'priv' : ''}">${esc(p.access || 'Public')}</i><i class="${p.cost === 'Paid' ? 'paid' : ''}">${esc(priceText(p))}</i></span></span></button>`;
+  const card = p => `<button class="place-card ${sportCls((p.sports || [])[0])} ${p.osm ? 'unconf' : ''}" onclick="openPlace('${p.id}')">${p.thumb ? `<img src="${esc(p.thumb)}" alt="">` : `<span class="pc-art">${p.osm ? VENUE_ICON[p.kind] || '★' : SPORT_PIN[(p.sports || [])[0]] || VENUE_ICON[p.kind] || '★'}</span>`}<span style="min-width:0"><b>${esc(p.name)}</b><small>${esc(p.kind)} · ${esc((p.sports || []).join(' & '))}</small><span class="pc-tags">${p.osm ? '<i class="unc">Not confirmed</i>' : `<i class="ok">✓ Confirmed</i><i class="${p.access === 'Private' ? 'priv' : ''}">${esc(p.access || 'Public')}</i><i class="${p.cost === 'Paid' ? 'paid' : ''}">${esc(priceText(p))}</i>`}</span></span></button>`;
   return `<div class="map-top"><div><h1>Map</h1><p class="muted" style="margin-top:4px">Courts and fields in ${esc(myCity())}</p></div><button class="btn btn-primary btn-sm" onclick="addPlace()">＋ Add a court or field</button></div>
   <div class="chips" style="margin:14px 0 12px">${chip('all', 'All')}${chip('hoops', 'Basketball')}${chip('flag', 'Flag football')}${chip('free', 'Free')}${chip('public', 'Public')}</div>
   <div id="mapmount" class="map-mount"><div class="loading">Loading map…</div></div>
+  <p class="muted map-note map-key"><span class="pin-k pin-c">🏀</span> Confirmed by a player <span class="pin-k pin-u">◉</span> Not confirmed yet</p>
   ${MAP_TILES?.url ? '' : '<p class="muted map-note">Preview: the street map appears in the live app. Pins are in their real spots.</p>'}
   <div class="sec"><h2>Added by players</h2><span class="label">${mine.length}</span></div>${mine.length ? `<div class="place-list">${mine.map(card).join('')}</div>` : '<div class="empty">No courts or fields added here yet. Be the first: tap “Add a court or field”.</div>'}
-  ${list.length > mine.length ? `<div class="sec"><h2>Found on the map</h2><span class="label">${list.length - mine.length}</span></div><div class="place-list">${list.filter(p => p.osm).slice(0, 12).map(card).join('')}</div>` : ''}`;
+  ${list.length > mine.length ? `<div class="sec"><h2>Not confirmed yet</h2><span class="label">${list.length - mine.length}</span></div><p class="muted" style="font-size:13px;margin:-4px 0 10px">Found on the map, but no player has confirmed them. They’re gray on the map. Know one? Open it and confirm it.</p><div class="place-list">${list.filter(p => p.osm).slice(0, 12).map(card).join('')}</div>` : ''}`;
 }
 function mapFilter(k) { MAP.filter = k; render() }
 // The map itself is kept between redraws of the page and moved back into place each time.
@@ -949,7 +1011,7 @@ const placeById = id => S.places.find(p => p.id === id) || mapPlaces().find(p =>
 async function openPlace(id) {
   const p = placeById(id); if (!p) return;
   if (MAP.map && S.tab === 'map') MAP.map.panTo([p.lat, p.lng]);
-  window._venue = { name: p.name, kind: p.kind, sports: p.sports, lat: p.lat, lng: p.lng };
+  window._venue = { name: p.name, kind: p.kind, sports: p.sports, lat: p.lat, lng: p.lng, address: p.address, park: p.park };
   const sport = (p.sports || []).find(s => SPORTS.includes(s)) || (S.me.sports || [])[0];
   const mine = p.addedBy === S.uid, tags = `<span class="pc-tags big"><i class="${p.access === 'Private' ? 'priv' : ''}">${p.access === 'Private' ? '🔒 Private' : 'Public'}</i><i class="${p.cost === 'Paid' ? 'paid' : ''}">${p.cost === 'Paid' ? esc(priceText(p)) + ' to get in' : 'Free to play'}</i></span>`;
   const body = photos => `<div class="ph-strip">${pendingHTML(p.id)}${photos.length || (PENDING[p.id] || []).length ? photos.map(ph => `<figure><img src="${esc(ph.data)}" alt="Photo of ${esc(p.name)} by ${esc(ph.name)}" loading="lazy"><figcaption>${esc(ph.name)}${p.osm ? '' : ` <button class="ph-more" aria-label="Options for this photo" onclick="photoMenu('${p.id}','${ph.id}','${ph.uid}')">⋯</button>`}</figcaption></figure>`).join('') : `<div class="ph-empty">${VENUE_ICON[p.kind] || '★'}<span>No pictures yet</span></div>`}</div>
@@ -957,7 +1019,7 @@ async function openPlace(id) {
     ${tags}
     <div class="pf-row"><span class="pf-ic">⌖</span><span>${esc(p.address || p.park || 'No address yet')} · <a class="link" href="${dirLink(p.lat, p.lng, p.name, p.address)}" target="_blank" rel="noopener">Directions ↗</a></span></div>
     ${p.notes ? `<div class="pf-row"><span class="pf-ic">✎</span><span>${esc(p.notes)}</span></div>` : ''}
-    ${p.osm ? `<div class="result-box" style="margin-top:12px"><div class="label">Found on the map</div><p>Know this place? Add pictures, the address, and whether it’s public or costs money.</p><button class="btn btn-primary btn-sm" style="margin-top:10px" onclick="addPlace(window._venue)">＋ Add pictures and details</button></div>` : `<div class="pf-row"><span class="pf-ic">${ic('users')}</span><span>Added by <button class="link" onclick="closeSheet();openProfile('${p.addedBy}')">${esc(mine ? 'you' : p.addedByName)}</button></span></div>`}
+    ${p.osm ? `<div class="result-box unconf-box" style="margin-top:12px"><div class="label">Not confirmed yet</div><p>This spot was found on the map, but no player has confirmed it. Been here? Confirm what it is and it shows up in color for everyone.</p><div class="row" style="margin-top:10px;flex-wrap:wrap;gap:8px">${(p.sports?.length ? p.sports : ['Basketball', 'Flag football']).filter(x => SPORT_PIN[x]).map(x => `<button class="btn btn-primary btn-sm" onclick="confirmPlace('${x}')">${SPORT_PIN[x]} Yes, it’s a ${x === 'Basketball' ? 'basketball court' : 'football field'}</button>`).join('')}<button class="btn btn-ghost btn-sm" onclick="addPlace(window._venue)">＋ Add pictures and details</button></div></div>` : `<div class="pf-row"><span class="pf-ic">${ic('users')}</span><span>Added by <button class="link" onclick="closeSheet();openProfile('${p.addedBy}')">${esc(mine ? 'you' : p.addedByName)}</button></span></div>`}
     <div class="sec" style="margin-top:16px"><h2 style="font-size:20px">Players who’ve played here</h2></div><div id="pl-players"><p class="muted" style="font-size:13px">Looking up games…</p></div>
     <div class="actions">${p.osm ? '' : `<label class="btn btn-ghost" for="ph-add">${ic('camera')} Add pictures<input id="ph-add" type="file" accept="image/*" multiple hidden></label>`}<button class="btn btn-primary" onclick="postGame('','','','',{sport:'${sport}',venue:window._venue,placeId:'${p.osm ? '' : p.id}'})">＋ Post a game here</button></div>`;
   sheet(body([]), 'place'); $('#sb').dataset.place = p.id;
@@ -1042,6 +1104,19 @@ async function deletePlace(id) { if (!confirmTwice('delplace-' + id, 'Tap Delete
 function confirmTwice(key, msg) { if (window._confirm === key) { window._confirm = null; return true } window._confirm = key; toast(msg); setTimeout(() => { if (window._confirm === key) window._confirm = null }, 4000); return false }
 
 // Add (or edit) a court or field: details, a pin on a small map, and pictures.
+// One tap to confirm a place found on the map: it's saved as a player-added place (public and free until
+// someone edits it), so its pin turns into a basketball court or football field for everyone.
+async function confirmPlace(sport) {
+  const v = window._venue; if (!v || !Number.isFinite(v.lat)) return;
+  const d = { name: (v.name || '').slice(0, 80), kind: sport === 'Basketball' ? 'Basketball court' : 'Field', sports: [sport], access: 'Public', cost: 'Free', price: 0, priceUnit: '', address: (v.address || (v.park ? v.park + ', ' : '') + myCity()).slice(0, 140), notes: '', lat: +v.lat.toFixed(6), lng: +v.lng.toFixed(6) };
+  if (d.name.length < 2) d.name = d.kind;
+  if (d.address.length < 5) d.address = (d.name + ', ' + myCity()).slice(0, 140);
+  const ref = doc(collection(db, 'places')), meta = { city: myCity(), addedBy: S.uid, addedByName: myName() };
+  setDoc(ref, { ...d, ...meta, createdAt: serverTimestamp() }).catch(x => { console.error(x); toast('Couldn’t confirm it. Check your connection and try again.') });
+  S.placeCache = { ...S.placeCache, [ref.id]: { id: ref.id, ...d, ...meta } };
+  toast(`Confirmed. ${d.name} is on the map as a ${sport === 'Basketball' ? 'basketball court' : 'football field'}.`);
+  if (S.tab === 'map') render(); openPlace(ref.id);
+}
 async function addPlace(prefill = null, editId = '') {
   const e = editId ? placeById(editId) : null, v = e || prefill || {};
   const seg = (name, opts, cur) => `<div class="choice" role="radiogroup">${opts.map(o => `<label><input type="radio" name="${name}" value="${o}" ${cur === o ? 'checked' : ''}><span>${o === 'Paid' ? 'Costs money' : o}</span></label>`).join('')}</div>`;
@@ -1189,7 +1264,7 @@ function actionItems() {
 }
 function challengesCard() {
   const list = myChallenges();
-  return `<div class="sec"><h2>Challenges for you</h2>${list.length ? `<span class="label">${list.length} waiting</span>` : ''}</div>${list.length ? `<div class="games">${list.map(g => { const w = toDate(g.when); return `<div class="game chal ${sportCls(g.sport)}"><div class="fmt">${esc(g.format)}<small>${g.sport === 'Basketball' ? 'HOOPS' : 'FLAG'}</small></div><div style="min-width:0"><h3>${esc(g.homeTeamName || g.hostName)}</h3><div class="sub" style="color:var(--sport);font-weight:700">challenged ${g.challengedUid === S.uid ? 'you' : esc(g.awayTeamName)}</div><div class="sub">${dayLabel(w)}, ${timeOf(w)} · ${esc(g.venue)}</div></div><div class="row"><button class="btn btn-primary btn-sm" onclick="acceptChallenge('${g.id}')">Accept</button><button class="btn btn-ghost btn-sm" onclick="declineChallenge('${g.id}')">Decline</button><button class="link" onclick="openGame('${g.id}')">Details</button></div></div>` }).join('')}</div>` : '<div class="empty">No challenges right now. Open a player’s profile and tap ⚔ Challenge to call someone out.</div>'}`;
+  return `<div class="sec"><h2>Challenges for you</h2>${list.length ? `<span class="label">${list.length} waiting</span>` : ''}</div>${list.length ? `<div class="games">${list.map(g => { const w = toDate(g.when); return `<div class="game chal ${sportCls(g.sport)}"><div class="fmt">${esc(g.format)}<small>${g.sport === 'Basketball' ? 'HOOPS' : 'FLAG'}</small></div><div style="min-width:0"><h3>${esc(g.homeTeamName || g.hostName)}</h3><div class="sub" style="color:var(--sport);font-weight:700">challenged ${g.challengedUid === S.uid ? 'you' : esc(g.awayTeamName)}${modeById(g.mode) ? ' · ' + esc(modeById(g.mode).name) : ''}</div><div class="sub">${dayLabel(w)}, ${timeOf(w)} · ${esc(g.venue)}</div></div><div class="row"><button class="btn btn-primary btn-sm" onclick="acceptChallenge('${g.id}')">Accept</button><button class="btn btn-ghost btn-sm" onclick="declineChallenge('${g.id}')">Decline</button><button class="link" onclick="openGame('${g.id}')">Details</button></div></div>` }).join('')}</div>` : '<div class="empty">No challenges right now. Open a player’s profile and tap ⚔ Challenge to call someone out.</div>'}`;
 }
 // Quick challenge on Today: challenge one player (pick them from search), or post an open match anyone can join.
 function quickCard() {
@@ -2085,19 +2160,64 @@ function pfHeader(p, me, buttons) {
   <div class="pf-tabs" role="tablist">${[['posts', 'Posts'], ['about', 'About'], ['games', 'Games'], ['teams', 'Teams']].map(([k, l]) => `<button role="tab" aria-selected="${S.pfTab === k}" class="${S.pfTab === k ? 'on' : ''}" onclick="pfTab('${k}')">${l}</button>`).join('')}</div></section>`;
 }
 // Change your profile picture or cover photo: it shows right away and saves in the background.
+// Crop screen for profile pictures (round) and cover photos (wide, the same shape as on the profile):
+// drag to move the picture inside the frame, pinch or use the slider to zoom. Resolves to a canvas, or null.
+function cropPhoto(file, { ratio = 1, round = false, title = 'Crop' } = {}) {
+  return new Promise(async resolve => {
+    let bmp; try { bmp = await decodeImage(file) } catch { return resolve(undefined) }
+    const k0 = Math.min(1, 2400 / Math.max(bmp.width, bmp.height)), src = document.createElement('canvas');
+    src.width = Math.max(1, Math.round(bmp.width * k0)); src.height = Math.max(1, Math.round(bmp.height * k0)); src.getContext('2d').drawImage(bmp, 0, 0, src.width, src.height); bmp.close?.();
+    const W = src.width, H = src.height;
+    const box = document.createElement('div'); box.className = 'ed crp'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', title);
+    box.innerHTML = `<div class="ed-top"><button class="ed-x" data-a="x" aria-label="Cancel">✕</button><span class="ed-lbl">${esc(title)}</span><span class="ed-sp"></span><button class="ed-go" data-a="ok">Save</button></div>
+    <div class="crp-stage"><div class="crp-frame ${round ? 'round' : ''}"></div></div>
+    <div class="ed-panel"><p class="ed-hint">Drag to move · pinch or slide to zoom</p><label class="ed-sl ed-zoom"><span>Zoom</span><input type="range" min="1" max="4" step=".01" value="1" aria-label="Zoom"><output>1.0×</output></label></div>`;
+    document.body.appendChild(box);
+    const stage = box.querySelector('.crp-stage'), frame = box.querySelector('.crp-frame'), zin = box.querySelector('input'), zout = box.querySelector('output');
+    src.className = 'crp-img'; stage.prepend(src);
+    let fw = 1, fh = 1, fx = 0, fy = 0, z = 1, cx = W / 2, cy = H / 2; // cx, cy: picture point at the frame's center
+    const base = () => Math.max(fw / W, fh / H); // scale where the picture just covers the frame
+    const clamp = () => { const s = base() * z, hw = fw / 2 / s, hh = fh / 2 / s; cx = Math.min(W - hw, Math.max(hw, cx)); cy = Math.min(H - hh, Math.max(hh, cy)) };
+    const place = () => { clamp(); const s = base() * z; src.style.width = W * s + 'px'; src.style.height = H * s + 'px'; src.style.transform = `translate(${fx + fw / 2 - cx * s}px,${fy + fh / 2 - cy * s}px)`; zin.value = z; zout.textContent = z.toFixed(1) + '×' };
+    const layout = () => { const r = stage.getBoundingClientRect(), mw = r.width - 32, mh = r.height - 32; fw = Math.min(mw, mh * ratio); fh = fw / ratio; fx = (r.width - fw) / 2; fy = (r.height - fh) / 2; Object.assign(frame.style, { left: fx + 'px', top: fy + 'px', width: fw + 'px', height: fh + 'px' }); place() };
+    const ro = window.ResizeObserver ? new ResizeObserver(layout) : null; ro?.observe(stage);
+    const pts = new Map(); let last = null, pinch = null;
+    stage.addEventListener('pointerdown', e => { stage.setPointerCapture?.(e.pointerId); pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); last = { x: e.clientX, y: e.clientY }; if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, z } } });
+    stage.addEventListener('pointermove', e => {
+      if (!pts.has(e.pointerId)) return; pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pts.size === 2 && pinch) { const [a, b] = [...pts.values()]; z = Math.min(4, Math.max(1, pinch.z * Math.hypot(a.x - b.x, a.y - b.y) / pinch.d)) }
+      else if (pts.size === 1 && last) { const s = base() * z; cx -= (e.clientX - last.x) / s; cy -= (e.clientY - last.y) / s; last = { x: e.clientX, y: e.clientY } }
+      place();
+    });
+    const up = e => { pts.delete(e.pointerId); if (pts.size < 2) pinch = null; const p = [...pts.values()][0]; last = p ? { ...p } : null };
+    stage.addEventListener('pointerup', up); stage.addEventListener('pointercancel', up);
+    zin.oninput = () => { z = +zin.value; place() };
+    const end = out => { ro?.disconnect(); box.remove(); document.removeEventListener('keydown', key); resolve(out) };
+    const key = e => { if (e.key === 'Escape') end(null) }; document.addEventListener('keydown', key);
+    box.querySelector('[data-a="x"]').onclick = () => end(null);
+    box.querySelector('[data-a="ok"]').onclick = () => {
+      clamp(); const s = base() * z, sw = fw / s, sh = fh / s, out = document.createElement('canvas'), ow = Math.round(Math.min(sw, round ? 512 : 1600)), oh = Math.round(ow / ratio);
+      out.width = ow; out.height = oh; out.getContext('2d').drawImage(src, cx - sw / 2, cy - sh / 2, sw, sh, 0, 0, ow, oh); end(out);
+    };
+    layout();
+  });
+}
 function changePhoto(kind) {
   const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*'; inp.style.cssText = 'position:fixed;left:-9999px;opacity:0'; document.body.appendChild(inp);
   inp.onchange = async () => {
     const f = inp.files[0]; inp.remove(); if (!f) return;
-    const local = URL.createObjectURL(f);
+    // First you crop it to the frame: round for the profile picture, wide for the cover.
+    const cut = await cropPhoto(f, kind === 'cover' ? { ratio: COVER_RATIO, title: 'Crop cover photo' } : { ratio: 1, round: true, title: 'Crop profile picture' });
+    if (cut === undefined) return toast('That file isn’t a picture we can use.');
+    if (!cut) return;
+    const blob = await new Promise(r => cut.toBlob(r, 'image/jpeg', 0.9)); if (!blob) return toast('Couldn’t use that picture.');
+    const local = URL.createObjectURL(blob);
     if (kind === 'cover') S.coverPreview = local; else S.mePhotoPreview = local;
     render();
     // If Edit profile is open, show the new picture there too without losing what you've typed.
     if ($('#em')) { if (kind === 'cover') $('.em-cover').innerHTML = `<img src="${local}" alt="">`; else $('.em-pic').outerHTML = avatar(myName(), 'pf-pic em-pic', local) }
     try {
-      const bmp = await decodeImage(f);
-      const data = kind === 'cover' ? await encodeImage(bmp, 1400, { crop: 2.6, limit: 590000 }) : await encodeImage(bmp, 256, { crop: 'square', quality: 0.78, limit: 39000 });
-      bmp.close?.();
+      const data = kind === 'cover' ? await encodeImage(cut, 1400, { limit: 590000 }) : await encodeImage(cut, 256, { quality: 0.78, limit: 39000 });
       const save = kind === 'cover' ? setDoc(doc(db, 'covers', S.uid), { data, at: serverTimestamp() }) : updateDoc(doc(db, 'users', S.uid), { photo: data });
       if (kind === 'cover') S.covers[S.uid] = data;
       save.then(() => { toast(kind === 'cover' ? 'Cover photo saved.' : 'Profile picture saved.'); if (kind === 'cover') S.coverPreview = null; else S.mePhotoPreview = null; URL.revokeObjectURL(local); renderSoon() })
@@ -2416,18 +2536,19 @@ let G = null, T = null;
 function startGame(id) {
   closeSheet(); const g = id && getGame(id);
   G = g ? { id: g.id, home: sideName(g, 'home'), away: sideName(g, 'away'), sport: g.sport, format: g.format, venue: g.venue, roster: { h: [...g.home], a: [...g.away] } } : { home: 'Home', away: 'Away', sport: (S.me.sports || ['Basketball'])[0], format: '3v3', venue: 'Practice', roster: null };
-  const f = G.sport === 'Flag football';
-  Object.assign(G, { pp: {}, pick: null, stage: 1, hs: 0, as: 0, per: 1, maxPer: f ? 2 : 4, perLen: f ? 1200 : 600, rem: f ? 1200 : 600, run: false, t0: 0, base: 0, log: [], hist: [] });
+  // The game mode sets the score buttons, the clock (if any) and the winning score.
+  const m = g ? modeOf(g) : (defaultMode(G.sport, G.format) || modeOf(G)), c = m.clock;
+  Object.assign(G, { mode: m, pp: {}, pick: null, stage: 1, hs: 0, as: 0, per: 1, maxPer: c ? c.n : 1, perLen: c ? c.len : 0, rem: c ? c.len : 0, run: false, t0: 0, base: 0, log: [], hist: [] });
   logIt('Scoreboard opened.'); drawSB();
 }
 const secs = () => !G ? 0 : G.run ? Math.max(0, G.base - Math.floor((Date.now() - G.t0) / 1000)) : G.rem;
 const clk = s => String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
-function logIt(t) { G.log.unshift([(G.sport === 'Flag football' ? 'H' : 'Q') + G.per + ' ' + clk(secs()), t]) }
+function logIt(t) { G.log.unshift([G.mode?.clock ? G.mode.clock.unit[0] + (G.mode.clock.n > 1 ? G.per : '') + ' ' + clk(secs()) : new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }), t]) }
 function drawSB() {
   if (!G) { closeOverlay(); return }
-  const g = G, s = secs(), inc = g.sport === 'Flag football' ? [1, 2, 6] : [1, 2, 3], game = g.id && getGame(g.id), canReport = game && sideOf(game) && ['open', 'disputed'].includes(game.status) && started(game) && game.home.length && game.away.length;
+  const g = G, s = secs(), inc = g.mode.inc, timed = !!g.mode.clock, word = g.mode.letters, unit = g.mode.clock?.unit || '', other = k => k === 'h' ? 'a' : 'h', game = g.id && getGame(g.id), canReport = game && sideOf(game) && ['open', 'disputed'].includes(game.status) && started(game) && game.home.length && game.away.length;
   let body;
-  if (g.stage < 3) body = `<div class="sb-meta"><span class="label">${g.stage === 2 ? 'Final' : g.run ? '● Live' : 'Clock stopped'} · ${g.sport === 'Flag football' ? 'Half' : 'Quarter'} ${g.per}</span></div><div class="led ${g.run ? '' : 'paused'}" id="led">${clk(s)}</div><div class="sb-period">${Array.from({ length: g.maxPer }, (_, i) => `<i class="${i < g.per ? 'on' : ''}"></i>`).join('')}</div><div class="sides">${['h', 'a'].map(k => { const sc = g[k + 's'], ot = g[(k === 'h' ? 'a' : 'h') + 's'], nm = k === 'h' ? g.home : g.away; return `<div class="side ${sc > ot ? 'lead' : ''}"><div class="nm">${esc(nm)}</div><div class="tag">${k === 'h' ? 'HOME' : 'AWAY'}</div><div class="pts">${sc}</div>${g.roster && g.roster[k].length ? `<div class="sb-who">${g.roster[k].map(u => `<span>${esc(nameOf(u).split(' ')[0])} <b>${g.pp[u] || 0}</b></span>`).join('')}</div>` : ''}${g.stage === 1 ? `<div class="add">${inc.map(n => `<button ${g.run ? '' : 'disabled'} aria-label="Add ${n} for ${esc(nm)}" onclick="addPts('${k}',${n})">+${n}</button>`).join('')}</div>` : ''}</div>` }).join('')}</div>${g.pick ? `<div class="sb-pick" role="dialog" aria-label="Who scored"><p>Who scored <b>+${g.pick.n}</b> for ${esc(g.pick.k === 'h' ? g.home : g.away)}?</p><div>${g.roster[g.pick.k].map(u => `<button class="sb-btn go" onclick="pickScorer('${u}')">${esc(nameOf(u))}</button>`).join('')}</div><button class="sb-btn" onclick="cancelPick()">Cancel</button></div>` : ''}${g.stage === 1 ? `${!g.run && s > 0 ? '<p class="sb-note">Start the clock to score.</p>' : ''}${s === 0 ? '<p class="sb-note" style="color:var(--sb-led)">Period over. Move to the next one or finish.</p>' : ''}<div class="sb-ctl"><button class="sb-btn go" ${!g.run && s === 0 ? 'disabled' : ''} onclick="clockToggle()">${g.run ? '❚❚ Stop clock' : '▶ Start clock'}</button><button class="sb-btn" ${g.per >= g.maxPer ? 'disabled' : ''} onclick="nextPer()">Next ${g.sport === 'Flag football' ? 'half' : 'quarter'}</button><button class="sb-btn" ${g.hist.length ? '' : 'disabled'} onclick="undoPts()">Undo</button><button class="sb-btn" onclick="finish()">Finish →</button></div>` : `<div class="sb-box" style="margin-top:18px">Final: <b>${g.hs}–${g.as}</b>. ${canReport ? 'Submit it so the other side can confirm and points get awarded.' : game ? 'You can report the score from the game page once the game has started and both sides have players.' : 'Practice score. Nothing is saved.'}</div><div class="sb-ctl"><button class="sb-btn" onclick="reopenSB()">Fix the score</button>${canReport ? `<button class="sb-btn go" onclick="submitFromSB()">Submit ${g.hs}–${g.as} as final</button>` : ''}<button class="sb-btn ${canReport ? '' : 'go'}" onclick="closeSB();newPost('Highlight','${esc(`${g.home} ${g.hs}, ${g.away} ${g.as}`).replace(/'/g, '&#39;')}')">Post the result</button><button class="sb-btn" onclick="closeSB()">Done</button></div>`}`;
+  if (g.stage < 3) body = `<div class="sb-meta"><span class="label">${g.stage === 2 ? 'Final' : !timed ? '● Live' : g.run ? '● Live' : 'Clock stopped'}${timed ? ` · ${unit}${g.maxPer > 1 ? ' ' + g.per : ''}` : ''}${g.mode.name ? ' · ' + esc(g.mode.name) : ''}</span>${word ? `<span class="sb-to">Spell ${word.split('').join('-')} and you lose</span>` : g.mode.to ? `<span class="sb-to">First to ${g.mode.to}${g.mode.by > 1 ? ', win by ' + g.mode.by : ''}</span>` : ''}</div>${timed ? `<div class="led ${g.run ? '' : 'paused'}" id="led">${clk(s)}</div>${g.maxPer > 1 ? `<div class="sb-period">${Array.from({ length: g.maxPer }, (_, i) => `<i class="${i < g.per ? 'on' : ''}"></i>`).join('')}</div>` : ''}` : ''}<div class="sides">${['h', 'a'].map(k => { const sc = g[k + 's'], ot = g[(k === 'h' ? 'a' : 'h') + 's'], nm = k === 'h' ? g.home : g.away; return `<div class="side ${sc > ot ? 'lead' : ''}"><div class="nm">${esc(nm)}</div><div class="tag">${k === 'h' ? 'HOME' : 'AWAY'}</div><div class="pts ${word ? 'letters' : ''}">${word ? (word.slice(0, ot) || '—') : sc}</div>${g.roster && g.roster[k].length ? `<div class="sb-who">${g.roster[k].map(u => `<span>${esc(nameOf(u).split(' ')[0])} <b>${g.pp[u] || 0}</b></span>`).join('')}</div>` : ''}${g.stage === 1 ? `<div class="add">${word ? `<button aria-label="Give ${esc(nm)} a letter" onclick="addPts('${other(k)}',1)">+ Letter</button>` : inc.map(n => `<button ${g.run || !timed ? '' : 'disabled'} aria-label="Add ${n} for ${esc(nm)}" onclick="addPts('${k}',${n})">+${n}</button>`).join('')}</div>` : ''}</div>` }).join('')}</div>${g.pick ? `<div class="sb-pick" role="dialog" aria-label="Who scored"><p>Who scored <b>+${g.pick.n}</b> for ${esc(g.pick.k === 'h' ? g.home : g.away)}?</p><div>${g.roster[g.pick.k].map(u => `<button class="sb-btn go" onclick="pickScorer('${u}')">${esc(nameOf(u))}</button>`).join('')}</div><button class="sb-btn" onclick="cancelPick()">Cancel</button></div>` : ''}${g.stage === 1 ? `${timed && !g.run && s > 0 ? '<p class="sb-note">Start the clock to score.</p>' : ''}${timed && s === 0 ? `<p class="sb-note" style="color:var(--sb-led)">${g.maxPer > 1 ? 'Period over. Move to the next one or finish.' : 'Time’s up. Finish the game.'}</p>` : ''}<div class="sb-ctl">${timed ? `<button class="sb-btn go" ${!g.run && s === 0 ? 'disabled' : ''} onclick="clockToggle()">${g.run ? '❚❚ Stop clock' : '▶ Start clock'}</button>${g.maxPer > 1 ? `<button class="sb-btn" ${g.per >= g.maxPer ? 'disabled' : ''} onclick="nextPer()">Next ${unit.toLowerCase()}</button>` : ''}` : ''}<button class="sb-btn" ${g.hist.length ? '' : 'disabled'} onclick="undoPts()">Undo</button><button class="sb-btn" onclick="finish()">Finish →</button></div>` : `<div class="sb-box" style="margin-top:18px">Final: <b>${g.hs}–${g.as}</b>. ${canReport ? 'Submit it so the other side can confirm and points get awarded.' : game ? 'You can report the score from the game page once the game has started and both sides have players.' : 'Practice score. Nothing is saved.'}</div><div class="sb-ctl"><button class="sb-btn" onclick="reopenSB()">Fix the score</button>${canReport ? `<button class="sb-btn go" onclick="submitFromSB()">Submit ${g.hs}–${g.as} as final</button>` : ''}<button class="sb-btn ${canReport ? '' : 'go'}" onclick="closeSB();newPost('Highlight','${esc(`${g.home} ${g.hs}, ${g.away} ${g.as}`).replace(/'/g, '&#39;')}')">Post the result</button><button class="sb-btn" onclick="closeSB()">Done</button></div>`}`;
   $('#overlay').innerHTML = `<div class="sb" role="dialog" aria-label="Scoreboard"><div class="sb-in"><div class="sb-top"><button class="sb-x" aria-label="Close scoreboard" onclick="closeSB()">✕</button><div class="sb-steps"></div><span class="label" style="min-width:40px;text-align:right">${esc(g.format)}</span></div>${body}${g.log.length ? `<details class="sb-log"><summary>Game log · ${g.log.length}</summary>${g.log.slice(0, 12).map(l => `<div><small>${l[0]}</small><span>${esc(l[1])}</span></div>`).join('')}</details>` : ''}<p class="sb-note">${g.id ? esc(g.venue) + '. ' : 'Practice mode. '}The live score stays on this device until you submit it.</p></div></div>`;
 }
 async function submitFromSB() { const id = G.id, h = G.hs, a = G.as, pp = G.roster ? { ...G.pp } : null; closeSB(); await reportScore(id, h, a, pp); openGame(id) }
@@ -2436,14 +2557,19 @@ function cancelPick() { G.pick = null; drawSB() }
 function clockToggle() { if (G.run) { G.rem = secs(); G.run = false; clearInterval(T); logIt('Clock stopped.') } else { if (G.rem <= 0) return; G.base = G.rem; G.t0 = Date.now(); G.run = true; logIt('Clock started.'); T = setInterval(() => { const s = secs(), el = $('#led'); if (el) el.textContent = clk(s); if (s === 0) { G.rem = 0; G.run = false; clearInterval(T); logIt('End of period.'); drawSB() } }, 250) } drawSB() }
 // In a real game each point goes to a player: ask who scored when a side has more than one.
 function addPts(k, n) {
-  if (!G.run) return;
+  if (!G.run && G.mode.clock) return;
+  if (G.mode.letters) return score(k, n, null);
   const r = G.roster?.[k] || [];
   if (r.length > 1) { G.pick = { k, n }; drawSB(); return }
   score(k, n, r[0] || null);
 }
 function score(k, n, uid) {
   G[k + 's'] += n; if (uid) G.pp[uid] = (G.pp[uid] || 0) + n;
-  G.hist.push([k, n, uid]); logIt((uid ? nameOf(uid) : k === 'h' ? G.home : G.away) + ' +' + n); drawSB();
+  G.hist.push([k, n, uid]); logIt(G.mode.letters ? 'Letter for ' + (k === 'h' ? G.away : G.home) : (uid ? nameOf(uid) : k === 'h' ? G.home : G.away) + ' +' + n);
+  // Game over when someone reaches the winning score (by enough), or spells the word.
+  const hi = Math.max(G.hs, G.as), lo = Math.min(G.hs, G.as), m = G.mode;
+  if (m.letters ? hi >= m.letters.length : m.to && hi >= m.to && hi - lo >= (m.by || 1)) { pauseQ(); G.stage = 2; const w = G.hs > G.as ? G.home : G.away; logIt(w + ' wins.'); toast(w + ' wins!') }
+  drawSB();
 }
 function undoPts() { const l = G.hist.pop(); if (!l) return; G[l[0] + 's'] -= l[1]; if (l[2]) G.pp[l[2]] -= l[1]; logIt('Undo −' + l[1] + (l[2] ? ' ' + nameOf(l[2]) : '')); drawSB() }
 function pauseQ() { if (G?.run) { G.rem = secs(); G.run = false; clearInterval(T) } }
@@ -2477,4 +2603,4 @@ $('#citybtn').onclick = () => openCityPicker();
 let wide = window.innerWidth >= 960; window.addEventListener('resize', () => { if (wide !== (window.innerWidth >= 960)) { wide = !wide; render() } });
 
 // Inline onclick handlers in the templates call these.
-Object.assign(window, { openEditor, toggleInboxWho, switchInbox, openChat, messageTeam, sendMedia, openQuickChallenge, openCamera, changePhoto, removePhoto, setBracket, pickWinner, togglePaid, togglePrizePaid, mapFilter, openPlace, addPlace, placeMenu, photoMenu, deletePhoto, deletePlace, pfTab, closeCreate, openSettings, openCityPicker, openSearch, closeSearch, pickPlayer, pickTeam, pickPlace, pickRecent, removeRecent, clearRecents, SEARCH, acceptChallenge, declineChallenge, createLeague, openLeague, enterLeague, approveEntry, declineEntry, shareLeague, addKid, approveKid, removeKid, go, render, S, routeTo, setCity, pickScorer, cancelPick, openCreate, openGame, joinGame, leaveGame, cancelGame, postGame, respond, newPost, doWorkout, like, deletePost, share, openComments, delComment, follow, openReels, closeOverlay, editMe, doSignOut, openProfile, openThread, startGame, clockToggle, addPts, undoPts, nextPer, finish, closeSB, reopenSB, submitFromSB, closeSheet, interest, createTeam, openTeam, requestJoin, cancelRequest, approve, decline, removeMember, leaveTeam, renameTeam, shareTeam, openNotifs, clearNotifs, enablePush, moreMenu, reportSheet, blockSheet, unblock, manageBlocked });
+Object.assign(window, { openEditor, confirmPlace, toggleInboxWho, switchInbox, openChat, messageTeam, sendMedia, openQuickChallenge, openCamera, changePhoto, removePhoto, setBracket, pickWinner, togglePaid, togglePrizePaid, mapFilter, openPlace, addPlace, placeMenu, photoMenu, deletePhoto, deletePlace, pfTab, closeCreate, openSettings, openCityPicker, openSearch, closeSearch, pickPlayer, pickTeam, pickPlace, pickRecent, removeRecent, clearRecents, SEARCH, acceptChallenge, declineChallenge, createLeague, openLeague, enterLeague, approveEntry, declineEntry, shareLeague, addKid, approveKid, removeKid, go, render, S, routeTo, setCity, pickScorer, cancelPick, openCreate, openGame, joinGame, leaveGame, cancelGame, postGame, respond, newPost, doWorkout, like, deletePost, share, openComments, delComment, follow, openReels, closeOverlay, editMe, doSignOut, openProfile, openThread, startGame, clockToggle, addPts, undoPts, nextPer, finish, closeSB, reopenSB, submitFromSB, closeSheet, interest, createTeam, openTeam, requestJoin, cancelRequest, approve, decline, removeMember, leaveTeam, renameTeam, shareTeam, openNotifs, clearNotifs, enablePush, moreMenu, reportSheet, blockSheet, unblock, manageBlocked });
