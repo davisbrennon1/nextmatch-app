@@ -987,6 +987,17 @@ body.in-chat .wrap{padding:0;max-width:none}
 .cm-replying{font-size:13px;color:var(--muted);padding:0 6px 6px;display:flex;gap:6px;align-items:center}.cm-replying button{margin-left:auto;color:var(--muted)}
 .cm-att{position:relative;width:max-content;margin:0 6px 8px}.cm-att img{height:72px;border-radius:12px;display:block}
 .cm-att button{position:absolute;top:-6px;right:-6px;width:22px;height:22px;border-radius:50%;background:var(--ink);color:var(--bg);font-size:11px}
+/* App theme picker */
+.lk-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.lk{display:grid;gap:6px;justify-items:center;text-align:center;padding:6px;border-radius:16px;border:2px solid transparent}
+.lk.on{border-color:var(--brand);background:color-mix(in srgb,var(--brand) 10%,transparent)}
+.lk-mini{position:relative;width:100%;aspect-ratio:9/14;border-radius:12px;overflow:hidden;border:1px solid var(--line);box-shadow:0 4px 12px #0b2a3f22}
+.lk-mini i{position:absolute;left:8%;right:8%;display:block;border-radius:6px}
+.lk-top{left:0!important;right:0!important;top:0;height:12%;border-radius:0!important}
+.lk-tk{top:18%;height:30%}.lk-card{top:52%;height:22%;opacity:.95}
+.lk-tab{bottom:5%;height:10%;border-radius:999px!important;display:grid!important;place-items:center}
+.lk-tab b{width:14%;aspect-ratio:1;border-radius:50%;display:block}
+.lk-name{font-size:12px;font-weight:700;line-height:1.2}
 /* Messages, Messenger style */
 .inbox-top{align-items:center}
 .inbox-title{font:800 30px var(--body);letter-spacing:-.5px;text-transform:none;margin:0}

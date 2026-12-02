@@ -181,6 +181,96 @@ setInterval(() => document.querySelectorAll('.cd[data-when]').forEach(el => {
   el.querySelectorAll('.cd-units b').forEach((b, i) => { const v = pad2(cdParts(when)[i][0]); if (b.textContent !== v) b.textContent = v });
 }), 1000);
 
+/* ================= App themes ("App theme" in Settings) ================= */
+// Each player picks a look for the app on their phone (saved on this device). Winter Ice is the built-in look
+// (the "Winter theme" block in styles.css). Every other look is a small set of colors, fonts and card styles
+// put into one <style> tag at the end of the page. To add a look, add an entry here.
+// sw: three colors for the swatch in the picker. font: Google Fonts families. top/topInk: the top bar.
+const LOOKS = [
+  { id: 'winter', name: 'Winter Ice', group: 'Colors', sw: ['#f2f8fc', '#1672b6', '#5ab8ec'], top: '#fbfdff' },
+  { id: 'night', name: 'Night Court', group: 'Colors', sw: ['#0b0f14', '#ff7a1a', '#151b23'], dark: 1,
+    v: '--bg:#0b0f14;--surface:#151b23;--surface-2:#1f2731;--line:#2b3542;--ink:#eef3f7;--muted:#8d9aa8;--brand:#ff7a1a;--brand-ink:#1a0d05;--hoops:#ff7a1a;--flag:#34d399;--gold:#f5b93a',
+    bg: 'radial-gradient(900px 420px at 50% -80px,#ff7a1a33,transparent 70%),radial-gradient(600px 400px at 100% 100%,#1d4ed822,transparent 70%),#0b0f14', top: '#0f141b', ticket: 'linear-gradient(135deg,#c2410c,#ff7a1a 60%,#ffb35c)', tab: '#151b23' },
+  { id: 'hardwood', name: 'Hardwood', group: 'Colors', sw: ['#f3dcba', '#c2410c', '#7c2d12'],
+    v: '--bg:#f5e6cf;--surface:#fffaf3;--surface-2:#f2e1c8;--line:#e5cfae;--ink:#2b1a0c;--muted:#7a5c3e;--brand:#c2410c;--brand-ink:#fff;--hoops:#c2410c;--flag:#15803d;--gold:#a16207',
+    bg: 'repeating-linear-gradient(90deg,#0000 0 118px,#8a5a2b22 118px 120px),repeating-linear-gradient(0deg,#fff0 0 22px,#ffffff33 22px 23px),linear-gradient(180deg,#f3dcba,#e9c99b)', top: '#fff7ec', ticket: 'linear-gradient(135deg,#7c2d12,#c2410c 55%,#f59e0b)', tab: '#fffaf3' },
+  { id: 'turf', name: 'Turf Field', group: 'Colors', sw: ['#e7f3e8', '#15803d', '#4ade80'],
+    v: '--bg:#e7f3e8;--surface:#ffffff;--surface-2:#dcefdf;--line:#c4e2c9;--ink:#0f2a17;--muted:#4b6b54;--brand:#15803d;--brand-ink:#fff;--hoops:#15803d;--flag:#15803d;--gold:#a16207',
+    bg: 'repeating-linear-gradient(180deg,#d6ecd9 0 70px,#e6f4e8 70px 140px)', top: '#f6fbf6', ticket: 'linear-gradient(135deg,#14532d,#16a34a 60%,#4ade80)', tab: '#ffffff' },
+  { id: 'gold', name: 'Black & Gold', group: 'Colors', sw: ['#0a0a0a', '#d4a017', '#f0c94a'], dark: 1,
+    v: '--bg:#0a0a0a;--surface:#151412;--surface-2:#201e1a;--line:#353026;--ink:#f6f1e4;--muted:#a89f8c;--brand:#d4a017;--brand-ink:#1a1200;--hoops:#d4a017;--flag:#d4a017;--gold:#f0c94a',
+    bg: 'radial-gradient(900px 420px at 50% -100px,#d4a01726,transparent 70%),#0a0a0a', top: '#0f0e0c', ticket: 'linear-gradient(135deg,#1a1405,#7a5a0b 45%,#f0c94a)', tab: '#151412' },
+  { id: 'streetball', name: 'Streetball Retro', group: 'Colors', sw: ['#f5f1ff', '#7c3aed', '#db2777'],
+    v: '--bg:#f5f1ff;--surface:#ffffff;--surface-2:#ede6ff;--line:#ddd2ff;--ink:#1d1238;--muted:#6a5f8a;--brand:#7c3aed;--brand-ink:#fff;--hoops:#7c3aed;--flag:#0891b2;--gold:#c2410c',
+    bg: 'radial-gradient(500px 360px at 0% 10%,#c4b5fd66,transparent 70%),radial-gradient(500px 400px at 100% 40%,#67e8f966,transparent 70%),radial-gradient(500px 400px at 20% 100%,#f9a8d455,transparent 70%),#f5f1ff', top: '#ffffff', ticket: 'linear-gradient(135deg,#7c3aed,#db2777 55%,#f59e0b)', tab: '#ffffff' },
+  { id: 'sunset', name: 'Sunset Court', group: 'Colors', sw: ['#ffb38a', '#ea580c', '#7e22ce'], font: 'family=Anton&family=DM+Sans:wght@400;500;600;700',
+    v: "--bg:#fff3ea;--surface:#ffffff;--surface-2:#ffe7d6;--line:#ffd3b5;--ink:#3b0d0c;--muted:#8a4b3c;--brand:#ea580c;--brand-ink:#fff;--hoops:#ea580c;--flag:#db2777;--gold:#b45309;--display:Anton,sans-serif;--body:'DM Sans',sans-serif;--r:20px",
+    bg: 'linear-gradient(180deg,#ffb38a 0,#ffd9c2 220px,#fff3ea 520px)', top: '#ffb38a', ticket: 'linear-gradient(160deg,#f97316,#db2777 60%,#7e22ce)', tab: '#ffffff',
+    css: '.card:not(.metal),.post,.game{border:0!important;box-shadow:0 10px 30px #ea580c22!important}' },
+  { id: 'neon', name: 'Neon Arcade', group: 'Styles', sw: ['#07060f', '#22d3ee', '#a21caf'], dark: 1, font: 'family=Russo+One&family=Chakra+Petch:wght@400;500;600;700',
+    v: "--bg:#07060f;--surface:#0f0d1f;--surface-2:#191630;--line:#2b2550;--ink:#eef0ff;--muted:#9a96c8;--brand:#22d3ee;--brand-ink:#05121a;--hoops:#22d3ee;--flag:#f0abfc;--gold:#facc15;--display:'Russo One',sans-serif;--body:'Chakra Petch',sans-serif;--r:6px",
+    bg: 'radial-gradient(700px 400px at 0 0,#a21caf40,transparent 70%),radial-gradient(700px 500px at 100% 30%,#0891b240,transparent 70%),#07060f', top: '#07060f', ticket: 'linear-gradient(135deg,#1e1b4b,#581c87)', tab: '#0f0d1f',
+    css: '.ticket{box-shadow:0 0 0 1px #22d3ee88,0 0 24px #22d3ee55!important}.card:not(.metal),.post,.game{border-color:#22d3ee44!important;box-shadow:0 0 18px #a21caf33!important}.tabbar{border-color:#22d3ee66!important;box-shadow:0 0 22px #22d3ee44!important}.greet h1{text-shadow:0 0 12px #22d3ee88}' },
+  { id: 'poster', name: 'Bold Poster', group: 'Styles', sw: ['#fffbea', '#111111', '#ff5a36'], font: 'family=Archivo+Black&family=Space+Grotesk:wght@400;500;600;700',
+    v: "--bg:#fffbea;--surface:#ffffff;--surface-2:#fff3c4;--line:#111;--ink:#111;--muted:#444;--brand:#111;--brand-ink:#ffe14d;--hoops:#111;--flag:#111;--gold:#111;--display:'Archivo Black',sans-serif;--body:'Space Grotesk',sans-serif;--r:0px",
+    bg: '#fffbea', top: '#ffe14d', ticket: '#ff5a36', tab: '#ffffff',
+    css: '.topbar{border-bottom:3px solid #111!important}.ticket{border:3px solid #111!important;box-shadow:8px 8px 0 #111!important}.card:not(.metal),.post,.game{border:3px solid #111!important;box-shadow:6px 6px 0 #111!important}.card.metal{border:3px solid #111!important;box-shadow:6px 6px 0 #111!important}.tabbar{border:3px solid #111!important;box-shadow:5px 5px 0 #111!important;border-radius:0!important}.tab{border-radius:0!important}.btn,.city{border-radius:0!important}' },
+  { id: 'glass', name: 'Frosted Glass', group: 'Styles', sw: ['#4f46e5', '#db2777', '#ffffff'], dark: 1, font: 'family=Poppins:wght@400;500;600;700;800',
+    v: '--bg:#3b2a8f;--surface:rgba(255,255,255,.12);--surface-2:rgba(255,255,255,.1);--line:rgba(255,255,255,.22);--ink:#fff;--muted:rgba(255,255,255,.75);--brand:#c7d2fe;--brand-ink:#1e1b4b;--hoops:#c7d2fe;--flag:#5eead4;--gold:#fde68a;--display:Poppins,sans-serif;--body:Poppins,sans-serif;--r:24px',
+    bg: 'linear-gradient(160deg,#4f46e5,#7c3aed 45%,#db2777)', top: 'rgba(30,20,90,.55)', ticket: 'rgba(255,255,255,.16)', tab: 'rgba(40,25,110,.7)',
+    css: '.ticket{border:1px solid rgba(255,255,255,.35)}.card:not(.metal),.post,.game{background:rgba(255,255,255,.14)!important;border:1px solid rgba(255,255,255,.3)!important}.sheet,.spage,.chat-page,.rc-sheet{background:#2e2370!important}.greet h1{font-weight:800;letter-spacing:-1px;text-transform:none}' },
+  { id: 'varsity', name: 'Varsity Jersey', group: 'Styles', sw: ['#0b1f3a', '#b91c1c', '#f4f1ea'], font: 'family=Graduate&family=Barlow:wght@400;500;600;700',
+    v: '--bg:#f4f1ea;--surface:#ffffff;--surface-2:#ece6da;--line:#d8cfbf;--ink:#0b1f3a;--muted:#5b6475;--brand:#b91c1c;--brand-ink:#fff;--hoops:#b91c1c;--flag:#0b1f3a;--gold:#b45309;--display:Graduate,serif;--body:Barlow,sans-serif;--r:8px',
+    bg: 'repeating-linear-gradient(135deg,#f4f1ea 0 26px,#efe9dd 26px 52px)', top: '#0b1f3a', topInk: 1, ticket: 'repeating-linear-gradient(90deg,#0b1f3a 0 70%,#b91c1c 70% 74%,#0b1f3a 74% 78%,#b91c1c 78% 82%,#0b1f3a 82%)', tab: '#0b1f3a', tabInk: 1,
+    css: '.card:not(.metal),.post,.game{border:2px solid #0b1f3a!important}.tabbar{border-color:#b91c1c!important}' },
+  { id: 'minimal', name: 'Clean Minimal', group: 'Styles', sw: ['#ffffff', '#0a0a0a', '#f4f4f5'], font: 'family=Manrope:wght@400;500;600;700;800',
+    v: '--bg:#ffffff;--surface:#f6f6f7;--surface-2:#efeff1;--line:#e6e6e9;--ink:#0a0a0a;--muted:#71717a;--brand:#0a0a0a;--brand-ink:#fff;--hoops:#0a0a0a;--flag:#0a0a0a;--gold:#0a0a0a;--display:Manrope,sans-serif;--body:Manrope,sans-serif;--r:20px',
+    bg: '#ffffff', top: '#ffffff', ticket: '#0a0a0a', tab: '#0a0a0a', tabInk: 1,
+    css: '.topbar{border:0!important}.card:not(.metal),.post,.game{border:0!important;box-shadow:none!important}.greet h1,.ticket h2{text-transform:none;letter-spacing:-1.5px;font-weight:800}' },
+  { id: 'handheld', name: 'Retro Handheld', group: 'Gaming', sw: ['#9bbc0f', '#306230', '#0f380f'], font: 'family=Press+Start+2P&family=Space+Mono:wght@400;700',
+    v: "--bg:#9bbc0f;--surface:#a9c929;--surface-2:#8bac0f;--line:#306230;--ink:#0f380f;--muted:#306230;--brand:#0f380f;--brand-ink:#9bbc0f;--hoops:#0f380f;--flag:#306230;--gold:#0f380f;--live:#0f380f;--display:'Press Start 2P',monospace;--body:'Space Mono',monospace;--r:0px",
+    bg: 'repeating-linear-gradient(0deg,#0000 0 3px,#0f380f0d 3px 4px),repeating-linear-gradient(90deg,#0000 0 3px,#0f380f0d 3px 4px),#9bbc0f', top: '#8bac0f', ticket: '#306230', tab: '#8bac0f',
+    css: '.greet h1{font-size:20px;line-height:1.5}.ticket h2{font-size:16px!important;line-height:1.5!important}.ticket{color:#9bbc0f;border:4px solid #0f380f!important}.card:not(.metal),.post,.game{border:3px solid #0f380f!important;box-shadow:4px 4px 0 #0f380f!important}.tabbar{border:3px solid #0f380f!important;border-radius:6px!important}.big,.kv b{letter-spacing:0}' },
+  { id: 'consoleblue', name: 'Console Blue', group: 'Gaming', sw: ['#00174d', '#0070d1', '#ffffff'], dark: 1, font: 'family=Exo+2:ital,wght@0,400;0,600;0,800;1,800',
+    v: "--bg:#00174d;--surface:#06265e;--surface-2:#0b3274;--line:#1b4a95;--ink:#ffffff;--muted:#a9c3ee;--brand:#2f9bff;--brand-ink:#00174d;--hoops:#2f9bff;--flag:#4fd1c5;--gold:#ffd166;--display:'Exo 2',sans-serif;--body:'Exo 2',sans-serif;--r:12px",
+    bg: 'radial-gradient(900px 500px at 80% -100px,#0070d155,transparent 70%),radial-gradient(800px 500px at 0 110%,#2f9bff33,transparent 70%),linear-gradient(180deg,#00174d,#002a7a)', top: '#001440', ticket: 'linear-gradient(135deg,#003791,#0070d1 60%,#36a3ff)', tab: '#06265e',
+    css: '.greet h1{font-style:italic;font-weight:800}.tabbar{box-shadow:0 0 24px #2f9bff44!important}' },
+  { id: 'consolegreen', name: 'Console Green', group: 'Gaming', sw: ['#0b0b0b', '#107c10', '#3dd63d'], dark: 1, font: 'family=Titillium+Web:wght@400;600;700;900',
+    v: "--bg:#0b0b0b;--surface:#161616;--surface-2:#202020;--line:#2c2c2c;--ink:#f2f2f2;--muted:#9a9a9a;--brand:#3dd63d;--brand-ink:#041a04;--hoops:#3dd63d;--flag:#3dd63d;--gold:#e5c84a;--display:'Titillium Web',sans-serif;--body:'Titillium Web',sans-serif;--r:4px",
+    bg: 'radial-gradient(800px 420px at 50% -120px,#107c1044,transparent 70%),#0b0b0b', top: '#101010', ticket: 'linear-gradient(135deg,#0a3d0a,#107c10 55%,#3dd63d)', tab: '#161616',
+    css: '.greet h1{font-weight:900;letter-spacing:.5px}.tabbar{border-color:#107c10!important;box-shadow:0 0 22px #3dd63d33!important}.card:not(.metal),.post,.game{border-left:3px solid #107c10!important}' },
+  { id: 'miami', name: 'Miami Nights', group: 'Gaming', sw: ['#1a0b2e', '#ff4fa3', '#ffb347'], dark: 1, font: 'family=Bungee&family=Rubik:wght@400;500;700;800',
+    v: "--bg:#1a0b2e;--surface:rgba(32,14,58,.88);--surface-2:rgba(60,24,96,.7);--line:rgba(255,79,163,.28);--ink:#fff5fb;--muted:#e3b6d4;--brand:#ff4fa3;--brand-ink:#22051a;--hoops:#ff4fa3;--flag:#22d3ee;--gold:#ffb347;--display:Bungee,sans-serif;--body:Rubik,sans-serif;--r:16px",
+    bg: 'linear-gradient(180deg,#1a0b2e 0,#3a0f5c 35%,#8a1d6b 62%,#ff4f8b 82%,#ffb347 100%)', top: '#1a0b2e', ticket: 'linear-gradient(120deg,#ff4fa3,#a855f7 45%,#22d3ee)', tab: 'rgba(26,11,46,.92)',
+    css: '.greet h1{background:linear-gradient(90deg,#ff4fa3,#ffb347);-webkit-background-clip:text;background-clip:text;color:transparent}.greet h1 *{color:transparent}.tabbar{border-color:#ff4fa366!important;box-shadow:0 0 26px #ff4fa355!important}.sheet,.spage,.chat-page,.rc-sheet{background:#1f0d36!important}' },
+];
+const lookCSS = t => `html:root:not(#nm){${t.v};${t.dark ? 'color-scheme:dark' : 'color-scheme:light'}}
+body{background:${t.bg}!important;background-attachment:fixed!important}
+.topbar,body::before{background:${t.top}!important}
+${t.topInk ? '.topbar{--ink:#fff;--muted:#cbd5e1;--surface:rgba(255,255,255,.12);--surface-2:rgba(255,255,255,.14);--line:rgba(255,255,255,.25)}.topbar .wordmark,.topbar .city,.topbar .icon-btn{color:#fff!important}.topbar .wordmark small{color:#cbd5e1!important}' : ''}
+.ticket,.onb{background:${t.ticket}!important}
+.tabbar{background:${t.tab}!important}
+${t.tabInk ? '.tabbar{--ink:#fff;--muted:#a1a1aa;--surface-2:rgba(255,255,255,.14)}' : ''}
+.snow{display:none!important}
+${t.css || ''}`;
+function applyLook(id) {
+  const t = LOOKS.find(x => x.id === id) || LOOKS[0];
+  let st = document.getElementById('look-css'); if (!st) { st = document.createElement('style'); st.id = 'look-css'; document.head.appendChild(st) }
+  st.textContent = t.id === 'winter' ? '' : lookCSS(t);
+  if (t.font && !document.querySelector(`link[data-look="${t.id}"]`)) { const l = document.createElement('link'); l.rel = 'stylesheet'; l.dataset.look = t.id; l.href = `https://fonts.googleapis.com/css2?${t.font}&display=swap`; document.head.appendChild(l) }
+  document.documentElement.dataset.look = t.id;
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', t.top || '#f2f8fc');
+  try { localStorage.setItem('nm-look', t.id) } catch { }
+}
+const currentLook = () => { try { return localStorage.getItem('nm-look') || 'winter' } catch { return 'winter' } };
+applyLook(currentLook());
+// Picker: every look as a little preview card, grouped. Tapping one switches the app right away.
+function openThemes() {
+  const cur = currentLook(), mini = t => { const tk = t.ticket || 'linear-gradient(135deg,#0d5a92,#2b8fd2 60%,#5ab8ec)', bgc = t.bg || 'radial-gradient(400px 200px at 50% -60px,#d6ecfa,transparent 70%),#f2f8fc'; return `<span class="lk-mini" style="background:${bgc}"><i class="lk-top" style="background:${t.top}"></i><i class="lk-tk" style="background:${tk}"></i><i class="lk-card" style="background:${(t.v || '').match(/--surface:([^;]+)/)?.[1] || '#fff'}"></i><i class="lk-tab" style="background:${t.tab || '#fff'}"><b style="background:${t.sw[1]}"></b></i></span>` };
+  const group = g => `<div class="pg-h" style="margin-top:16px">${g}</div><div class="lk-grid">${LOOKS.filter(t => t.group === g).map(t => `<button class="lk ${t.id === cur ? 'on' : ''}" aria-pressed="${t.id === cur}" data-look="${t.id}">${mini(t)}<span class="lk-name">${t.id === cur ? '✓ ' : ''}${esc(t.name)}</span></button>`).join('')}</div>`;
+  sheet(`<div class="pg-top"><button type="button" class="sp-back" aria-label="Back" onclick="openSettings()">‹</button><div><div class="label">Settings</div><h2>App theme</h2></div></div><p class="pg-sub">Pick how NextMatch looks on this phone. It changes right away, and you can switch any time.</p>${['Colors', 'Styles', 'Gaming'].map(group).join('')}<div style="height:30px"></div>`, 'postgame');
+  $('#sheetbody').onclick = e => { const b = e.target.closest('[data-look]'); if (!b) return; applyLook(b.dataset.look); render(); openThemes(); toast(LOOKS.find(x => x.id === b.dataset.look).name + ' is on.') };
+}
 /* Falling snow behind the app and on the sign-in screen (FEATURES.winter). */
 function addSnow(parent, n) {
   const box = document.createElement('div'); box.className = 'snow'; box.setAttribute('aria-hidden', 'true');
@@ -996,9 +1086,10 @@ function addTiles(L, m) {
 const SPORT_PIN = { Basketball: '🏀', 'Flag football': '🏈' };
 const pinIcon = (L, p, community) => L.divIcon({ className: '', html: `<span class="pin ${community ? 'pin-c' : 'pin-u'} ${sportCls((p.sports || [])[0])}"><b>${community ? SPORT_PIN[(p.sports || [])[0]] || VENUE_ICON[p.kind] || '★' : VENUE_ICON[p.kind] || '★'}</b></span>`, iconSize: [34, 34], iconAnchor: [17, 34] });
 // Community places, then the automatically found ones that nobody has added yet.
-function mapPlaces() {
-  const f = MAP.filter, mine = S.places.filter(p => !p.hidden && ok(p.addedBy));
-  const found = MAP.venues.filter(v => Number.isFinite(v.lat) && !mine.some(p => milesBetween(p.lat, p.lng, v.lat, v.lng) < 0.04)).map((v, i) => ({ ...v, id: 'osm' + i, osm: true, access: 'Public', cost: 'Free' }));
+// all = true adds the nearby towns the map has loaded while you moved it (pins only; the lists stay your city).
+function mapPlaces(all = false) {
+  const f = MAP.filter, seen = new Set(), mine = [...S.places, ...(all ? NEAR.places : [])].filter(p => !p.hidden && ok(p.addedBy) && !seen.has(p.id) && seen.add(p.id));
+  const found = [...MAP.venues, ...(all ? NEAR.venues : [])].filter(v => Number.isFinite(v.lat) && !mine.some(p => milesBetween(p.lat, p.lng, v.lat, v.lng) < 0.04)).map(v => ({ ...v, id: 'osm' + v.lat.toFixed(5).replace(/[.-]/g, '') + '_' + v.lng.toFixed(5).replace(/[.-]/g, ''), osm: true, access: 'Public', cost: 'Free' })).filter(v => !seen.has(v.id) && seen.add(v.id));
   return [...mine, ...found].filter(p => f === 'all' || (f === 'hoops' && (p.sports || []).includes('Basketball')) || (f === 'flag' && (p.sports || []).includes('Flag football')) || (f === 'free' && p.cost === 'Free') || (f === 'public' && p.access === 'Public'));
 }
 function mapPage() {
@@ -1008,7 +1099,7 @@ function mapPage() {
   return `<div class="map-top"><div><h1>Map</h1><p class="muted" style="margin-top:4px">Courts and fields in ${esc(myCity())}</p></div><button class="btn btn-primary btn-sm" onclick="addPlace()">＋ Add a court or field</button></div>
   <div class="chips" style="margin:14px 0 12px">${chip('all', 'All')}${chip('hoops', 'Basketball')}${chip('flag', 'Flag football')}${chip('free', 'Free')}${chip('public', 'Public')}</div>
   <div id="mapmount" class="map-mount"><div class="loading">Loading map…</div></div>
-  <p class="muted map-note map-key"><span class="pin-k pin-c">🏀</span> Confirmed by a player <span class="pin-k pin-u">◉</span> Not confirmed yet</p>
+  <p class="muted map-note map-key"><span class="pin-k pin-c">🏀</span> Confirmed by a player <span class="pin-k pin-u">◉</span> Not confirmed yet · Move the map to see courts in nearby towns too</p>
   ${MAP_TILES?.url ? '' : '<p class="muted map-note">Preview: the street map appears in the live app. Pins are in their real spots.</p>'}
   <div class="sec"><h2>Added by players</h2><span class="label">${mine.length}</span></div>${mine.length ? `<div class="place-list">${mine.map(card).join('')}</div>` : '<div class="empty">No courts or fields added here yet. Be the first: tap “Add a court or field”.</div>'}
   ${list.length > mine.length ? `<div class="sec"><h2>Not confirmed yet</h2><span class="label">${list.length - mine.length}</span></div><p class="muted" style="font-size:13px;margin:-4px 0 10px">Found on the map, but no player has confirmed them. They’re gray on the map. Know one? Open it and confirm it.</p><div class="place-list">${list.filter(p => p.osm).slice(0, 12).map(card).join('')}</div>` : ''}`;
@@ -1027,10 +1118,34 @@ async function mountMap() {
     loadVenues(myCity()).then(v => { MAP.venues = v; if (S.tab === 'map') render() }).catch(() => { });
   } else { mount.replaceChildren(MAP.el); if (MAP.city !== myCity()) { MAP.city = myCity(); MAP.venues = []; MAP.map.setView(await cityCenter(), 12); loadVenues(myCity()).then(v => { MAP.venues = v; if (S.tab === 'map') render() }).catch(() => { }) } }
   MAP.map.invalidateSize();
-  MAP.layer.clearLayers();
-  mapPlaces().forEach(p => L.marker([p.lat, p.lng], { icon: pinIcon(L, p, !p.osm), title: p.name, zIndexOffset: p.osm ? 0 : 500 }).on('click', () => openPlace(p.id)).addTo(MAP.layer));
+  if (!MAP.nearBound) { MAP.nearBound = true; MAP.map.on('moveend', () => loadNearby()) }
+  drawPins(); loadNearby();
 }
-const placeById = id => S.places.find(p => p.id === id) || mapPlaces().find(p => p.id === id) || S.placeCache?.[id];
+function drawPins() {
+  const L = window.L; if (!L || !MAP.layer) return;
+  MAP.layer.clearLayers();
+  mapPlaces(true).forEach(p => L.marker([p.lat, p.lng], { icon: pinIcon(L, p, !p.osm), title: p.name, zIndexOffset: p.osm ? 0 : 500 }).on('click', () => openPlace(p.id)).addTo(MAP.layer));
+}
+// Courts and fields past your city: when you move or zoom the map, the towns in view (up to 5 at a time,
+// nearest first) load their places too, so you can see what's around without switching cities.
+const NEAR = { cities: new Set(), venues: [], places: [], busy: false };
+async function loadNearby() {
+  if (!MAP.map || NEAR.busy || MAP.map.getZoom() < 9 || NEAR.cities.size >= 40) return;
+  const c = MAP.map.getCenter(), b = MAP.map.getBounds(), radius = Math.min(40, Math.max(12, milesBetween(b.getNorth(), b.getWest(), b.getSouth(), b.getEast()) / 2));
+  const list = await loadCities().catch(() => []);
+  const near = list.filter(x => Number.isFinite(x.lat) && x.name !== myCity() && !NEAR.cities.has(x.name) && x.pop >= 800)
+    .map(x => ({ x, d: milesBetween(c.lat, c.lng, x.lat, x.lng) })).filter(o => o.d < radius).sort((a, z) => a.d - z.d).slice(0, 5);
+  if (!near.length) return;
+  NEAR.busy = true;
+  await Promise.all(near.map(async ({ x }) => {
+    NEAR.cities.add(x.name);
+    const [v, pl] = await Promise.all([loadVenues(x.name).catch(() => []), getDocs(query(collection(db, 'places'), where('city', '==', x.name), limit(200))).then(r => r.docs.map(d => ({ id: d.id, ...d.data() }))).catch(() => [])]);
+    NEAR.venues.push(...v); NEAR.places.push(...pl);
+  }));
+  NEAR.busy = false;
+  if (S.tab === 'map') drawPins();
+}
+const placeById = id => S.places.find(p => p.id === id) || mapPlaces(true).find(p => p.id === id) || S.placeCache?.[id];
 
 async function openPlace(id) {
   const p = placeById(id); if (!p) return;
@@ -2568,7 +2683,7 @@ function settingsRows() {
   return `<div class="setrow" style="margin-top:6px"><div><strong>Signed in as</strong><small>${esc(auth.currentUser?.email || 'Google or Apple account')}</small></div></div>${FEATURES.pushKey ? `<div class="setrow"><div><strong>Notifications on this device</strong><small>${pushOn ? 'On: reminders, scores and messages' : 'Game reminders, scores and messages'}</small></div>${pushOn ? '<span class="label">On</span>' : '<button class="btn btn-ghost btn-sm" onclick="enablePush()">Turn on</button>'}</div>` : ''}<div class="setrow"><div><strong>Blocked players</strong><small>${S.blocked.size ? [...S.blocked].map(u => esc(nameOf(u))).join(', ') : 'No one'}</small></div>${S.blocked.size ? '<button class="btn btn-ghost btn-sm" onclick="manageBlocked()">Manage</button>' : ''}</div><div class="setrow"><div><strong>Sign out</strong><small>You can sign back in any time</small></div><button class="btn btn-ghost btn-sm" onclick="doSignOut()">Sign out</button></div>`;
 }
 function openSettings() {
-  sheet(`<h2>Settings</h2><div style="margin-top:10px"><div class="setrow"><div><strong>Profile</strong><small>${esc(S.me.name)} · ${esc((S.me.sports || []).join(' · '))}${S.me.school ? ' · ' + esc(S.me.school) : ''}</small></div><button class="btn btn-ghost btn-sm" onclick="editMe()">Edit</button></div><div class="setrow"><div><strong>Your city</strong><small>${esc(myCity())}: the games, teams and rankings you see</small></div><button class="btn btn-ghost btn-sm" onclick="openCityPicker()">Change</button></div><div class="setrow"><div><strong>Invite friends</strong><small>Send a link to NextMatch</small></div><button class="btn btn-ghost btn-sm" onclick="share()">Share</button></div>${settingsRows()}</div><div class="actions"><button class="btn btn-primary" onclick="closeSheet()">Done</button></div>`);
+  sheet(`<h2>Settings</h2><div style="margin-top:10px"><div class="setrow"><div><strong>Profile</strong><small>${esc(S.me.name)} · ${esc((S.me.sports || []).join(' · '))}${S.me.school ? ' · ' + esc(S.me.school) : ''}</small></div><button class="btn btn-ghost btn-sm" onclick="editMe()">Edit</button></div><div class="setrow"><div><strong>App theme</strong><small>${esc((LOOKS.find(x => x.id === currentLook()) || LOOKS[0]).name)} · ${LOOKS.length} looks to pick from</small></div><button class="btn btn-ghost btn-sm" onclick="openThemes()">Change</button></div><div class="setrow"><div><strong>Your city</strong><small>${esc(myCity())}: the games, teams and rankings you see</small></div><button class="btn btn-ghost btn-sm" onclick="openCityPicker()">Change</button></div><div class="setrow"><div><strong>Invite friends</strong><small>Send a link to NextMatch</small></div><button class="btn btn-ghost btn-sm" onclick="share()">Share</button></div>${settingsRows()}</div><div class="actions"><button class="btn btn-primary" onclick="closeSheet()">Done</button></div>`);
 }
 function manageBlocked() { ensureUsers([...S.blocked]); sheet(`<h2>Blocked players</h2>${[...S.blocked].map(u => `<div class="team-row">${avatar(nameOf(u), '', photoOf(u))}<div><strong>${esc(nameOf(u))}</strong></div><button class="btn btn-ghost btn-sm" onclick="unblock('${u}')">Unblock</button></div>`).join('') || '<p class="muted">No one.</p>'}<div class="actions"><button class="btn btn-ghost" onclick="closeSheet()">Done</button></div>`) }
 const POSITIONS = { Basketball: ['Point guard', 'Shooting guard', 'Small forward', 'Power forward', 'Center'], 'Flag football': ['Quarterback', 'Wide receiver', 'Running back', 'Center', 'Rusher', 'Linebacker', 'Cornerback', 'Safety'] };
@@ -2935,4 +3050,4 @@ $('#citybtn').onclick = () => openCityPicker();
 let wide = window.innerWidth >= 960; window.addEventListener('resize', () => { if (wide !== (window.innerWidth >= 960)) { wide = !wide; render() } });
 
 // Inline onclick handlers in the templates call these.
-Object.assign(window, { toggleReplies, closeReelComments, replyTo, voteComment, challengeFrom, makeResultCard, CARD_THEMES, vidSound, shareFromSB, shareGame, openEditor, confirmPlace, practiceSetup, practicePick, practiceStart, toggleInboxWho, switchInbox, openChat, messageTeam, sendMedia, openQuickChallenge, openCamera, changePhoto, removePhoto, setBracket, pickWinner, togglePaid, togglePrizePaid, mapFilter, openPlace, addPlace, placeMenu, photoMenu, deletePhoto, deletePlace, pfTab, closeCreate, openSettings, openCityPicker, openSearch, closeSearch, pickPlayer, pickTeam, pickPlace, pickRecent, removeRecent, clearRecents, SEARCH, acceptChallenge, declineChallenge, createLeague, openLeague, enterLeague, approveEntry, declineEntry, shareLeague, addKid, approveKid, removeKid, go, render, S, routeTo, setCity, pickScorer, cancelPick, openCreate, openGame, joinGame, leaveGame, cancelGame, postGame, respond, newPost, doWorkout, like, deletePost, share, openComments, delComment, follow, openReels, closeOverlay, editMe, doSignOut, openProfile, openThread, startGame, clockToggle, addPts, undoPts, nextPer, finish, closeSB, reopenSB, submitFromSB, closeSheet, interest, createTeam, openTeam, requestJoin, cancelRequest, approve, decline, removeMember, leaveTeam, renameTeam, shareTeam, openNotifs, clearNotifs, enablePush, moreMenu, reportSheet, blockSheet, unblock, manageBlocked });
+Object.assign(window, { openThemes, applyLook, toggleReplies, closeReelComments, replyTo, voteComment, challengeFrom, makeResultCard, CARD_THEMES, vidSound, shareFromSB, shareGame, openEditor, confirmPlace, practiceSetup, practicePick, practiceStart, toggleInboxWho, switchInbox, openChat, messageTeam, sendMedia, openQuickChallenge, openCamera, changePhoto, removePhoto, setBracket, pickWinner, togglePaid, togglePrizePaid, mapFilter, openPlace, addPlace, placeMenu, photoMenu, deletePhoto, deletePlace, pfTab, closeCreate, openSettings, openCityPicker, openSearch, closeSearch, pickPlayer, pickTeam, pickPlace, pickRecent, removeRecent, clearRecents, SEARCH, acceptChallenge, declineChallenge, createLeague, openLeague, enterLeague, approveEntry, declineEntry, shareLeague, addKid, approveKid, removeKid, go, render, S, routeTo, setCity, pickScorer, cancelPick, openCreate, openGame, joinGame, leaveGame, cancelGame, postGame, respond, newPost, doWorkout, like, deletePost, share, openComments, delComment, follow, openReels, closeOverlay, editMe, doSignOut, openProfile, openThread, startGame, clockToggle, addPts, undoPts, nextPer, finish, closeSB, reopenSB, submitFromSB, closeSheet, interest, createTeam, openTeam, requestJoin, cancelRequest, approve, decline, removeMember, leaveTeam, renameTeam, shareTeam, openNotifs, clearNotifs, enablePush, moreMenu, reportSheet, blockSheet, unblock, manageBlocked });
