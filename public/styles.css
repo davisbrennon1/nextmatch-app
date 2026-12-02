@@ -889,5 +889,5 @@ body.in-chat .wrap{padding:0;max-width:none}
 html.vgap{background:var(--surface)}
 html.vgap:has(#gate:not([hidden])){background:#8fd2f5}
 html.vgap:has(.cam),html.vgap:has(.ed),html.vgap:has(.reels){background:#000}
-html.vgap .app{padding-bottom:86px}
-@media (max-width:959px){html.vgap .tabbar{padding-bottom:6px}}
+html.vgap .app{padding-bottom:94px}
+@media (max-width:959px){html.vgap .tabbar{padding-bottom:14px}}
