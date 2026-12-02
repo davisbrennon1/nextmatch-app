@@ -1280,9 +1280,21 @@ function tourMoneyHTML(l, org) {
 }
 
 /* ================= Today ================= */
+// Title tracker on your player card: where you are between your title and the next one, how many points to go,
+// and the whole ladder of titles (done ones ticked, yours highlighted).
+function titleTracker(rp, t, pct) {
+  let lvl = 0; TIERS.forEach((x, j) => { if (rp >= x[1]) lvl = j }); const cur = TIERS[lvl], nx = TIERS[lvl + 1];
+  const msg = nx ? `<b>${(nx[1] - rp).toLocaleString()}</b> points to <b>${nx[0]}</b>` : '<b>Top title reached.</b> You’re a Legend.';
+  return `<div class="tt">${t.best ? `<div class="tt-best">👑 Best in ${esc(myCity().split(',')[0])}: you’re #1 in the city</div>` : ''}
+  <div class="tt-ends"><span>${cur[0]}</span><span>${nx ? `${nx[0]} · ${nx[1].toLocaleString()}` : 'Max'}</span></div>
+  <div class="tt-bar" role="progressbar" aria-valuemin="${cur[1]}" aria-valuemax="${nx ? nx[1] : rp}" aria-valuenow="${rp}" aria-label="Points toward ${nx ? nx[0] : 'the top title'}"><i style="width:${pct}%"></i></div>
+  <p class="tt-msg">${msg}${nx ? ` <span>· ${pct}% there</span>` : ''}</p>
+  <ol class="tt-ladder">${TIERS.map((x, j) => `<li class="${j < lvl ? 'done' : j === lvl ? 'now' : ''}"><i>${j < lvl ? '✓' : j === lvl ? '★' : ''}</i><span>${x[0]}</span><small>${x[1] ? (x[1] >= 1000 ? x[1] / 1000 + 'k' : x[1]) : '0'}</small></li>`).join('')}</ol>
+  <p class="muted tt-foot">Win confirmed games to earn points: ${WIN_POINTS} for a win plus 1 for every point you score.</p></div>`;
+}
 function seasonCard() {
   const rp = S.me.rp || 0, t = tierOf(rp, S.uid), pct = t.next ? Math.round((rp - t.min) / (t.next[1] - t.min) * 100) : 100, games = (S.me.wins || 0) + (S.me.losses || 0);
-  return `<section class="card season"><div class="season-top"><div><div class="label">${SEASON.label} · ${esc(myCity())}</div><div class="big" style="margin-top:8px">${rp.toLocaleString()}<small>player points</small></div></div><span class="tier">★ ${t.name}</span></div><div><div class="bar"><i style="width:${pct}%"></i></div><p class="muted" style="font-size:13px;margin-top:8px">${t.best ? `You’re #1 in ${esc(myCity())}. Keep winning to hold the top spot.` : t.next ? (t.next[1] - rp).toLocaleString() + ' points to ' + t.next[0] + '.' : 'Top tier reached.'} Win confirmed games to earn points.</p></div><div class="kv"><div><b>${S.me.wins || 0}–${S.me.losses || 0}</b><span>Record</span></div><div><b>${S.players.length ? '#' + (S.players.filter(p => (p.rp || 0) > rp).length + 1) : '—'}</b><span>City rank</span></div><div><b>${statsFor(S.me, 'season').rp.toLocaleString()}</b><span>Season pts</span></div></div></section>`;
+  return `<section class="card season"><div class="season-top"><div><div class="label">${SEASON.label} · ${esc(myCity())}</div><div class="big" style="margin-top:8px">${rp.toLocaleString()}<small>player points</small></div></div><span class="tier">★ ${t.name}</span></div>${titleTracker(rp, t, pct)}<div class="kv"><div><b>${S.me.wins || 0}–${S.me.losses || 0}</b><span>Record</span></div><div><b>${S.players.length ? '#' + (S.players.filter(p => (p.rp || 0) > rp).length + 1) : '—'}</b><span>City rank</span></div><div><b>${statsFor(S.me, 'season').rp.toLocaleString()}</b><span>Season pts</span></div></div></section>`;
 }
 function weekCard() {
   const wk = weekKey(), thisWeek = S.workouts.filter(w => w.week === wk), dow = (new Date().getDay() + 6) % 7;
