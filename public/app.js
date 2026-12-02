@@ -1292,6 +1292,13 @@ function today() {
   <aside class="rail">${FEATURES.workouts ? weekCard() : ''}</aside></div>`;
 }
 
+// Rank number in an old-English style: gold for 1st, silver for 2nd, bronze for the rest. With a profile
+// picture, the number sits on the photo's top-left corner, half outside it. Used on Today and in Play → Rankings.
+function rankBadge(i, photo) {
+  if (i === null) return '<span class="rk-n"><b class="none">—</b></span>';
+  const medal = i === 0 ? 'gold' : i === 1 ? 'silver' : 'bronze';
+  return photo ? `<span class="rk-n rk-ph ${medal}"><img src="${esc(photo)}" alt="" loading="lazy"><b>${i + 1}</b></span>` : `<span class="rk-n ${medal}"><b>${i + 1}</b></span>`;
+}
 /* Front-page ranking chart: top players in your city by player points, with your spot. */
 function rankChart() {
   if (!S.loaded.players) return `<div class="sec"><h2>${esc(myCity())} rankings</h2></div><div class="loading">Loading rankings…</div>`;
@@ -1301,8 +1308,8 @@ function rankChart() {
   // With a profile picture, the rank number sits on its top-left corner, half outside the photo.
   // Numbers are in an old-English style: gold for 1st, silver for 2nd, bronze for everyone else.
   const row = (p, i) => {
-    const medal = i === 0 ? 'gold' : i === 1 ? 'silver' : 'bronze', pts = p.rp || 0, me = p.id === S.uid, w = Math.max(pts > 0 ? 1.5 : 0, pts / max * 100), tip = `#${i + 1} · ${p.name} · ${pts.toLocaleString()} player points · ${p.wins || 0}–${p.losses || 0} · ${tierOf(pts).name}`;
-    return `<li><button class="rk-row ${me ? 'me' : ''}" onclick="openProfile('${p.id}')" aria-label="${esc(tip)}. Open profile.">${(ph => ph ? `<span class="rk-n rk-ph ${medal}"><img src="${esc(ph)}" alt="" loading="lazy"><b>${i + 1}</b></span>` : `<span class="rk-n ${medal}"><b>${i + 1}</b></span>`)(photoOf(p.id) || p.photo)}<span class="rk-name">${esc(p.name)}${me ? ' <em>You</em>' : ''}<small>${p.wins || 0}–${p.losses || 0} · ${tierOf(pts).name}</small></span><span class="rk-track" aria-hidden="true"><i style="width:${w.toFixed(1)}%"></i></span><span class="rk-val">${pts.toLocaleString()}</span><span class="rk-tip" role="tooltip">${esc(tip)}</span></button></li>`;
+    const pts = p.rp || 0, me = p.id === S.uid, w = Math.max(pts > 0 ? 1.5 : 0, pts / max * 100), tip = `#${i + 1} · ${p.name} · ${pts.toLocaleString()} player points · ${p.wins || 0}–${p.losses || 0} · ${tierOf(pts).name}`;
+    return `<li><button class="rk-row ${me ? 'me' : ''}" onclick="openProfile('${p.id}')" aria-label="${esc(tip)}. Open profile.">${rankBadge(i, photoOf(p.id) || p.photo)}<span class="rk-name">${esc(p.name)}${me ? ' <em>You</em>' : ''}<small>${p.wins || 0}–${p.losses || 0} · ${tierOf(pts).name}</small></span><span class="rk-track" aria-hidden="true"><i style="width:${w.toFixed(1)}%"></i></span><span class="rk-val">${pts.toLocaleString()}</span><span class="rk-tip" role="tooltip">${esc(tip)}</span></button></li>`;
   };
   const extra = myRank >= top.length ? `<li class="rk-gap" aria-hidden="true">···</li>${row(all[myRank], myRank)}` : '';
   return `<div class="sec"><h2>${esc(myCity())} rankings</h2><button class="link" onclick="go('play',{play:'players'})">Full list →</button></div><section class="card rankchart" aria-label="Top players in ${esc(myCity())} by player points"><div class="rk-head"><span class="label">Player · record</span><span class="label">Player points</span></div><ol class="rk">${top.map(row).join('')}${extra}</ol><p class="muted rk-foot">${myRank >= 0 ? `You’re <b>#${myRank + 1}</b> of ${all.length} in ${esc(myCity())}. ` : ''}Win confirmed games to earn player points.</p></section>`;
@@ -1347,7 +1354,7 @@ function playPlayers() {
   if (!src) return filters + '<div class="loading">Loading rankings…</div>';
   const rows = src.filter(p => ok(p.id)).map(p => ({ p, s: statsFor(p, period) })).filter(x => scope === 'city' || x.s.rp > 0 || x.p.id === S.uid)
     .sort((a, b) => b.s.rp - a.s.rp || a.p.name.localeCompare(b.p.name));
-  const row = ({ p, s }, i) => `<button class="lb-row ${p.id === S.uid ? 'me' : ''}" onclick="openProfile('${p.id}')"><span class="n">${i === null ? '—' : i + 1}</span>${avatar(p.name, 'sm', p.photo)}<span style="min-width:0"><strong>${esc(p.name)}${p.id === S.uid ? ' · You' : ''}</strong><small>${scope === 'world' ? esc(p.city || '') + ' · ' : ''}${tierOf(p.rp || 0).name}</small></span><span class="pts">${s.rp.toLocaleString()}<small>${s.w}–${s.l}</small></span></button>`;
+  const row = ({ p, s }, i) => `<button class="lb-row ${p.id === S.uid ? 'me' : ''}" onclick="openProfile('${p.id}')">${rankBadge(i, photoOf(p.id) || p.photo)}<span style="min-width:0"><strong>${esc(p.name)}${p.id === S.uid ? ' · You' : ''}</strong><small>${scope === 'world' ? esc(p.city || '') + ' · ' : ''}${tierOf(p.rp || 0).name}</small></span><span class="pts">${s.rp.toLocaleString()}<small>${s.w}–${s.l}</small></span></button>`;
   const meIn = rows.some(x => x.p.id === S.uid), me = { p: { ...S.me, id: S.uid }, s: statsFor(S.me, period) };
   const extra = !meIn ? `<div class="rk-gap" aria-hidden="true">···</div>${row(me, null)}` : '';
   const note = period === 'season' ? `${SEASON.label} runs ${md(SEASON.start)} – ${md(new Date(SEASON.end - 864e5))}. Season points start over ${md(SEASON.end)}.` : 'All points since joining.';

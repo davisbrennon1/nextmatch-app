@@ -218,7 +218,7 @@ body.sp-open{overflow:hidden}
 .pod strong{font-size:13px;overflow-wrap:anywhere;line-height:1.2}
 .pod .mono{font-size:12px;color:var(--muted)}
 .lb{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
-.lb-row{display:grid;grid-template-columns:34px 32px minmax(0,1fr) auto;gap:12px;align-items:center;padding:12px 16px;border-top:1px solid var(--line);width:100%;text-align:left}
+.lb-row{display:grid;grid-template-columns:40px minmax(0,1fr) auto;gap:12px;align-items:center;padding:12px 16px;border-top:1px solid var(--line);width:100%;text-align:left}
 .lb-row:first-child{border-top:0}
 .lb-row.me{background:color-mix(in srgb,var(--brand) 10%,transparent)}
 .lb-row .n{font:800 18px var(--display);color:var(--muted)}
