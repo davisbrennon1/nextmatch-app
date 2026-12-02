@@ -1587,11 +1587,12 @@ function pickFile(accept, capture, done) {
   inp.click();
 }
 // In-app camera like Instagram: tap the button for a photo, hold it to record a video (up to 30 seconds).
+// It never hands off to the phone's own camera app: if the camera can't start, it says why, inside NextMatch.
 async function openCamera(done) {
-  if (!navigator.mediaDevices?.getUserMedia) return pickFile('image/*,video/*', true, done);
   let facing = 'environment', stream = null, rec = null, chunks = [], holdTimer = 0, startAt = 0, tick = 0, closed = false;
   const box = document.createElement('div'); box.className = 'cam'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', 'Camera');
   box.innerHTML = `<video class="cam-view" autoplay playsinline muted></video><div class="cam-top"><button class="cam-btn" data-a="close" aria-label="Close camera">✕</button><span class="cam-rec" hidden>● <b>0:00</b></span><button class="cam-btn" data-a="flip" aria-label="Switch camera">⟲</button></div>
+  <div class="cam-msg" hidden><b>Camera can’t open here</b><p></p><button class="btn btn-primary btn-sm" data-a="lib">Choose from your photos</button></div>
   <div class="cam-bottom"><button class="cam-btn cam-lib" data-a="lib" aria-label="Choose from your photos">${ic('feed')}</button><button class="cam-shutter" aria-label="Tap for a photo, hold for a video"><i></i></button><span class="cam-lib"></span></div><p class="cam-hint">Tap for photo · hold for video</p>`;
   document.body.appendChild(box);
   const view = box.querySelector('video'), shutter = box.querySelector('.cam-shutter');
@@ -1599,10 +1600,14 @@ async function openCamera(done) {
   const close = () => { closed = true; clearInterval(tick); clearTimeout(holdTimer); if (rec?.state === 'recording') rec.stop(); stop(); box.remove() };
   const start = async () => {
     stop();
-    try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: true }) }
+    if (!navigator.mediaDevices?.getUserMedia) { stream = null } else try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: true }) }
     catch { try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing } }) } catch { stream = null } }
     if (closed) return stop();
-    if (!stream) { close(); toast('Camera not available here. Opening your phone’s camera instead.'); return pickFile('image/*,video/*', true, done) }
+    if (!stream) {
+      const preview = location.hostname.includes('claude') || window.self !== window.top;
+      box.querySelector('.cam-msg p').textContent = preview ? 'The preview link isn’t allowed to use cameras. In the NextMatch app on your phone, this screen shows your camera.' : 'NextMatch needs permission to use your camera and microphone. Tap Allow when your phone asks, or turn it on for NextMatch in your phone’s settings (iPhone: Settings → Apps → Safari → Camera).';
+      box.querySelector('.cam-msg').hidden = false; box.classList.add('no-cam'); return;
+    }
     view.srcObject = stream; view.classList.toggle('mirror', facing === 'user');
   };
   const photo = () => { const c = document.createElement('canvas'); c.width = view.videoWidth; c.height = view.videoHeight; const g = c.getContext('2d'); if (facing === 'user') { g.translate(c.width, 0); g.scale(-1, 1) } g.drawImage(view, 0, 0); c.toBlob(b => { if (!b) return; close(); done(new File([b], 'photo.jpg', { type: 'image/jpeg' })) }, 'image/jpeg', 0.9) };

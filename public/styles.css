@@ -751,3 +751,7 @@ textarea{resize:vertical;min-height:84px;line-height:1.45}
 .cam.recording .cam-shutter i{background:#e5242b;transform:scale(.55);border-radius:14px}
 .cam-hint{position:absolute;left:0;right:0;bottom:calc(10px + env(safe-area-inset-bottom,0px));text-align:center;font-size:12px;font-weight:600;opacity:.85}
 .cam.recording .cam-hint{opacity:0}
+/* Camera can't start: explain inside the camera screen */
+.cam-msg{position:absolute;left:24px;right:24px;top:38%;translate:0 -50%;text-align:center;display:grid;gap:10px;justify-items:center}
+.cam-msg b{font-size:20px}.cam-msg p{font-size:14px;line-height:1.5;opacity:.85}
+.cam.no-cam .cam-shutter,.cam.no-cam .cam-hint,.cam.no-cam [data-a="flip"]{opacity:.3;pointer-events:none}
