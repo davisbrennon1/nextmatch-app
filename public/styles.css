@@ -44,7 +44,8 @@ textarea{min-height:96px;resize:vertical}
 .avatar.xs{width:26px;height:26px;font-size:12px}
 
 /* ---------- Shell ---------- */
-.app{min-height:100%;padding-bottom:calc(86px + env(safe-area-inset-bottom,0px))}
+/* padding-top: on the home-screen app the page starts behind the iPhone clock; start it below, where the top bar sits, so nothing hides under the bar. */
+.app{min-height:100%;padding-top:env(safe-area-inset-top,0px);padding-bottom:calc(86px + env(safe-area-inset-bottom,0px))}
 .topbar{position:sticky;top:env(safe-area-inset-top,0px);z-index:20;background:color-mix(in srgb,var(--bg) 90%,transparent);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
 body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:30;background:var(--bg)}
 .topbar-in{max-width:1180px;margin:0 auto;display:flex;align-items:center;gap:12px;height:62px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
