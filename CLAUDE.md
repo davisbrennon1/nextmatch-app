@@ -47,10 +47,17 @@ loaded when the Map opens; its CSS is inlined in `styles.css`. Street map pictur
 can't load outside images, so pins show on a plain grid there. Places or pictures reported by 3
 people are hidden by the server (`onReport`).
 
+## Profile pictures and cover photos
+
+Profile pictures are small JPEGs (256 px, under 40 KB) saved as `photo` on the user's document so they
+show in every avatar. Cover photos are bigger, so they live in `covers/{uid}` and load only when a
+profile opens. Both are shrunk on the phone (`decodeImage`/`encodeImage` in app.js), shown right away,
+and saved in the background. Court and field pictures upload the same way (`startPhotoUpload`).
+
 ## Checks before saving to GitHub
 
 - `node --check public/app.js`
-- `npm test` runs 217 security-rule checks and 53 server-code checks (needs Java and
+- `npm test` runs 231 security-rule checks and 53 server-code checks (needs Java and
   `npm install` in the root and in `functions/`). GitHub Actions runs the same on every push.
 - Pushing to `main` publishes the live site once the owner has finished the README's
   "Automatic publishing" setup. Server code is published by hand: `firebase deploy --only functions`.

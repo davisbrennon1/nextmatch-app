@@ -497,7 +497,7 @@ body{background:radial-gradient(1200px 500px at 50% -120px,#d6ecfa,transparent 7
 .pf-head{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
 .pf-cover{position:relative;height:150px;background:linear-gradient(135deg,var(--ice-deep,#0d5a92),#2b8fd2 55%,var(--ice,#5ab8ec))}
 .pf-cover.sport-flag{background:linear-gradient(135deg,#075a63,#0b7680 55%,#4fb6c0)}
-.pf-cover svg{position:absolute;inset:0;width:100%;height:100%}
+.pf-cover>svg{position:absolute;inset:0;width:100%;height:100%}
 .pf-tier{position:absolute;right:12px;bottom:12px;font:700 11px var(--mono);letter-spacing:1px;text-transform:uppercase;color:#fff;background:#0b2a3f55;padding:5px 10px;border-radius:999px}
 .pf-id{padding:0 18px 14px}
 .avatar.pf-pic{position:relative;z-index:1;width:116px;height:116px;font-size:52px;margin-top:-62px;border:5px solid var(--surface);box-shadow:0 4px 14px #0b2a3f22}
@@ -685,3 +685,36 @@ body{background:radial-gradient(1200px 500px at 50% -120px,#d6ecfa,transparent 7
 .pg-foot{position:sticky;bottom:0;z-index:3;display:flex;align-items:center;gap:12px;margin:24px -18px 0;padding:12px 18px calc(12px + env(safe-area-inset-bottom,0px));background:var(--surface);border-top:1px solid var(--line);box-shadow:0 -6px 18px #0b2a3f12}
 .pg-sum{flex:1;min-width:0}.pg-sum b{display:block;font-size:15px}.pg-sum span{display:block;font-size:13px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pg-foot .btn{padding:14px 22px;font-size:16px;flex-shrink:0}
+/* A picture that's still uploading */
+.ph-up img{filter:saturate(.9)}
+.ph-up figcaption span{background:#0b2a3fcc;padding:4px 10px;border-radius:999px;font-size:12px}
+.ph-up.up figcaption span::before{content:"";display:inline-block;width:10px;height:10px;margin-right:6px;border:2px solid #fff;border-right-color:transparent;border-radius:50%;vertical-align:-1px;animation:spin .8s linear infinite}
+.ph-up.done figcaption span{background:color-mix(in srgb,var(--flag) 85%,#000)}
+.ph-up.fail figcaption span{background:var(--live)}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion: reduce){.ph-up.up figcaption span::before{animation:none}}
+
+/* Profile pictures and cover photos (like Facebook) */
+.avatar.has-photo{background:var(--surface-2);overflow:hidden;padding:0}
+.avatar.has-photo img{width:100%;height:100%;object-fit:cover;display:block;max-width:none}
+.pf-cover.has-img{background:#0b2a3f}
+.pf-cover img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;max-width:none}
+.pf-cover .pf-tier{right:auto;left:12px}
+.pf-edit-cover{position:absolute;right:12px;bottom:12px;display:inline-flex;align-items:center;gap:6px;padding:8px 12px;border-radius:10px;background:#ffffffeb;color:#0b2a3f;font-weight:700;font-size:13px;box-shadow:0 2px 8px #0b2a3f33}
+.pf-edit-cover svg{width:16px;height:16px}
+.pf-pic-wrap{position:relative;width:max-content;z-index:1}
+.pf-pic-btn{position:absolute;z-index:2;right:2px;bottom:4px;width:36px;height:36px;border-radius:50%;display:grid;place-items:center;background:var(--surface-2);border:3px solid var(--surface);color:var(--ink);box-shadow:0 2px 6px #0b2a3f33}
+.pf-pic-btn svg{width:17px;height:17px}
+.pf-bio{margin-top:8px;font-size:15px;line-height:1.45;white-space:pre-wrap;overflow-wrap:anywhere}
+.pf-bio-add{display:block;margin-top:6px;font-size:14px}
+.em-media{display:flex;align-items:center;gap:16px}
+.avatar.em-pic{margin-top:0;width:88px;height:88px;font-size:38px;border-width:0;box-shadow:none}
+.em-media-btns{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.em-media-btns .btn{display:inline-flex;align-items:center;gap:6px}.em-media-btns svg{width:16px;height:16px}
+.em-cover{position:relative;height:110px;border-radius:14px;overflow:hidden;background:linear-gradient(135deg,var(--ice-deep,#0d5a92),#2b8fd2 55%,var(--ice,#5ab8ec))}
+.em-cover.sport-flag{background:linear-gradient(135deg,#075a63,#0b7680 55%,#4fb6c0)}
+.em-cover img,.em-cover svg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;max-width:none}
+.em-count{font-size:12px;text-align:right;margin-top:4px}
+textarea{resize:vertical;min-height:84px;line-height:1.45}
+.em-hw{display:grid;grid-template-columns:1fr 1fr 1.2fr;gap:8px}
+.em-lb{position:relative;display:block}.em-lb span{position:absolute;right:12px;top:50%;translate:0 -50%;color:var(--muted);font-size:14px;pointer-events:none}

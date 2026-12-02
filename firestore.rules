@@ -26,6 +26,15 @@ service cloud.firestore {
     function leagueDoc(lid) { return get(/databases/$(database)/documents/leagues/$(lid)).data; }
     // Optional "In school" / "Out of school" on the player card.
     function schoolOk() { return !('school' in data()) || data().school in ['In school', 'Out of school']; }
+    // Profile extras: a small profile picture (JPEG), a short bio, school or team, position, height and weight.
+    function aboutOk() {
+      return (data().get('photo', '') == '' || (data().photo is string && data().photo.size() < 40000 && data().photo.matches('data:image/jpeg;base64,[A-Za-z0-9+/=]+')))
+        && data().get('bio', '') is string && data().get('bio', '').size() <= 200
+        && data().get('schoolName', '') is string && data().get('schoolName', '').size() <= 60
+        && data().get('position', '') is string && data().get('position', '').size() <= 60
+        && (data().get('heightIn', null) == null || (data().heightIn is int && data().heightIn >= 48 && data().heightIn <= 96))
+        && (data().get('weightLb', null) == null || (data().weightLb is int && data().weightLb >= 60 && data().weightLb <= 450));
+    }
     function ageGroups() { return ['6U', '8U', '10U', '12U', '14U', 'High school']; }
 
     // ───────── Players ─────────
@@ -40,8 +49,8 @@ service cloud.firestore {
         && data().adult == true
         && schoolOk();
       allow update: if isMe(uid)
-        && changedOnly(['name', 'city', 'sports', 'school', 'tournamentInterest'])
-        && schoolOk()
+        && changedOnly(['name', 'city', 'sports', 'school', 'tournamentInterest', 'photo', 'bio', 'schoolName', 'position', 'heightIn', 'weightLb'])
+        && schoolOk() && aboutOk()
         && str(data().name, 2, 40)
         && str(data().city, 2, 40)
         && data().sports is list && data().sports.size() <= 2
@@ -283,6 +292,17 @@ service cloud.firestore {
       allow delete: if signedIn() && resource.data.hostUid == me() && resource.data.status == 'open';
     }
 
+    // ───────── Cover photos (kept apart from the player record so player lists stay small) ─────────
+    match /covers/{uid} {
+      allow read: if signedIn();
+      allow create, update: if isMe(uid)
+        && data().keys().hasOnly(['data', 'at'])
+        && data().data is string && data().data.size() < 600000
+        && data().data.matches('data:image/jpeg;base64,[A-Za-z0-9+/=]+')
+        && data().at == request.time;
+      allow delete: if isMe(uid);
+    }
+
     // ───────── Courts and fields that players add (the Map tab) ─────────
     // Anyone signed in can add one. Only the person who added it can edit or delete it.
     // "hidden" is set only by the server, after several people report it.
@@ -387,7 +407,7 @@ service cloud.firestore {
       allow create: if signedIn()
         && data().keys().hasOnly(['by', 'targetType', 'targetId', 'targetUid', 'reason', 'details', 'at'])
         && data().by == me()
-        && data().targetType in ['user', 'post', 'game', 'team', 'message', 'place', 'photo']
+        && data().targetType in ['user', 'post', 'game', 'team', 'message', 'place', 'photo', 'cover', 'avatar']
         && str(data().targetId, 1, 200)
         && str(data().targetUid, 0, 128)
         && data().reason in ['Harassment or hate', 'Spam or scam', 'Inappropriate content', 'Cheating or fake results', 'Unsafe at a game', 'Other']
