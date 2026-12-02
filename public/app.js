@@ -1878,7 +1878,7 @@ async function openCamera(done, opts = {}) {
   const torch = on => { const t = stream?.getVideoTracks()[0]; if (t?.getCapabilities?.().torch) t.applyConstraints({ advanced: [{ torch: on }] }).catch(() => { }); return !!t?.getCapabilities?.().torch };
   const stop = () => { cancelAnimationFrame(raf); stream?.getTracks().forEach(t => t.stop()); mic?.getTracks().forEach(t => t.stop()); stream = mic = null };
   const close = () => { closed = true; clearInterval(tick); clearTimeout(holdTimer); if (rec?.state === 'recording') rec.stop(); stop(); box.remove() };
-  const loop = () => { if (closed) return; if (stream && src.videoWidth) { const w = src.videoWidth, h = src.videoHeight, k = Math.min(1, 1920 / Math.max(w, h)); if (view.width !== Math.round(w * k) && rec?.state !== 'recording') { view.width = Math.round(w * k); view.height = Math.round(h * k) } renderer.draw(src, zoom, false, CAM_FILTERS[filter]) } raf = requestAnimationFrame(loop) };
+  const loop = () => { if (closed) return; if (stream && src.videoWidth) { const w = src.videoWidth, h = src.videoHeight, k = Math.min(1, 1920 / Math.max(w, h)); if (view.width !== Math.round(w * k) && rec?.state !== 'recording') { view.width = Math.round(w * k); view.height = Math.round(h * k) } renderer.draw(src, zoom, facing === 'user', CAM_FILTERS[filter]) } raf = requestAnimationFrame(loop) };
   // (Re)starts the picture. While a video is recording, only the picture is swapped: the canvas keeps
   // its last frame until the other camera is ready, and the microphone keeps going.
   const start = async () => {
@@ -1897,8 +1897,7 @@ async function openCamera(done, opts = {}) {
     src.srcObject = stream; src.play?.().catch(() => { });
     renderer ??= camRenderer(view);
     if (!renderer.filters) box.querySelector('[data-a="fx"]').hidden = true;
-    // The front camera is shown like a mirror, but photos and videos are saved the right way round.
-    view.style.transform = facing === 'user' ? 'scaleX(-1)' : '';
+    // The front camera is shown like a mirror, and photos and videos from it are saved mirrored too (as you saw them).
     if (!recording) setZoom(1); loop();
   };
   // Photo: the filtered, zoomed drawing. Front camera with flash on: the screen flashes white first.
@@ -1908,7 +1907,7 @@ async function openCamera(done, opts = {}) {
     if (!stream) return;
     if (flash && facing === 'user') { box.classList.add('flashing'); await new Promise(r => setTimeout(r, 180)) }
     else if (flash) { torch(true); await new Promise(r => setTimeout(r, 350)) }
-    renderer.draw(src, zoom, false, CAM_FILTERS[filter]);
+    renderer.draw(src, zoom, facing === 'user', CAM_FILTERS[filter]);
     view.toBlob(b => { box.classList.remove('flashing'); if (flash) torch(false); if (!b) return; edit(new File([b], 'photo.jpg', { type: 'image/jpeg' })) }, 'image/jpeg', 0.9);
   };
   const startVideo = () => {
