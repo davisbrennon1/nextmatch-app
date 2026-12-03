@@ -710,7 +710,7 @@ function statusChip(g) {
 function gameRow(g) {
   const w = toDate(g.when), n = (g.home?.length || 0) + (g.away?.length || 0), sd = sideOf(g);
   const line = g.status !== 'open' || started(g) ? statusChip(g) : `${sd ? (g.hostUid === S.uid ? '★ Your game' : '✓ You’re in') : esc(g.need)} · ${n}/${size(g) * 2} players`;
-  return `<button class="game ${sportCls(g.sport)}" onclick="openGame('${g.id}')"><div class="fmt">${esc(g.format)}<small>${sportTag(g.sport)}</small></div><div style="min-width:0"><h3>${esc(gameTitle(g))}</h3><div class="sub">${esc(g.venue)}${modeById(g.mode) ? ' · ' + esc(modeById(g.mode).name) : ''}</div><div class="sub" style="color:var(--sport);font-weight:700">${line}</div></div><div class="right"><span class="time">${dayLabel(w) === 'Today' ? timeOf(w) : w.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</span></div></button>`;
+  return `<button class="game ${sportCls(g.sport)}" onclick="openGame('${g.id}')"><div class="fmt">${esc(g.format)}<small>${sportTag(g.sport)}</small></div><div style="min-width:0"><h3>${esc(gameTitle(g))}</h3><div class="sub">${esc(g.venue)}${modeById(g.mode) ? ' · ' + esc(modeById(g.mode).name) : ''}</div><div class="sub" style="color:var(--sport);font-weight:700">${line}</div></div><div class="right"><span class="time">${dayLabel(w) === 'Today' ? timeOf(w) : w.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</span><span class="rp">Win +${WIN_POINTS}</span></div></button>`;
 }
 
 function openGame(id) {
@@ -1142,7 +1142,7 @@ function mapPage() {
   return `<div class="map-top"><div><h1>Map</h1><p class="muted" style="margin-top:4px">Courts and fields in ${esc(myCity())}</p></div><button class="btn btn-primary btn-sm" onclick="addPlace()">＋ Add a court or field</button></div>
   <div class="chips" style="margin:14px 0 12px">${chip('all', 'All')}${chip('hoops', 'Basketball')}${chip('flag', 'Flag football')}${chip('free', 'Free')}${chip('public', 'Public')}</div>
   <div id="mapmount" class="map-mount"><div class="loading">Loading map…</div></div>
-  <p class="muted map-note map-key"><span class="pin-k pin-c">🏀</span> Confirmed by a player <span class="pin-k pin-u">◉</span> Not confirmed yet · Move the map to see courts in nearby towns too</p>
+  <p class="muted map-note map-key"><span class="pin-k pin-c">🏀</span> Confirmed by a player <span class="pin-k pin-u">◉</span> Not confirmed yet · Move around the map to see parks and courts anywhere in the U.S.</p>
   ${MAP_TILES?.url ? '' : '<p class="muted map-note">Preview: the street map appears in the live app. Pins are in their real spots.</p>'}
   <div class="sec"><h2>Added by players</h2><span class="label">${mine.length}</span></div>${mine.length ? `<div class="place-list">${mine.map(card).join('')}</div>` : '<div class="empty">No courts or fields added here yet. Be the first: tap “Add a court or field”.</div>'}
   ${list.length > mine.length ? `<div class="sec"><h2>Not confirmed yet</h2><span class="label">${list.length - mine.length}</span></div><p class="muted" style="font-size:13px;margin:-4px 0 10px">Gray on the map. Been to one? Tap it to confirm it.</p><div class="place-list">${list.filter(p => p.osm).slice(0, 12).map(card).join('')}</div>` : ''}`;
@@ -1169,15 +1169,17 @@ function drawPins() {
   MAP.layer.clearLayers();
   mapPlaces(true).forEach(p => L.marker([p.lat, p.lng], { icon: pinIcon(L, p, !p.osm), title: p.name, zIndexOffset: p.osm ? 0 : 500 }).on('click', () => openPlace(p.id)).addTo(MAP.layer));
 }
-// Courts and fields past your city: when you move or zoom the map, the towns in view (up to 5 at a time,
-// nearest first) load their places too, so you can see what's around without switching cities.
+// Courts, fields and parks anywhere in the U.S.: whatever part of the map you're looking at loads its towns'
+// places (6 towns at a time, nearest the middle first, then the next 6, and so on), shown gray until a player
+// confirms them. Each town is looked up once per visit; the server keeps a saved copy, so repeats are quick.
 const NEAR = { cities: new Set(), venues: [], places: [], busy: false };
 async function loadNearby() {
-  if (!MAP.map || NEAR.busy || MAP.map.getZoom() < 9 || NEAR.cities.size >= 40) return;
-  const c = MAP.map.getCenter(), b = MAP.map.getBounds(), radius = Math.min(40, Math.max(12, milesBetween(b.getNorth(), b.getWest(), b.getSouth(), b.getEast()) / 2));
-  const list = await loadCities().catch(() => []);
-  const near = list.filter(x => Number.isFinite(x.lat) && x.name !== myCity() && !NEAR.cities.has(x.name) && x.pop >= 800)
-    .map(x => ({ x, d: milesBetween(c.lat, c.lng, x.lat, x.lng) })).filter(o => o.d < radius).sort((a, z) => a.d - z.d).slice(0, 5);
+  if (!MAP.map || NEAR.busy) return;
+  const z = MAP.map.getZoom(); MAP.el?.classList.toggle('zoomed-out', z < 8); if (z < 8) return;
+  const c = MAP.map.getCenter(), b = MAP.map.getBounds(), inView = x => x.lat <= b.getNorth() && x.lat >= b.getSouth() && x.lng >= b.getWest() && x.lng <= b.getEast();
+  const list = await loadCities().catch(() => []), minPop = z >= 11 ? 0 : z >= 10 ? 500 : z >= 9 ? 2000 : 8000;
+  const near = list.filter(x => Number.isFinite(x.lat) && x.name !== myCity() && !NEAR.cities.has(x.name) && (x.pop || 0) >= minPop && inView(x))
+    .map(x => ({ x, d: milesBetween(c.lat, c.lng, x.lat, x.lng) })).sort((a, q) => a.d - q.d).slice(0, 6);
   if (!near.length) return;
   NEAR.busy = true;
   await Promise.all(near.map(async ({ x }) => {
@@ -1186,7 +1188,7 @@ async function loadNearby() {
     NEAR.venues.push(...v); NEAR.places.push(...pl);
   }));
   NEAR.busy = false;
-  if (S.tab === 'map') drawPins();
+  if (S.tab === 'map') { drawPins(); setTimeout(loadNearby, 400) } // keep filling in the rest of the view
 }
 const placeById = id => S.places.find(p => p.id === id) || mapPlaces(true).find(p => p.id === id) || S.placeCache?.[id];
 
@@ -1602,8 +1604,14 @@ function myLeagues() {
 const leagueStatus = l => { const now = Date.now(); return now < toDate(l.start) ? 'Upcoming' : now > toDate(l.end) ? 'Finished' : 'In progress' };
 const shortDate = d => toDate(d).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 function leagueCard(l) {
-  const mine = (l.teamIds || []).some(t => myTeamIds().has(t)), st = leagueStatus(l);
-  return `<button class="card league-card ${sportCls(l.sport)}" onclick="openLeague('${l.id}')"><span class="league-badge ${l.type}">${l.type === 'tournament' ? `${ic('trophy')} Tournament` : `${ic('today')} Season`}</span><h3>${esc(l.name)}</h3><span class="sportbar"><span class="dot"></span>${esc(divisionLabel(l))}</span>${l.type === 'tournament' ? `<span class="tour-tags"><i>${l.entryFee > 0 ? money(l.entryFee) + ' entry' : 'Free entry'}</i>${l.prize ? `<i class="prize">${ic('trophy')} ${esc(l.prize)}</i>` : ''}</span>` : ''}<small class="muted">${shortDate(l.start)} – ${shortDate(l.end)} · ${(l.teamIds || []).length}${l.type === 'tournament' && l.maxTeams && l.maxTeams < 64 ? '/' + l.maxTeams : ''} team${(l.teamIds || []).length === 1 ? '' : 's'} · ${st}${mine ? ' · <b>Your team is in</b>' : isStaff(l) ? ' · <b>You organize</b>' : ''}</small></button>`;
+  const mine = (l.teamIds || []).some(t => myTeamIds().has(t)), st = leagueStatus(l), n = (l.teamIds || []).length, tour = l.type === 'tournament';
+  const teams = `${n}${tour && l.maxTeams && l.maxTeams < 64 ? '/' + l.maxTeams : ''} team${n === 1 ? '' : 's'}`;
+  return `<button class="card league-card ${sportCls(l.sport)}" onclick="openLeague('${l.id}')">
+    <span class="lc-top"><span class="league-badge ${l.type}">${ic(tour ? 'trophy' : 'today')}${tour ? 'Tournament' : 'Season'}</span><span class="lc-status ${st === 'In progress' ? 'live' : ''}">${esc(st)}</span></span>
+    <h3>${esc(l.name)}</h3>
+    <span class="lc-sport"><span class="dot"></span>${esc(divisionLabel(l))}</span>
+    <span class="lc-meta"><span>${shortDate(l.start)} – ${shortDate(l.end)}</span><span>${teams}</span>${tour ? `<span>${l.entryFee > 0 ? money(l.entryFee) + ' entry' : 'Free entry'}</span>` : ''}${tour && l.prize ? `<span class="prize">${ic('trophy')}${esc(l.prize)}</span>` : ''}</span>
+    ${mine ? '<span class="lc-in">✓ Your team is in</span>' : isStaff(l) ? '<span class="lc-in">You organize this</span>' : ''}</button>`;
 }
 function playLeagues() {
   if (!S.loaded.leagues) return '<div class="loading">Loading seasons…</div>';

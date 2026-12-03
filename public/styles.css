@@ -1162,3 +1162,19 @@ html.vgap .app{padding-bottom:94px}
 th{white-space:nowrap}
 .getting-started h3{font:800 17px var(--body);text-transform:none;margin-bottom:6px}
 .getting-started p{font-size:14px;color:var(--muted);margin:0}
+/* Season and tournament cards */
+.league-card{gap:8px;padding:16px 18px}
+.lc-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.league-card .league-badge{display:inline-flex;align-items:center;gap:5px;font:700 11px var(--body);letter-spacing:.06em;text-transform:uppercase;padding:4px 10px 4px 8px;border-radius:999px;background:var(--surface-2);color:var(--muted)}
+.league-card .league-badge svg{width:13px;height:13px}
+.league-card .league-badge.tournament{color:var(--gold)}
+.lc-status{font:700 12px var(--body);color:var(--muted)}
+.lc-status.live{color:#16a34a}.lc-status.live::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:#16a34a;margin-right:6px;vertical-align:1px}
+.league-card h3{font:800 19px/1.25 var(--body);text-transform:none;letter-spacing:-.2px;margin:0}
+.lc-sport{display:flex;align-items:center;gap:7px;font:600 13px var(--body);color:var(--sport)}
+.lc-sport .dot{width:7px;height:7px}
+.lc-meta{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;color:var(--muted)}
+.lc-meta .prize{display:inline-flex;align-items:center;gap:4px;color:var(--gold);font-weight:700}.lc-meta svg{width:13px;height:13px}
+.lc-in{justify-self:start;font:700 12px var(--body);color:var(--brand);background:color-mix(in srgb,var(--brand) 10%,transparent);padding:4px 10px;border-radius:999px}
+.map-box.zoomed-out::after{content:"Zoom in to see parks and courts";position:absolute;left:50%;top:12px;transform:translateX(-50%);z-index:500;background:var(--ink);color:var(--bg);font:700 12px var(--body);padding:6px 12px;border-radius:999px;pointer-events:none}
+.map-box{position:relative}
