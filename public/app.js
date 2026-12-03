@@ -1780,7 +1780,7 @@ function renameTeam() {
 function shareTeam() { const url = location.origin + '/#team/' + S.team; (navigator.share ? navigator.share({ title: S.teamCache[S.team].name, text: 'Join my team on NextMatch', url }) : navigator.clipboard.writeText(url).then(() => toast('Invite link copied.'))).catch(() => { }) }
 
 /* ================= Create menu, posts, workouts ================= */
-const createOpts = () => [['play', 'Quick challenge', 'Challenge a player or post an open match', 'openQuickChallenge()'], ['camera', 'Create a post', FEATURES.uploads ? 'Photo or video from your game' : 'Photos and highlights from your game', "newPost('Highlight')"], ['users', 'Create a team', 'Roster and team chat', 'createTeam()'], ['trophy', 'Create a tournament', 'Bracket, entry fee and prize', "createLeague('tournament')"], ['today', 'Create a season', 'Standings and a schedule', "createLeague('season')"], ...(FEATURES.workouts ? [['dumbbell', 'Log a workout', 'Training and fitness points', "newPost('Training')"]] : []), ['whistle', 'Practice scoreboard', 'Run the clock and score', 'startGame()']];
+const createOpts = () => [['play', 'Quick challenge', 'Challenge a player or post an open match', 'openQuickChallenge()'], ['heart', 'Friends', 'Players you follow who follow you back', 'openFriends()'], ['camera', 'Create a post', FEATURES.uploads ? 'Photo or video from your game' : 'Photos and highlights from your game', "newPost('Highlight')"], ['users', 'Create a team', 'Roster and team chat', 'createTeam()'], ['trophy', 'Create a tournament', 'Bracket, entry fee and prize', "createLeague('tournament')"], ['today', 'Create a season', 'Standings and a schedule', "createLeague('season')"], ...(FEATURES.workouts ? [['dumbbell', 'Log a workout', 'Training and fitness points', "newPost('Training')"]] : []), ['whistle', 'Practice scoreboard', 'Run the clock and score', 'startGame()']];
 // Quick challenge from the ＋ menu: the same two choices as on the Today page.
 function openQuickChallenge() { sheet(`<h2>Quick challenge</h2><p class="muted" style="margin-bottom:14px">Who are you playing?</p><div class="qc-grid">${qcOptions()}</div>`) }
 // Phones: the choices pop up above the ＋ button, each in its own rounded box, and ＋ turns into ✕.
@@ -2459,6 +2459,49 @@ function feed(inPlay = false) {
 }
 async function follow(uid) { const f = S.following.has(uid), r = doc(db, 'users', S.uid, 'following', uid); try { f ? await deleteDoc(r) : await setDoc(r, { at: serverTimestamp() }); toast(f ? 'Unfollowed.' : 'Following.') } catch (e) { console.error(e); toast('Couldn’t update. Try again.') } }
 
+/* ================= Friends (from the ＋ menu) ================= */
+// Friends = players you follow who follow you back. Each row: challenge them to a game or message them.
+// Players you follow who haven't followed back are listed under them.
+const FOLLOWBACK = {};
+async function openFriends() {
+  const ids = [...S.following].filter(u => u !== S.uid && ok(u)); ensureUsers(ids);
+  const draw = () => {
+    const q = norm($('#fr-q')?.value || ''), match = u => !q || norm(nameOf(u)).includes(q);
+    const friends = ids.filter(u => FOLLOWBACK[u] === true && match(u)).sort((a, b) => isOnline(b) - isOnline(a) || nameOf(a).localeCompare(nameOf(b)));
+    const others = ids.filter(u => FOLLOWBACK[u] !== true && match(u)), waiting = ids.some(u => !(u in FOLLOWBACK));
+    const row = (u, friend) => { const p = S.users[u] || {}, nm = nameOf(u).replace(/'/g, '&#39;');
+      return `<div class="fr-row"><button class="fr-who" onclick="closeSheet();openProfile('${u}')"><span class="av-wrap">${avatar(nameOf(u), '', photoOf(u))}${isOnline(u) ? '<i class="online" aria-label="Online now"></i>' : ''}</span><span><b>${esc(nameOf(u))}</b><small>${isOnline(u) ? '<em class="fr-on">Active now</em> · ' : ''}${esc((p.city || '').split(',')[0])}${p.rp !== undefined ? ' · ' + tierOf(p.rp || 0, u).name : ''}</small></span></button>
+      <button class="btn btn-primary btn-sm fr-ch" onclick="closeSheet();postGame('${esc(nm)}','','','${u}',{format:'1v1'})">⚔ ${friend ? 'Challenge' : 'Challenge'}</button><button class="icon-btn fr-msg" aria-label="Message ${esc(nameOf(u))}" onclick="closeSheet();openThread('${u}')">${ic('msg')}</button></div>` };
+    const b = $('#fr-list'); if (!b) return;
+    b.innerHTML = `<div class="pg-h">Friends · ${friends.length}</div>${friends.map(u => row(u, true)).join('') || `<p class="muted fr-empty">${waiting ? 'Checking who follows you back…' : q ? 'No friends match that name.' : 'No friends yet. When you follow someone and they follow you back, they show up here.'}</p>`}
+      ${others.length ? `<div class="pg-h" style="margin-top:18px">You follow · ${others.length}</div><p class="muted" style="font-size:12px;margin:-4px 0 6px">They haven’t followed you back yet. You can still challenge them.</p>${others.map(u => row(u, false)).join('')}` : ''}`;
+  };
+  sheet(`<div class="pg-top"><button type="button" class="sp-back" aria-label="Back" onclick="closeSheet()">‹</button><div><div class="label">Your people</div><h2>Friends</h2></div><button class="btn btn-ghost btn-sm" style="margin-left:auto" onclick="closeSheet();openSearch('player')">＋ Find players</button></div>
+    <label class="inbox-search" style="margin-top:12px">${ic('search')}<input id="fr-q" type="search" placeholder="Search friends" autocomplete="off" aria-label="Search friends"></label><div id="fr-list"></div>`, 'postgame');
+  $('#fr-q').oninput = draw; draw();
+  // Who follows you back (checked once per player while the app is open).
+  await Promise.all(ids.filter(u => !(u in FOLLOWBACK)).slice(0, 150).map(u => getDoc(doc(db, 'users', u, 'following', S.uid)).then(d => { FOLLOWBACK[u] = d.exists() }).catch(() => { FOLLOWBACK[u] = false })));
+  draw();
+}
+
+/* ================= Swipe from the right edge into Messages ================= */
+// On a phone, start a swipe at the right edge of the screen and pull left: Messages slides in.
+(() => {
+  let st = null;
+  addEventListener('touchstart', e => {
+    const t = e.touches[0]; st = null;
+    if (e.touches.length !== 1 || t.clientX < innerWidth - 28 || innerWidth >= 960) return;
+    if (!S.uid || ['messages', 'chat'].includes(S.tab) || $('#sb') || $('#overlay')?.children.length || document.querySelector('.cam,.ed,#fab')) return;
+    st = { x: t.clientX, y: t.clientY, t: Date.now() };
+  }, { passive: true });
+  addEventListener('touchmove', e => {
+    if (!st) return; const t = e.touches[0], dx = t.clientX - st.x, dy = t.clientY - st.y;
+    if (Math.abs(dy) > 50 && Math.abs(dy) > Math.abs(dx)) { st = null; return }
+    if (dx < -70) { st = null; S.thread = null; go('messages'); const v = $('#view'); v?.classList.remove('slide-in'); void v?.offsetWidth; v?.classList.add('slide-in') }
+  }, { passive: true });
+  addEventListener('touchend', () => { st = null }, { passive: true });
+})();
+
 /* ================= Reels ================= */
 function openReels(start = 0) {
   const list = visiblePosts(S.posts); if (!list.length) return toast('No posts yet.');
@@ -3050,4 +3093,4 @@ $('#citybtn').onclick = () => openCityPicker();
 let wide = window.innerWidth >= 960; window.addEventListener('resize', () => { if (wide !== (window.innerWidth >= 960)) { wide = !wide; render() } });
 
 // Inline onclick handlers in the templates call these.
-Object.assign(window, { openThemes, applyLook, toggleReplies, closeReelComments, replyTo, voteComment, challengeFrom, makeResultCard, CARD_THEMES, vidSound, shareFromSB, shareGame, openEditor, confirmPlace, practiceSetup, practicePick, practiceStart, toggleInboxWho, switchInbox, openChat, messageTeam, sendMedia, openQuickChallenge, openCamera, changePhoto, removePhoto, setBracket, pickWinner, togglePaid, togglePrizePaid, mapFilter, openPlace, addPlace, placeMenu, photoMenu, deletePhoto, deletePlace, pfTab, closeCreate, openSettings, openCityPicker, openSearch, closeSearch, pickPlayer, pickTeam, pickPlace, pickRecent, removeRecent, clearRecents, SEARCH, acceptChallenge, declineChallenge, createLeague, openLeague, enterLeague, approveEntry, declineEntry, shareLeague, addKid, approveKid, removeKid, go, render, S, routeTo, setCity, pickScorer, cancelPick, openCreate, openGame, joinGame, leaveGame, cancelGame, postGame, respond, newPost, doWorkout, like, deletePost, share, openComments, delComment, follow, openReels, closeOverlay, editMe, doSignOut, openProfile, openThread, startGame, clockToggle, addPts, undoPts, nextPer, finish, closeSB, reopenSB, submitFromSB, closeSheet, interest, createTeam, openTeam, requestJoin, cancelRequest, approve, decline, removeMember, leaveTeam, renameTeam, shareTeam, openNotifs, clearNotifs, enablePush, moreMenu, reportSheet, blockSheet, unblock, manageBlocked });
+Object.assign(window, { openFriends, openThemes, applyLook, toggleReplies, closeReelComments, replyTo, voteComment, challengeFrom, makeResultCard, CARD_THEMES, vidSound, shareFromSB, shareGame, openEditor, confirmPlace, practiceSetup, practicePick, practiceStart, toggleInboxWho, switchInbox, openChat, messageTeam, sendMedia, openQuickChallenge, openCamera, changePhoto, removePhoto, setBracket, pickWinner, togglePaid, togglePrizePaid, mapFilter, openPlace, addPlace, placeMenu, photoMenu, deletePhoto, deletePlace, pfTab, closeCreate, openSettings, openCityPicker, openSearch, closeSearch, pickPlayer, pickTeam, pickPlace, pickRecent, removeRecent, clearRecents, SEARCH, acceptChallenge, declineChallenge, createLeague, openLeague, enterLeague, approveEntry, declineEntry, shareLeague, addKid, approveKid, removeKid, go, render, S, routeTo, setCity, pickScorer, cancelPick, openCreate, openGame, joinGame, leaveGame, cancelGame, postGame, respond, newPost, doWorkout, like, deletePost, share, openComments, delComment, follow, openReels, closeOverlay, editMe, doSignOut, openProfile, openThread, startGame, clockToggle, addPts, undoPts, nextPer, finish, closeSB, reopenSB, submitFromSB, closeSheet, interest, createTeam, openTeam, requestJoin, cancelRequest, approve, decline, removeMember, leaveTeam, renameTeam, shareTeam, openNotifs, clearNotifs, enablePush, moreMenu, reportSheet, blockSheet, unblock, manageBlocked });

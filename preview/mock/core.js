@@ -434,6 +434,7 @@ function seed() {
   n('n2', 'team', 'Chris Evans wants to join Eastside Buckets', 'Open the team to approve or decline.', 'team/eastside', false, 3 * H);
   n('n3', 'final', 'Final: 15–21', 'Marcus Williams won 15–21. You earned 15 player points (15 you scored).', 'game/lostmarcus', true, 5 * D);
   ['marcus', 'riley'].forEach(u => put(`users/you/following/${u}`, { at: ts(now - 10 * D) }));
+  ['marcus', 'tyler', 'sam'].forEach(u => put(`users/${u}/following/you`, { at: ts(now - 9 * D) })); // Marcus follows back: a friend
   // ── Seasons and tournaments ──
   team('swish', 'South Austin Swish', 'Basketball', 'chris', ['chris'], 620, 4, 7);
   const yteam = (id, name, sport, age, coach, members) => put('teams/' + id, { name, sport, city: 'Austin, TX', captainUid: coach, members, rp: 0, wins: 0, losses: 0, youth: true, ageGroup: age, createdAt: ts(now - 25 * D) });

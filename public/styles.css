@@ -987,6 +987,18 @@ body.in-chat .wrap{padding:0;max-width:none}
 .cm-replying{font-size:13px;color:var(--muted);padding:0 6px 6px;display:flex;gap:6px;align-items:center}.cm-replying button{margin-left:auto;color:var(--muted)}
 .cm-att{position:relative;width:max-content;margin:0 6px 8px}.cm-att img{height:72px;border-radius:12px;display:block}
 .cm-att button{position:absolute;top:-6px;right:-6px;width:22px;height:22px;border-radius:50%;background:var(--ink);color:var(--bg);font-size:11px}
+/* Friends page (＋ menu) */
+.fr-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+.fr-who{display:flex;align-items:center;gap:12px;min-width:0;text-align:left}
+.fr-who .avatar{width:48px;height:48px;font-size:19px}
+.fr-who b{display:block;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fr-who small{display:block;font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fr-on{font-style:normal;color:#16a34a;font-weight:700}
+.fr-msg svg{width:22px;height:22px}.fr-empty{font-size:14px;padding:10px 0}
+/* Swiping into Messages from the right edge */
+#view.slide-in{animation:slideIn .28s cubic-bezier(.22,.9,.24,1)}
+@keyframes slideIn{from{transform:translateX(40%);opacity:.3}to{transform:none;opacity:1}}
+@media (prefers-reduced-motion: reduce){#view.slide-in{animation:none}}
 /* App theme picker */
 .lk-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
 .lk{display:grid;gap:6px;justify-items:center;text-align:center;padding:6px;border-radius:16px;border:2px solid transparent}
