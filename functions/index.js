@@ -32,6 +32,11 @@ exports.teamInboxMessage = onDocumentCreated('teamInbox/{cid}/messages/{mid}', e
 exports.leagueUpdated = onDocumentUpdated('leagues/{lid}', ev => lib.onLeagueUpdated(ev.params.lid, ev.data.before.data(), ev.data.after.data()));
 exports.kidAdded = onDocumentCreated('teams/{tid}/kids/{kidId}', ev => lib.onKidAdded(ev.params.tid, ev.params.kidId, ev.data.data()));
 
+exports.followCreated = onDocumentCreated('users/{uid}/following/{other}', ev => lib.onFollowCreated(ev.params.uid, ev.params.other));
+exports.postCreated = onDocumentCreated('posts/{pid}', ev => lib.onPostCreated(ev.params.pid, ev.data.data()));
+exports.postUpdated = onDocumentUpdated('posts/{pid}', ev => lib.onPostUpdated(ev.params.pid, ev.data.before.data(), ev.data.after.data()));
+exports.commentCreated = onDocumentCreated('posts/{pid}/comments/{cid}', ev => lib.onComment(ev.params.pid, ev.data.data()));
+exports.leagueCreated = onDocumentCreated('leagues/{lid}', ev => lib.onLeagueCreated(ev.params.lid, ev.data.data()));
 exports.reportFiled = onDocumentCreated('reports/{rid}', ev => lib.onReport(ev.data.data()));
 
 exports.gameReminders = onSchedule({ schedule: 'every 15 minutes', timeZone: 'America/Chicago' }, () => lib.sendReminders());

@@ -288,7 +288,7 @@ if (FEATURES.winter) { addSnow(document.body, innerWidth < 700 ? 34 : 60); addSn
 /* ================= State ================= */
 const S = {
   uid: null, me: null, tab: 'today', play: 'games', feed: 'all', sport: 'All', fmt: 'All',
-  games: [], posts: [], players: [], convos: [], following: new Set(), workouts: [],
+  games: [], posts: [], players: [], convos: [], following: new Set(), followers: new Set(), friendCount: {}, postCache: {}, workouts: [],
   thread: null, msgs: [], profile: null, users: {}, profilePosts: {}, loaded: {},
   myGames: [], challenges: [], tinbox: [], teamInbox: {}, inboxAs: null, chat: null, places: [], placeCache: {}, covers: {}, coverPreview: null, mePhotoPreview: null, world: {}, leagues: [], staffLeagues: [], leagueCache: {}, leagueStats: {}, leagueStand: {}, leagueGames: {}, leagueEntries: {}, kidsByTeam: {}, myKids: [], seasonsFilter: 'all', rankScope: 'city', rankPeriod: 'season', teams: [], myTeams: [], notifs: [], blocked: new Set(), team: null, teamMsgs: [], teamReqs: [], myReq: {}, gameCache: {}, teamCache: {}
 };
@@ -519,7 +519,14 @@ function enterApp(user, data) {
   $('#gate').hidden = true; $('#app').hidden = false; $('#tabbar').hidden = false;
   subs.push(onSnapshot(doc(db, 'users', S.uid), d => { if (d.exists()) { const cityChanged = S.me?.city !== d.data().city; S.me = { id: S.uid, ...d.data() }; if (cityChanged || !citySubs.length) subscribeCity(); renderSoon() } }, fail('your profile')));
   subs.push(onSnapshot(query(collection(db, 'posts'), orderBy('createdAt', 'desc'), limit(60)), q => { S.posts = q.docs.map(d => ({ id: d.id, ...d.data() })); S.loaded.posts = true; ensureUsers(S.posts.map(p => p.uid)); renderSoon() }, fail('posts')));
-  subs.push(onSnapshot(collection(db, 'users', S.uid, 'following'), q => { S.following = new Set(q.docs.map(d => d.id)); renderSoon() }, fail('follows')));
+  subs.push(onSnapshot(collection(db, 'users', S.uid, 'following'), q => {
+    S.following = new Set(q.docs.map(d => d.id));
+    // Older adds were saved without who they were to; fill that in so the other player sees the request.
+    q.docs.forEach(d => { if (!d.data().to && !d.metadata?.hasPendingWrites) setDoc(d.ref, { at: d.data().at || serverTimestamp(), to: d.id, from: S.uid }).catch(() => { }) });
+    renderSoon();
+  }, fail('follows')));
+  // Everyone who added you. Added you + you added them = friends; added you only = a friend request.
+  subs.push(onSnapshot(query(collectionGroup(db, 'following'), where('to', '==', S.uid), limit(500)), q => { S.followers = new Set(q.docs.map(d => d.ref.parent.parent.id)); renderSoon() }, fail('friend requests')));
   subs.push(onSnapshot(collection(db, 'users', S.uid, 'workouts'), q => { S.workouts = q.docs.map(d => ({ id: d.id, ...d.data() })); renderSoon() }, fail('workouts')));
   subs.push(onSnapshot(query(collection(db, 'conversations'), where('members', 'array-contains', S.uid), orderBy('updatedAt', 'desc'), limit(50)), q => { S.convos = q.docs.map(d => ({ id: d.id, ...d.data() })); renderSoon() }, fail('messages')));
   // Chats you started with a team.
@@ -586,6 +593,20 @@ function routeTo(h) {
   else if (kind === 'league' && id) openLeague(id);
   else if (kind === 'chat' && id) openThread(id);
   else if (kind === 'notifications') openNotifs();
+  else if (kind === 'profile' && id) openProfile(id);
+  else if ((kind === 'post' || kind === 'comments') && id) openPostById(id);
+  else if (kind === 'tour' && id) openChat({ kind: 'tour', id });
+  else if (kind === 'tin' && id) openTinById(id);
+  else if (kind === 'messages') go('messages');
+}
+// From a notification: open a post's page (with its comments), loading the post if it isn't on screen yet.
+async function openPostById(pid) {
+  let p = findPost(pid);
+  if (!p) { try { const d = await getDoc(doc(db, 'posts', pid)); if (!d.exists()) return toast('That post was deleted.'); p = { id: d.id, ...d.data() }; S.postCache[pid] = p } catch (e) { console.error(e); return } }
+  openComments(pid, p.uid);
+}
+async function openTinById(cid) {
+  try { const d = await getDoc(doc(db, 'teamInbox', cid)); if (!d.exists()) return go('messages'); const m = { id: cid, ...d.data() }; if (m.uid !== S.uid) S.inboxAs = m.teamId; openChat({ kind: 'tin', id: cid, meta: m }) } catch (e) { console.error(e); go('messages') }
 }
 window.addEventListener('hashchange', route);
 
@@ -1782,7 +1803,7 @@ function renameTeam() {
 function shareTeam() { const url = location.origin + '/#team/' + S.team; (navigator.share ? navigator.share({ title: S.teamCache[S.team].name, text: 'Join my team on NextMatch', url }) : navigator.clipboard.writeText(url).then(() => toast('Invite link copied.'))).catch(() => { }) }
 
 /* ================= Create menu, posts, workouts ================= */
-const createOpts = () => [['play', 'Quick challenge', 'Challenge a player or post an open match', 'openQuickChallenge()'], ['heart', 'Friends', 'Players you follow who follow you back', 'openFriends()'], ['camera', 'Create a post', FEATURES.uploads ? 'Photo or video from your game' : 'Photos and highlights from your game', "newPost('Highlight')"], ['users', 'Create a team', 'Roster and team chat', 'createTeam()'], ['trophy', 'Create a tournament', 'Bracket, entry fee and prize', "createLeague('tournament')"], ['today', 'Create a season', 'Standings and a schedule', "createLeague('season')"], ...(FEATURES.workouts ? [['dumbbell', 'Log a workout', 'Training and fitness points', "newPost('Training')"]] : []), ['whistle', 'Practice scoreboard', 'Run the clock and score', 'startGame()']];
+const createOpts = () => [['play', 'Quick challenge', 'Challenge a player or post an open match', 'openQuickChallenge()'], ['heart', 'Friends', 'Your friends: challenge or message them', 'openFriends()'], ['camera', 'Create a post', FEATURES.uploads ? 'Photo or video from your game' : 'Photos and highlights from your game', "newPost('Highlight')"], ['users', 'Create a team', 'Roster and team chat', 'createTeam()'], ['trophy', 'Create a tournament', 'Bracket, entry fee and prize', "createLeague('tournament')"], ['today', 'Create a season', 'Standings and a schedule', "createLeague('season')"], ...(FEATURES.workouts ? [['dumbbell', 'Log a workout', 'Training and fitness points', "newPost('Training')"]] : []), ['whistle', 'Practice scoreboard', 'Run the clock and score', 'startGame()']];
 // Quick challenge from the ＋ menu: the same two choices as on the Today page.
 function openQuickChallenge() { sheet(`<h2>Quick challenge</h2><p class="muted" style="margin-bottom:14px">Who are you playing?</p><div class="qc-grid">${qcOptions()}</div>`) }
 // Phones: the choices pop up above the ＋ button, each in its own rounded box, and ＋ turns into ✕.
@@ -1913,10 +1934,10 @@ function newPost(kind = 'Highlight', prefill = '', file0 = null, result = null) 
   sheet(`<form id="np" class="np"><div class="pg-top np-top"><button type="button" class="sp-back" aria-label="Back" onclick="closeSheet()">‹</button><h2>${kind === 'Training' ? 'Log a workout' : 'Create post'}</h2><button class="btn btn-primary btn-sm" id="npgo">Post</button></div>
   <div class="np-who">${avatar(myName(), '', photoOf(S.uid))}<div><b>${esc(myName())}</b><span class="np-aud">🌐 Public · ${esc(myCity().split(',')[0])}</span></div></div>
   <textarea id="npc" class="np-text" maxlength="1000" placeholder="${kind === 'Training' ? 'What did you work on today?' : `What’s happening on the court, ${esc(first())}?`}">${esc(prefill)}</textarea>
-  <div id="np-media"></div>
+  <div id="np-media"></div><div class="np-tags" id="np-tags"></div>
   <div class="pg-sec"><div class="pg-h">Sport</div><div class="bubs" id="npsp">${SPORTS.map(s => `<button type="button" class="bub big ${sportCls(s)} ${s === sport0 ? 'on' : ''}" aria-pressed="${s === sport0}" data-s="${s}"><i>${s === 'Basketball' ? '◉' : '▭'}</i>${s}</button>`).join('')}</div></div>
   <p id="nperr" class="auth-err" hidden></p>
-  <div class="np-add"><span>Add to your post</span><button type="button" class="np-tool" id="np-cam" aria-label="Open the camera">${ic('camera')}<small>Camera</small></button><button type="button" class="np-tool" id="np-lib" aria-label="Choose a photo or video">${ic('feed')}<small>Photo/video</small></button></div>
+  <div class="np-add"><span>Add to your post</span><button type="button" class="np-tool" id="np-cam" aria-label="Open the camera">${ic('camera')}<small>Camera</small></button><button type="button" class="np-tool" id="np-lib" aria-label="Choose a photo or video">${ic('feed')}<small>Photo/video</small></button><button type="button" class="np-tool" id="np-tag" aria-label="Tag friends">${ic('users')}<small>Tag</small></button></div>
   </form>`, 'postgame');
   let sport = sport0;
   $('#npsp').onclick = e => { const b = e.target.closest('[data-s]'); if (!b) return; sport = b.dataset.s; $('#npsp').querySelectorAll('.bub').forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b) }) };
@@ -1928,6 +1949,17 @@ function newPost(kind = 'Highlight', prefill = '', file0 = null, result = null) 
     box.querySelector('.np-x')?.addEventListener('click', () => setMedia(null));
   };
   $('#np-cam').onclick = () => openCamera(setMedia);
+  // Tag friends (up to 10). They get a notification.
+  const tags = new Set(), drawTags = () => { $('#np-tags').innerHTML = [...tags].map(u => `<span class="np-tag">${avatar(nameOf(u), 'xs', photoOf(u))}${esc(nameOf(u))}<button type="button" data-untag="${u}" aria-label="Remove">✕</button></span>`).join('') };
+  $('#np-tags').onclick = e => { const b = e.target.closest('[data-untag]'); if (b) { tags.delete(b.dataset.untag); drawTags() } };
+  $('#np-tag').onclick = () => {
+    const list = myFriends(); if (!list.length) return toast('Add friends first. Then you can tag them.');
+    const box = document.createElement('div'); box.className = 'np-tagpick';
+    box.innerHTML = `<div class="np-tagpick-in"><div class="pg-h">Tag friends</div>${list.map(u => `<label class="np-tagrow">${avatar(nameOf(u), 'sm', photoOf(u))}<span>${esc(nameOf(u))}</span><input type="checkbox" value="${u}" ${tags.has(u) ? 'checked' : ''}></label>`).join('')}<button type="button" class="btn btn-primary" style="width:100%;margin-top:10px">Done</button></div>`;
+    box.querySelector('.btn').onclick = () => { tags.clear(); box.querySelectorAll('input:checked').forEach(i => tags.size < 10 && tags.add(i.value)); box.remove(); drawTags() };
+    box.onclick = e => { if (e.target === box) box.remove() };
+    document.body.appendChild(box);
+  };
   $('#np-lib').onclick = () => pickFile('image/*,video/*', false, f => openEditor(f, setMedia));
   if (file0) setMedia(file0); // e.g. the result picture after a game
   // Result picture: pick a color theme and a layout right under it; it redraws on each tap.
@@ -1972,7 +2004,7 @@ function newPost(kind = 'Highlight', prefill = '', file0 = null, result = null) 
       }
       else if (f) { const bmp = await decodeImage(f); mediaUrl = await encodeImage(bmp, 1080, { quality: 0.72, limit: 290000 }); bmp.close?.(); mediaType = 'image/jpeg' }
       // Saved on the phone right away; the server catches up in the background.
-      addDoc(collection(db, 'posts'), { uid: S.uid, name: myName(), city: myCity(), kind, caption: cap || '📸', sport, art: kind === 'Training' ? 'train' : sport === 'Flag football' ? 'football' : (Math.random() < .5 ? 'ball' : 'court'), mediaUrl, mediaType, likedBy: [], createdAt: serverTimestamp() }).catch(x => { console.error(x); toast('Couldn’t post. Check your connection and try again.') });
+      addDoc(collection(db, 'posts'), { ...(tags.size ? { tags: [...tags] } : {}), uid: S.uid, name: myName(), city: myCity(), kind, caption: cap || '📸', sport, art: kind === 'Training' ? 'train' : sport === 'Flag football' ? 'football' : (Math.random() < .5 ? 'ball' : 'court'), mediaUrl, mediaType, likedBy: [], createdAt: serverTimestamp() }).catch(x => { console.error(x); toast('Couldn’t post. Check your connection and try again.') });
       if (media) URL.revokeObjectURL(media.url);
       closeSheet(); go('feed', { feed: 'all' }); toast('Posted.');
     } catch (x) { console.error(x); fail('Couldn’t post. Check your connection and try again.') }
@@ -2354,7 +2386,7 @@ function doWorkout(id) {
 /* ================= Feed ================= */
 function postCard(p) {
   const l = (p.likedBy || []).includes(S.uid), when = toDate(p.createdAt);
-  return `<article class="post"><div class="post-head"><button onclick="openProfile('${p.uid}')">${avatar(p.name, '', photoOf(p.uid))}</button><div><button onclick="openProfile('${p.uid}')"><strong>${esc(p.name)}</strong></button><small>${ago(when)} · ${esc(p.city || '')}</small></div><span class="kind">${esc(p.kind)}</span><button class="more" aria-label="More options" onclick="moreMenu('post','${p.id}','${p.uid}')">⋯</button></div><p class="cap">${esc(p.caption)}</p><div class="media ${p.mediaUrl ? 'natural' : ''}">${p.mediaUrl ? (p.mediaType?.startsWith('video/') ? `<div class="vid-wrap"><video class="auto-vid" src="${esc(p.mediaUrl)}#t=0.001" muted loop playsinline preload="metadata" onclick="vidSound(this)"></video><span class="vid-snd" aria-hidden="true">🔇</span></div>` : `<img src="${esc(p.mediaUrl)}" alt="Photo from ${esc(p.name)}" loading="lazy">`) : art(p.art)}</div><div class="acts"><button class="${l ? 'on' : ''}" aria-pressed="${l}" onclick="like('${p.id}')">${ic('heart', l)} ${(p.likedBy || []).length}</button><button onclick="openComments('${p.id}','${p.uid}')">${ic('chat')} Comment</button>${p.uid !== S.uid ? `<button onclick="challengeFrom('${p.id}')">${ic('swords')} Challenge</button>` : ''}<button onclick="share()">${ic('share')} Share</button></div></article>`;
+  return `<article class="post"><div class="post-head"><button onclick="openProfile('${p.uid}')">${avatar(p.name, '', photoOf(p.uid))}</button><div><button onclick="openProfile('${p.uid}')"><strong>${esc(p.name)}</strong></button>${(p.tags || []).length ? ` <span class="post-with">with ${p.tags.slice(0, 3).map(u => `<button onclick="openProfile('${u}')">${esc(nameOf(u))}</button>`).join(', ')}${p.tags.length > 3 ? ` and ${p.tags.length - 3} more` : ''}</span>` : ''}<small>${ago(when)} · ${esc(p.city || '')}</small></div><span class="kind">${esc(p.kind)}</span><button class="more" aria-label="More options" onclick="moreMenu('post','${p.id}','${p.uid}')">⋯</button></div><p class="cap">${esc(p.caption)}</p><div class="media ${p.mediaUrl ? 'natural' : ''}">${p.mediaUrl ? (p.mediaType?.startsWith('video/') ? `<div class="vid-wrap"><video class="auto-vid" src="${esc(p.mediaUrl)}#t=0.001" muted loop playsinline preload="metadata" onclick="vidSound(this)"></video><span class="vid-snd" aria-hidden="true">🔇</span></div>` : `<img src="${esc(p.mediaUrl)}" alt="Photo from ${esc(p.name)}" loading="lazy">`) : art(p.art)}</div><div class="acts"><button class="${l ? 'on' : ''}" aria-pressed="${l}" onclick="like('${p.id}')">${ic('heart', l)} ${(p.likedBy || []).length}</button><button onclick="openComments('${p.id}','${p.uid}')">${ic('chat')} Comment</button>${p.uid !== S.uid ? `<button onclick="challengeFrom('${p.id}')">${ic('swords')} Challenge</button>` : ''}<button onclick="share()">${ic('share')} Share</button></div></article>`;
 }
 const visiblePosts = list => list.filter(p => ok(p.uid) && (!p.hidden || p.uid === S.uid) && (FEATURES.workouts || p.kind !== 'Training'));
 async function like(id) { const p = S.posts.find(x => x.id === id) || Object.values(S.profilePosts).flat().find(x => x.id === id); if (!p) return; const l = (p.likedBy || []).includes(S.uid); try { await updateDoc(doc(db, 'posts', id), { likedBy: l ? arrayRemove(S.uid) : arrayUnion(S.uid) }) } catch (e) { console.error(e); toast('Couldn’t save your like.') } }
@@ -2369,7 +2401,7 @@ function share() { const url = location.origin; (navigator.share ? navigator.sha
 // replies under each one, thumbs up / thumbs down, a sort menu (Most relevant, Newest, Oldest), and the
 // "Comment as …" bar at the bottom (words and/or a photo). A new comment shows "Posting…" until it's saved.
 const CM = { pid: '', owner: '', list: [], sort: 'relevant', reply: null, image: '', open: false, expanded: new Set() };
-const findPost = pid => S.posts.find(x => x.id === pid) || Object.values(S.profilePosts || {}).flat().find(x => x.id === pid);
+const findPost = pid => S.posts.find(x => x.id === pid) || Object.values(S.profilePosts || {}).flat().find(x => x.id === pid) || S.postCache?.[pid];
 // From a reel (reel = true) the comments slide up as a panel over the bottom of the reel, which keeps playing
 // above; drag the handle down (or tap the reel) to close it. From a post they open as a full page.
 function openComments(pid, owner, reel = false) {
@@ -2454,12 +2486,32 @@ async function voteComment(cid, kind) {
 async function delComment(pid, cid) { if (!confirmTwice('delc-' + cid, 'Tap Delete again to remove your comment.')) return; try { await deleteDoc(doc(db, 'posts', pid, 'comments', cid)) } catch (e) { console.error(e) } }
 // The Feed lives as a tab inside Play (inPlay), so it has no big heading of its own there.
 function feed(inPlay = false) {
-  const segs = [['all', 'For you'], ['following', 'Following'], ...(FEATURES.workouts ? [['training', 'Training']] : [])];
+  const segs = [['all', 'For you'], ['following', 'Friends'], ...(FEATURES.workouts ? [['training', 'Training']] : [])];
   const list = visiblePosts(S.posts).filter(p => S.feed === 'all' || (S.feed === 'training' ? p.kind === 'Training' : S.following.has(p.uid) || p.uid === S.uid));
   const suggest = S.players.filter(p => p.id !== S.uid && !S.following.has(p.id) && ok(p.id)).slice(0, 5);
   return `<div class="cols two"><div style="min-width:0"><div class="greet" ${inPlay ? 'style="margin:14px 0 10px"' : ''}>${inPlay ? '<span></span>' : '<h1>Feed</h1>'}<button class="btn btn-ghost btn-sm" onclick="openReels()">▶ Reels</button></div><div class="seg">${segs.map(([k, l]) => `<button class="${S.feed === k ? 'on' : ''}" onclick="S.feed='${k}';render()">${l}</button>`).join('')}</div><div class="composer">${avatar(myName(), '', photoOf(S.uid))}<button onclick="newPost('Highlight')">Share a highlight, ${esc(first())}…</button></div>${!S.loaded.posts ? '<div class="loading">Loading posts…</div>' : list.map(postCard).join('') || `<div class="empty">${S.feed === 'following' ? 'Follow players to fill this feed.' : 'Nothing here yet. Post the first one.'}</div>`}</div><aside class="rail"><section class="card"><div class="label">Players in ${esc(myCity())}</div>${suggest.map(p => `<div class="team-row">${avatar(p.name, '', photoOf(p.id) || p.photo)}<div style="min-width:0"><button onclick="openProfile('${p.id}')"><strong>${esc(p.name)}</strong></button><small>${esc((p.sports || []).join(' · '))}</small></div><button class="btn btn-sm btn-primary" onclick="follow('${p.id}')">Follow</button></div>`).join('') || '<p class="muted" style="font-size:13px;margin-top:8px">You’re following everyone here. Invite more friends.</p>'}<button class="btn btn-ghost btn-sm" style="margin-top:12px;width:100%" onclick="share()">Invite friends</button></section></aside></div>`;
 }
-async function follow(uid) { const f = S.following.has(uid), r = doc(db, 'users', S.uid, 'following', uid); try { f ? await deleteDoc(r) : await setDoc(r, { at: serverTimestamp() }); toast(f ? 'Unfollowed.' : 'Following.') } catch (e) { console.error(e); toast('Couldn’t update. Try again.') } }
+// Friends: "Add friend" saves your side; the other player accepts by adding you back.
+// friendState: 'friends' (both), 'requested' (you asked), 'incoming' (they asked you), or ''.
+const isFriend = u => S.following.has(u) && S.followers.has(u);
+const friendState = u => S.following.has(u) ? (S.followers.has(u) ? 'friends' : 'requested') : S.followers.has(u) ? 'incoming' : '';
+const myFriends = () => [...S.following].filter(u => S.followers.has(u) && ok(u));
+async function addFriend(uid) { try { await setDoc(doc(db, 'users', S.uid, 'following', uid), { at: serverTimestamp(), to: uid, from: S.uid }); toast(S.followers.has(uid) ? 'You’re friends now.' : 'Friend request sent.') } catch (e) { console.error(e); toast('Couldn’t send it. Try again.') } }
+async function declineFriend(uid) { try { await deleteDoc(doc(db, 'users', uid, 'following', S.uid)); S.followers.delete(uid); toast('Request removed.'); renderSoon(); if ($('#notifsheet')) openNotifs(false) } catch (e) { console.error(e); toast('Couldn’t remove it.') } }
+async function unfriend(uid) { if (!confirmTwice('unf-' + uid, 'Tap again to remove ' + nameOf(uid).split(' ')[0] + ' as a friend.')) return; try { await Promise.all([deleteDoc(doc(db, 'users', S.uid, 'following', uid)), deleteDoc(doc(db, 'users', uid, 'following', S.uid)).catch(() => { })]); S.followers.delete(uid); toast('Removed.'); render() } catch (e) { console.error(e); toast('Couldn’t update. Try again.') } }
+async function follow(uid) { const st = friendState(uid); if (st === 'friends') return unfriend(uid); if (st === 'requested') { try { await deleteDoc(doc(db, 'users', S.uid, 'following', uid)); toast('Request canceled.') } catch (e) { console.error(e) } return } return addFriend(uid) }
+const friendBtn = uid => { const st = friendState(uid); return `<button class="btn ${st === 'incoming' ? 'btn-primary' : 'btn-ghost'} btn-sm" onclick="follow('${uid}')">${st === 'friends' ? '✓ Friends' : st === 'requested' ? 'Requested' : st === 'incoming' ? '✓ Accept friend' : '＋ Add friend'}</button>` };
+// How many friends a player has (yours is live; others are counted when their profile opens).
+async function loadFriendCount(uid) {
+  if (uid === S.uid || uid in S.friendCount) return;
+  S.friendCount[uid] = null;
+  try {
+    const [a, b] = await Promise.all([getDocs(collection(db, 'users', uid, 'following')), getDocs(query(collectionGroup(db, 'following'), where('to', '==', uid), limit(500)))]);
+    const outgoing = new Set(a.docs.map(d => d.id)); S.friendCount[uid] = b.docs.filter(d => outgoing.has(d.ref.parent.parent.id)).length;
+  } catch (e) { console.error(e); S.friendCount[uid] = 0 }
+  renderSoon();
+}
+const friendCountOf = uid => uid === S.uid ? myFriends().length : S.friendCount[uid];
 
 /* ================= Friends (from the ＋ menu) ================= */
 // Friends = players you follow who follow you back. Each row: challenge them to a game or message them.
@@ -2469,21 +2521,18 @@ async function openFriends() {
   const ids = [...S.following].filter(u => u !== S.uid && ok(u)); ensureUsers(ids);
   const draw = () => {
     const q = norm($('#fr-q')?.value || ''), match = u => !q || norm(nameOf(u)).includes(q);
-    const friends = ids.filter(u => FOLLOWBACK[u] === true && match(u)).sort((a, b) => isOnline(b) - isOnline(a) || nameOf(a).localeCompare(nameOf(b)));
-    const others = ids.filter(u => FOLLOWBACK[u] !== true && match(u)), waiting = ids.some(u => !(u in FOLLOWBACK));
+    const friends = ids.filter(u => S.followers.has(u) && match(u)).sort((a, b) => isOnline(b) - isOnline(a) || nameOf(a).localeCompare(nameOf(b)));
+    const others = ids.filter(u => !S.followers.has(u) && match(u)), waiting = false;
     const row = (u, friend) => { const p = S.users[u] || {}, nm = nameOf(u).replace(/'/g, '&#39;');
       return `<div class="fr-row"><button class="fr-who" onclick="closeSheet();openProfile('${u}')"><span class="av-wrap">${avatar(nameOf(u), '', photoOf(u))}${isOnline(u) ? '<i class="online" aria-label="Online now"></i>' : ''}</span><span><b>${esc(nameOf(u))}</b><small>${isOnline(u) ? '<em class="fr-on">Active now</em> · ' : ''}${esc((p.city || '').split(',')[0])}${p.rp !== undefined ? ' · ' + tierOf(p.rp || 0, u).name : ''}</small></span></button>
       <button class="btn btn-primary btn-sm fr-ch" onclick="closeSheet();postGame('${esc(nm)}','','','${u}',{format:'1v1'})">⚔ ${friend ? 'Challenge' : 'Challenge'}</button><button class="icon-btn fr-msg" aria-label="Message ${esc(nameOf(u))}" onclick="closeSheet();openThread('${u}')">${ic('msg')}</button></div>` };
     const b = $('#fr-list'); if (!b) return;
-    b.innerHTML = `<div class="pg-h">Friends · ${friends.length}</div>${friends.map(u => row(u, true)).join('') || `<p class="muted fr-empty">${waiting ? 'Checking who follows you back…' : q ? 'No friends match that name.' : 'No friends yet. When you follow someone and they follow you back, they show up here.'}</p>`}
-      ${others.length ? `<div class="pg-h" style="margin-top:18px">You follow · ${others.length}</div><p class="muted" style="font-size:12px;margin:-4px 0 6px">They haven’t followed you back yet. You can still challenge them.</p>${others.map(u => row(u, false)).join('')}` : ''}`;
+    b.innerHTML = `<div class="pg-h">Friends · ${friends.length}</div>${friends.map(u => row(u, true)).join('') || `<p class="muted fr-empty">${waiting ? 'Checking who follows you back…' : q ? 'No friends match that name.' : 'No friends yet. Tap ＋ Add friend on a player’s profile. Once they accept, they show up here.'}</p>`}
+      ${others.length ? `<div class="pg-h" style="margin-top:18px">Requests you sent · ${others.length}</div><p class="muted" style="font-size:12px;margin:-4px 0 6px">Waiting for them to accept. You can still challenge them.</p>${others.map(u => row(u, false)).join('')}` : ''}`;
   };
   sheet(`<div class="pg-top"><button type="button" class="sp-back" aria-label="Back" onclick="closeSheet()">‹</button><div><div class="label">Your people</div><h2>Friends</h2></div><button class="btn btn-ghost btn-sm" style="margin-left:auto" onclick="closeSheet();openSearch('player')">＋ Find players</button></div>
     <label class="inbox-search" style="margin-top:12px">${ic('search')}<input id="fr-q" type="search" placeholder="Search friends" autocomplete="off" aria-label="Search friends"></label><div id="fr-list"></div>`, 'postgame');
   $('#fr-q').oninput = draw; draw();
-  // Who follows you back (checked once per player while the app is open).
-  await Promise.all(ids.filter(u => !(u in FOLLOWBACK)).slice(0, 150).map(u => getDoc(doc(db, 'users', u, 'following', S.uid)).then(d => { FOLLOWBACK[u] = d.exists() }).catch(() => { FOLLOWBACK[u] = false })));
-  draw();
 }
 
 /* ================= Edge swipes: into Messages and back out ================= */
@@ -2534,8 +2583,9 @@ function closeOverlay() { if (document.querySelector('.rc-panel')) { commentSub?
 
 /* ================= Notifications ================= */
 function openNotifs(markRead = true) {
-  const list = S.notifs;
-  const body = `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><h2>Notifications</h2>${list.length ? '<button class="link" onclick="clearNotifs()">Clear all</button>' : ''}</div>${pushBanner()}${list.map(n => `<button class="notif ${n.read ? '' : 'new'}" onclick="closeSheet();routeTo('${esc(n.link || '')}')"><span class="nicon">${{ join: '＋', confirm: '✓', final: '★', disputed: '!', reminder: '◷', team: '⚑', challenge: '⚔' }[n.type] || '•'}</span><span><strong>${esc(n.title)}</strong><small>${esc(n.body)}</small><small class="when">${n.at ? ago(toDate(n.at)) : ''}</small></span></button>`).join('') || '<p class="muted" style="padding:20px 0">Nothing yet. Game reminders, score confirmations and join requests show up here.</p>'}`;
+  const list = S.notifs, reqs = [...S.followers].filter(u => !S.following.has(u) && ok(u)); ensureUsers(reqs);
+  const reqHTML = reqs.length ? `<div class="nf-reqs"><div class="pg-h">Friend requests · ${reqs.length}</div>${reqs.map(u => `<div class="fr-row"><button class="fr-who" onclick="closeSheet();openProfile('${u}')">${avatar(nameOf(u), '', photoOf(u))}<span><b>${esc(nameOf(u))}</b><small>${esc((S.users[u]?.city || '').split(',')[0])}${S.users[u] ? ' · ' + tierOf(S.users[u].rp || 0, u).name : ''}</small></span></button><button class="btn btn-primary btn-sm" onclick="addFriend('${u}').then(()=>openNotifs(false))">Accept</button><button class="btn btn-ghost btn-sm" onclick="declineFriend('${u}')">Decline</button></div>`).join('')}</div>` : '';
+  const body = `${reqHTML}<div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><h2>Notifications</h2>${list.length ? '<button class="link" onclick="clearNotifs()">Clear all</button>' : ''}</div>${pushBanner()}${list.map(n => `<button class="notif ${n.read ? '' : 'new'}" onclick="closeSheet();routeTo('${esc(n.link || '')}')"><span class="nicon">${{ join: '＋', confirm: '✓', final: '★', disputed: '!', reminder: '◷', team: '⚑', challenge: '⚔', friend: '🤝', friendreq: '👋', like: '❤', comment: '💬', tag: '🏷', tournament: '🏆' }[n.type] || '•'}</span><span><strong>${esc(n.title)}</strong><small>${esc(n.body)}</small><small class="when">${n.at ? ago(toDate(n.at)) : ''}</small></span></button>`).join('') || '<p class="muted" style="padding:20px 0">Nothing yet. Game reminders, score confirmations and join requests show up here.</p>'}`;
   if ($('#notifsheet')) $('#notifsheet').innerHTML = body; else sheet(`<div id="notifsheet">${body}</div>`, 'notifs');
   if (markRead) { const unread = list.filter(n => !n.read); if (unread.length) { const b = writeBatch(db); unread.forEach(n => b.update(doc(db, 'users', S.uid, 'notifications', n.id), { read: true })); b.commit().catch(e => console.error(e)) } }
 }
@@ -2621,8 +2671,8 @@ function pfHeader(p, me, buttons) {
   return `<section class="pf-head"><div class="pf-cover ${sportCls((p.sports || [])[0])} ${cover ? 'has-img' : ''}">${cover ? `<img src="${esc(cover)}" alt="${esc(p.name)}’s cover photo">` : COURT_ART}<span class="pf-tier">★ ${tierOf(rp, p.id).name}</span>${me ? `<button class="pf-edit-cover" onclick="changePhoto('cover')">${ic('camera')}<span>${cover ? 'Edit cover photo' : 'Add cover photo'}</span></button>` : ''}</div>
   <div class="pf-id"><div class="pf-pic-wrap">${avatar(p.name, 'pf-pic', photo)}${me ? `<button class="pf-pic-btn" aria-label="${photo ? 'Change' : 'Add'} profile picture" onclick="changePhoto('photo')">${ic('camera')}</button>` : ''}</div><h1>${esc(p.name)}</h1>
   ${p.bio ? `<p class="pf-bio">${esc(p.bio)}</p>` : me ? `<button class="link pf-bio-add" onclick="editMe()">＋ Add a bio</button>` : ''}
-  <p class="pf-stats"><b>${rp.toLocaleString()}</b> player pts · <b>${p.wins || 0}–${p.losses || 0}</b> record${rank ? ` · <b>${rank}</b> in ${esc((p.city || '').split(',')[0])}` : ''}</p>
-  <p class="pf-sub">${[p.position, p.schoolName, heightText(p.heightIn), p.weightLb ? p.weightLb + ' lb' : ''].filter(Boolean).map(esc).join(' · ') || `${esc(p.city || '')} · ${esc((p.sports || []).join(' · '))}`}</p>
+  <p class="pf-stats"><b>${rp.toLocaleString()}</b> player pts · <b>${p.wins || 0}–${p.losses || 0}</b> record${rank ? ` · <b>${rank}</b> in ${esc((p.city || '').split(',')[0])}` : ''}${(fc => fc == null ? '' : ` · ${me ? '<button class="link pf-fc" onclick="openFriends()">' : ''}<b>${fc}</b> friend${fc === 1 ? '' : 's'}${me ? '</button>' : ''}`)((me || loadFriendCount(p.id), friendCountOf(p.id)))}</p>
+  <p class="pf-sub">${[p.position, p.showSchool === false ? '' : p.schoolName, heightText(p.heightIn), p.weightLb ? p.weightLb + ' lb' : ''].filter(Boolean).map(esc).join(' · ') || `${esc(p.city || '')} · ${esc((p.sports || []).join(' · '))}`}</p>
   <div class="pf-btns">${buttons}</div></div>
   <div class="pf-tabs" role="tablist">${[['posts', 'Posts'], ['about', 'About'], ['games', 'Games'], ['teams', 'Teams']].map(([k, l]) => `<button role="tab" aria-selected="${S.pfTab === k}" class="${S.pfTab === k ? 'on' : ''}" onclick="pfTab('${k}')">${l}</button>`).join('')}</div></section>`;
 }
@@ -2701,7 +2751,7 @@ function pfDetails(p, me, extra = '') {
   return `<section class="card pf-card"><div class="pf-card-top"><h2>Details</h2>${me ? '<button class="link" onclick="editMe()">Edit details</button>' : ''}</div>
   ${row('⌖', `Plays in <b>${esc(p.city || '—')}</b>`)}
   ${row(ic('play'), `Plays <b>${esc((p.sports || []).join(' and ') || '—')}</b>`)}
-  ${p.schoolName ? row('⌂', `${p.school === 'In school' ? 'Goes to' : 'Plays for'} <b>${esc(p.schoolName)}</b>`) : p.school ? row('⌂', `<b>${esc(p.school)}</b>`) : ''}
+  ${p.showSchool === false ? (me ? row('⌂', '<span class="muted">School hidden from your profile</span>') : '') : p.schoolName ? row('⌂', `${p.school === 'In school' ? 'Goes to' : 'Plays for'} <b>${esc(p.schoolName)}</b>`) : p.school ? row('⌂', `<b>${esc(p.school)}</b>`) : ''}
   ${p.position ? row('◎', `Plays <b>${esc(p.position)}</b>`) : ''}
   ${p.heightIn || p.weightLb ? row('↕', [p.heightIn ? `<b>${heightText(p.heightIn)}</b> tall` : '', p.weightLb ? `<b>${p.weightLb} lb</b>` : ''].filter(Boolean).join(' · ')) : ''}
   ${row('★', `<b>${tierOf(p.rp || 0, p.id).name}</b> · ${(p.rp || 0).toLocaleString()} player points${rank ? ` · ${rank} in the city` : ''}`)}
@@ -2755,7 +2805,7 @@ function editMe() {
   <div class="pg-sec"><div class="pg-h">Sports</div><div class="bubs" id="emsp">${SPORTS.map(s => `<button type="button" class="bub big ${sportCls(s)} ${sp.has(s) ? 'on' : ''}" aria-pressed="${sp.has(s)}" data-s="${s}"><i>${s === 'Basketball' ? '◉' : '▭'}</i>${s}</button>`).join('')}</div></div>
   <div class="pg-sec"><div class="pg-h">Position <span class="muted" style="font-weight:500">(up to 2)</span></div><div class="bubs" id="empos">${posBubs()}</div></div>
   <div class="pg-sec"><div class="pg-h">School</div><div class="bubs" id="emsc">${SCHOOL.map(x => `<button type="button" class="bub ${me.school === x ? 'on' : ''}" aria-pressed="${me.school === x}" data-v="${x}">${x}</button>`).join('')}</div>
-  <label class="pg-h" for="emsn" style="margin-top:12px">School or team you play for <span class="muted" style="font-weight:500">(optional)</span></label><input id="emsn" maxlength="60" placeholder="Like “Austin High” or “UT Rec League”" value="${esc(me.schoolName || '')}"></div>
+  <label class="pg-h" for="emsn" style="margin-top:12px">School or team you play for <span class="muted" style="font-weight:500">(optional)</span></label><input id="emsn" maxlength="60" placeholder="Like “Austin High” or “UT Rec League”" value="${esc(me.schoolName || '')}"><label class="em-toggle" for="emss"><input type="checkbox" id="emss" ${me.showSchool === false ? '' : 'checked'}><span>Show my school on my profile</span></label></div>
   <div class="pg-sec"><div class="pg-h">Height and weight <span class="muted" style="font-weight:500">(optional)</span></div><div class="em-hw"><select id="emft" aria-label="Height, feet"><option value="">— ft</option>${[4, 5, 6, 7].map(f => `<option value="${f}" ${h && Math.floor(h / 12) === f ? 'selected' : ''}>${f} ft</option>`).join('')}</select><select id="emin" aria-label="Height, inches"><option value="">— in</option>${[...Array(12).keys()].map(i => `<option value="${i}" ${h && h % 12 === i ? 'selected' : ''}>${i} in</option>`).join('')}</select><label class="em-lb"><input id="emlb" type="number" inputmode="numeric" min="60" max="450" placeholder="Weight" value="${me.weightLb || ''}" aria-label="Weight in pounds"><span>lb</span></label></div></div>
   <p class="muted" style="font-size:12px;margin-top:16px">Posts you already made keep the name you used then.</p>
   <div class="pg-foot"><div class="pg-sum"><b>${esc(me.name)}</b><span>Changes show on your profile right away</span></div><button class="btn btn-primary" id="emgo">Save</button></div></form>`, 'postgame');
@@ -2774,6 +2824,7 @@ function editMe() {
     if (weightLb !== null && !(weightLb >= 60 && weightLb <= 450)) return toast('Weight must be between 60 and 450 lb.');
     const update = { name, city, sports: sp.size ? [...SPORTS].filter(s => sp.has(s)) : ['Basketball'], bio: $('#embio').value.trim().slice(0, 200), schoolName: $('#emsn').value.trim().slice(0, 60), position: [...pos].join(', '), heightIn, weightLb };
     if (SCHOOL.includes(school)) update.school = school;
+    update.showSchool = $('#emss').checked;
     // Saved on the phone at once; the server catches up in the background.
     updateDoc(doc(db, 'users', S.uid), update).catch(x => { console.error(x); toast('Couldn’t save your profile. Check your connection.') });
     closeSheet(); toast('Profile saved.');
@@ -2801,7 +2852,7 @@ function profilePage() {
   const h2h = S.myGames.filter(g => g.status === 'final' && sideOf(g) && sideOf(g, uid) && sideOf(g) !== sideOf(g, uid));
   const w = h2h.filter(g => g.final.winner === sideOf(g)).length, l = h2h.filter(g => g.final.winner && g.final.winner !== sideOf(g)).length, first = esc(p.name.split(' ')[0]);
   const h2hRow = `<div class="pf-row"><span class="pf-ic">${ic('swords')}</span><span>${h2h.length ? `You’re <b>${w}–${l}</b> against ${first}` : `You haven’t played ${first} yet`}</span></div>`;
-  const head = pfHeader({ ...p, id: uid }, false, `<button class="btn btn-primary btn-sm pf-main" onclick="postGame('${esc(p.name).replace(/'/g, '&#39;')}','','','${uid}')">⚔ Challenge</button><button class="btn btn-ghost btn-sm" onclick="follow('${uid}')">${f ? '✓ Following' : '＋ Follow'}</button><button class="btn btn-ghost btn-sm" aria-label="Message" onclick="openThread('${uid}')">${ic('msg')}<span class="pf-wide">Message</span></button><button class="btn btn-ghost btn-sm" aria-label="More options" onclick="moreMenu('user','${uid}','${uid}')">⋯</button>`);
+  const head = pfHeader({ ...p, id: uid }, false, `<button class="btn btn-primary btn-sm pf-main" onclick="postGame('${esc(p.name).replace(/'/g, '&#39;')}','','','${uid}')">⚔ Challenge</button>${friendBtn(uid)}<button class="btn btn-ghost btn-sm" aria-label="Message" onclick="openThread('${uid}')">${ic('msg')}<span class="pf-wide">Message</span></button><button class="btn btn-ghost btn-sm" aria-label="More options" onclick="moreMenu('user','${uid}','${uid}')">⋯</button>`);
   const upcoming = `<div class="games">${games.map(gameRow).join('') || '<div class="empty">No upcoming games in your city.</div>'}</div>`;
   let body;
   if (tab === 'about') body = pfDetails({ ...p, id: uid }, false, h2hRow) + pfStats(p);
@@ -3104,4 +3155,4 @@ $('#citybtn').onclick = () => openCityPicker();
 let wide = window.innerWidth >= 960; window.addEventListener('resize', () => { if (wide !== (window.innerWidth >= 960)) { wide = !wide; render() } });
 
 // Inline onclick handlers in the templates call these.
-Object.assign(window, { openFriends, openThemes, applyLook, toggleReplies, closeReelComments, replyTo, voteComment, challengeFrom, makeResultCard, CARD_THEMES, vidSound, shareFromSB, shareGame, openEditor, confirmPlace, practiceSetup, practicePick, practiceStart, toggleInboxWho, switchInbox, openChat, messageTeam, sendMedia, openQuickChallenge, openCamera, changePhoto, removePhoto, setBracket, pickWinner, togglePaid, togglePrizePaid, mapFilter, openPlace, addPlace, placeMenu, photoMenu, deletePhoto, deletePlace, pfTab, closeCreate, openSettings, openCityPicker, openSearch, closeSearch, pickPlayer, pickTeam, pickPlace, pickRecent, removeRecent, clearRecents, SEARCH, acceptChallenge, declineChallenge, createLeague, openLeague, enterLeague, approveEntry, declineEntry, shareLeague, addKid, approveKid, removeKid, go, render, S, routeTo, setCity, pickScorer, cancelPick, openCreate, openGame, joinGame, leaveGame, cancelGame, postGame, respond, newPost, doWorkout, like, deletePost, share, openComments, delComment, follow, openReels, closeOverlay, editMe, doSignOut, openProfile, openThread, startGame, clockToggle, addPts, undoPts, nextPer, finish, closeSB, reopenSB, submitFromSB, closeSheet, interest, createTeam, openTeam, requestJoin, cancelRequest, approve, decline, removeMember, leaveTeam, renameTeam, shareTeam, openNotifs, clearNotifs, enablePush, moreMenu, reportSheet, blockSheet, unblock, manageBlocked });
+Object.assign(window, { addFriend, declineFriend, unfriend, openFriends, openThemes, applyLook, toggleReplies, closeReelComments, replyTo, voteComment, challengeFrom, makeResultCard, CARD_THEMES, vidSound, shareFromSB, shareGame, openEditor, confirmPlace, practiceSetup, practicePick, practiceStart, toggleInboxWho, switchInbox, openChat, messageTeam, sendMedia, openQuickChallenge, openCamera, changePhoto, removePhoto, setBracket, pickWinner, togglePaid, togglePrizePaid, mapFilter, openPlace, addPlace, placeMenu, photoMenu, deletePhoto, deletePlace, pfTab, closeCreate, openSettings, openCityPicker, openSearch, closeSearch, pickPlayer, pickTeam, pickPlace, pickRecent, removeRecent, clearRecents, SEARCH, acceptChallenge, declineChallenge, createLeague, openLeague, enterLeague, approveEntry, declineEntry, shareLeague, addKid, approveKid, removeKid, go, render, S, routeTo, setCity, pickScorer, cancelPick, openCreate, openGame, joinGame, leaveGame, cancelGame, postGame, respond, newPost, doWorkout, like, deletePost, share, openComments, delComment, follow, openReels, closeOverlay, editMe, doSignOut, openProfile, openThread, startGame, clockToggle, addPts, undoPts, nextPer, finish, closeSB, reopenSB, submitFromSB, closeSheet, interest, createTeam, openTeam, requestJoin, cancelRequest, approve, decline, removeMember, leaveTeam, renameTeam, shareTeam, openNotifs, clearNotifs, enablePush, moreMenu, reportSheet, blockSheet, unblock, manageBlocked });

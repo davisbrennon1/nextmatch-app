@@ -69,7 +69,7 @@ async function notify(uids, n, { push = true } = {}) {
   const list = [...new Set(uids)].filter(Boolean);
   if (!list.length) return;
   const batch = db().batch();
-  list.forEach(uid => batch.set(db().collection(`users/${uid}/notifications`).doc(), { type: n.type, title: n.title, body: n.body, link: n.link || '', read: false, at: FieldValue.serverTimestamp() }));
+  list.forEach(uid => batch.set(db().collection(`users/${uid}/notifications`).doc(), { type: n.type, title: n.title, body: n.body, link: n.item || n.link || '', read: false, at: FieldValue.serverTimestamp() }));
   await batch.commit();
   if (push) await pushTo(list, n);
 }
@@ -189,14 +189,14 @@ async function onLeagueMessage(lid, m) {
   const l = (await db().doc(`leagues/${lid}`).get()).data(); if (!l) return;
   const to = [...new Set([...(l.players || []), ...(l.staff || [])])].filter(u => u !== m.uid);
   const muted = await Promise.all(to.map(async u => ((await db().doc(`users/${u}`).get()).data()?.mutedChats || []).includes(lid)));
-  await pushTo(to.filter((u, i) => !muted[i]), { title: l.name, body: `${m.name}: ${m.text ? m.text.slice(0, 120) : '📷 Photo'}`, link: `league/${lid}` });
+  await pushTo(to.filter((u, i) => !muted[i]), { title: l.name, body: `${m.name}: ${m.text ? m.text.slice(0, 120) : '📷 Photo'}`, link: `tour/${lid}` });
 }
 async function onTeamInboxMessage(cid, m) {
   const c = (await db().doc(`teamInbox/${cid}`).get()).data(); if (!c) return;
   const team = (await db().doc(`teams/${c.teamId}`).get()).data(); if (!team) return;
   const to = m.uid === c.uid ? team.captainUid : c.uid;
   if (((await db().doc(`users/${to}`).get()).data()?.mutedChats || []).includes(cid)) return;
-  await pushTo([to], { title: m.uid === c.uid ? `${c.name} → ${team.name}` : team.name, body: m.text ? m.text.slice(0, 140) : '📷 Sent a photo', link: 'messages' });
+  await pushTo([to], { title: m.uid === c.uid ? `${c.name} → ${team.name}` : team.name, body: m.text ? m.text.slice(0, 140) : '📷 Sent a photo', link: `tin/${cid}` });
 }
 
 async function onLeagueUpdated(lid, before, after) {
@@ -256,4 +256,38 @@ async function sendReminders(now = new Date()) {
   return sent;
 }
 
-module.exports = { syncLeaguePlayers, onTeamUpdated, onLeagueMessage, onTeamInboxMessage, onGameCreated, onLeagueEntry, onLeagueUpdated, onKidAdded, WIN_POINTS, earnedFor, splitResult, seasonKey, awardResult, onGameUpdated, onDirectMessage, onTeamMessage, onTeamRequest, onReport, sendReminders, notify };
+// ───────── Friends, likes, comments, tags, tournaments ─────────
+// Phone alerts open the right place: friend requests, likes, comments and tags open the notifications
+// (link), and tapping the item there opens the post or profile (item).
+async function onFollowCreated(uid, other) {
+  if (uid === other || (await db().doc(`users/${other}/blocked/${uid}`).get()).exists) return;
+  const name = await nameOf(uid), back = (await db().doc(`users/${other}/following/${uid}`).get()).exists;
+  if (back) return notify([other], { type: 'friend', title: `${name} accepted your friend request`, body: 'You’re friends now. Challenge them to a game.', link: 'notifications', item: `profile/${uid}` });
+  return notify([other], { type: 'friendreq', title: `${name} sent you a friend request`, body: 'Open your notifications to accept.', link: 'notifications' });
+}
+async function onPostCreated(pid, p) {
+  const tags = (p.tags || []).filter(u => u !== p.uid).slice(0, 10);
+  if (tags.length) await notify(tags, { type: 'tag', title: `${p.name} tagged you in a post`, body: (p.caption || '').slice(0, 120), link: 'notifications', item: `post/${pid}` });
+}
+async function onPostUpdated(pid, before, after) {
+  const was = new Set(before.likedBy || []), added = (after.likedBy || []).filter(u => !was.has(u) && u !== after.uid);
+  for (const u of added.slice(0, 5)) await notify([after.uid], { type: 'like', title: `${await nameOf(u)} liked your post`, body: (after.caption || '').slice(0, 120), link: 'notifications', item: `post/${pid}` });
+}
+async function onComment(pid, c) {
+  const post = (await db().doc(`posts/${pid}`).get()).data(); if (!post) return;
+  const body = c.text ? c.text.slice(0, 140) : '📷 Photo', item = `comments/${pid}`;
+  if (post.uid !== c.uid) await notify([post.uid], { type: 'comment', title: `${c.name} commented on your post`, body, link: 'notifications', item });
+  if (c.parentId) {
+    const parent = (await db().doc(`posts/${pid}/comments/${c.parentId}`).get()).data();
+    if (parent && parent.uid !== c.uid && parent.uid !== post.uid) await notify([parent.uid], { type: 'comment', title: `${c.name} replied to your comment`, body, link: 'notifications', item });
+  }
+}
+// A new tournament: everyone in that city hears about it (up to 500 players).
+async function onLeagueCreated(lid, l) {
+  if (l.type !== 'tournament') return;
+  const q = await db().collection('users').where('city', '==', l.city).limit(500).get();
+  const to = q.docs.map(d => d.id).filter(u => u !== l.organizerUid);
+  await notify(to, { type: 'tournament', title: `New tournament near you: ${l.name}`, body: `${l.sport} · ${l.format}${l.entryFee > 0 ? ` · $${l.entryFee} entry` : ' · free to enter'}. Tap to see it.`, link: `league/${lid}` });
+}
+
+module.exports = { onFollowCreated, onPostCreated, onPostUpdated, onComment, onLeagueCreated, syncLeaguePlayers, onTeamUpdated, onLeagueMessage, onTeamInboxMessage, onGameCreated, onLeagueEntry, onLeagueUpdated, onKidAdded, WIN_POINTS, earnedFor, splitResult, seasonKey, awardResult, onGameUpdated, onDirectMessage, onTeamMessage, onTeamRequest, onReport, sendReminders, notify };

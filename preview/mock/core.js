@@ -156,6 +156,8 @@ const earnedFor = (score, won) => (won ? WIN_POINTS : 0) + Math.max(0, score | 0
 const nameOf = uid => get('users/' + uid)?.name || 'A player';
 const sideName = (g, s) => { if (g[s + 'TeamName']) return g[s + 'TeamName']; const ids = g[s] || []; if (!ids.length) return s === 'home' ? g.hostName : 'Challengers'; return nameOf(ids[0]) + (ids.length > 1 ? ` +${ids.length - 1}` : '') };
 const whenText = g => g.when.toDate().toLocaleString('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit' });
+// Server behaviour (functions/lib.js onFollowCreated): adding a friend notifies the other player.
+function mockFollow(from, to) { const back = get(`users/${to}/following/${from}`); notify([to], back ? { type: 'friend', title: `${get('users/' + from)?.name || 'A player'} accepted your friend request`, body: 'You’re friends now.', link: 'profile/' + from } : { type: 'friendreq', title: `${get('users/' + from)?.name || 'A player'} sent you a friend request`, body: 'Open your notifications to accept.', link: 'notifications' }) }
 function notify(uids, n) { [...new Set(uids)].filter(Boolean).forEach(u => put(`users/${u}/notifications/${autoId()}`, { type: n.type, title: n.title, body: n.body, link: n.link || '', read: false, at: Timestamp.now() })) }
 function splitResult(g) {
   const score = { home: g.report.home, away: g.report.away };
@@ -212,6 +214,7 @@ function trigger(path, before, after) {
   if (seg[0] === 'leagues' && seg.length === 2 && after && JSON.stringify(before?.teamIds || []) !== JSON.stringify(after.teamIds || [])) syncLeaguePlayers(seg[1]);
   if (seg[0] === 'teams' && seg.length === 2 && before && after && JSON.stringify(before.members || []) !== JSON.stringify(after.members || [])) leaguePaths().forEach(k => { if ((get(k).teamIds || []).includes(seg[1])) syncLeaguePlayers(k.split('/')[1]) });
   if (seg[0] === 'games' && seg.length === 2 && !before && after) gameCreated(path, after);
+  if (seg[0] === 'users' && seg[2] === 'following' && seg.length === 4 && !before && after && !after.at?.seconds) setTimeout(() => mockFollow(seg[1], seg[3]), 300);
   if (seg[0] === 'games' && seg.length === 2 && before && after) gameChanged(path, before, after);
   if (seg[0] === 'teams' && seg[2] === 'requests' && seg.length === 4 && !before && after) joinRequested(seg[1], seg[3], after);
   if (seg[0] === 'conversations' && seg[2] === 'messages' && !before && after) messageSent(seg[1], after);
@@ -430,11 +433,15 @@ function seed() {
   ['shootout3', 'winter7v7'].forEach(syncLeaguePlayers);
   [['marcus', 'Marcus Williams', 'North Loop is ready. What time is check-in?', 6 * H], ['you', 'Jordan Davis', 'Check-in 9:30, first game 10. Bring $20 if you haven’t paid.', 5 * H], ['devin', 'Devin Carter', 'Mueller Mob will be there 🔥', 2 * H]].forEach(([uid, name, text, ago], i) => put(`leagues/shootout3/messages/m${i}`, { uid, name, text, at: ts(now - ago) }));
   const n = (id, type, title, body, link, read, ago) => put(`users/you/notifications/${id}`, { type, title, body, link, read, at: ts(now - ago) });
+  n('nf-like', 'like', 'Marcus Williams liked your post', 'Run it back Saturday.', 'notifications', false, 20 * 60000);
+  n('nf-cm', 'comment', 'Devin Carter commented on your post', 'Saturday. You and me.', 'notifications', false, 45 * 60000);
+  n('nf-tour', 'tournament', 'New tournament near you: ATX Hoops Classic', 'Basketball · 3v3 · $20 entry. Tap to see it.', 'notifications', false, 3 * 3600000);
   n('n1', 'confirm', 'Confirm the final score', 'Devin Carter reported Devin Carter 21, Jordan Davis 18. Confirm it or dispute it.', 'game/needsconfirm', false, 20 * H);
   n('n2', 'team', 'Chris Evans wants to join Eastside Buckets', 'Open the team to approve or decline.', 'team/eastside', false, 3 * H);
   n('n3', 'final', 'Final: 15–21', 'Marcus Williams won 15–21. You earned 15 player points (15 you scored).', 'game/lostmarcus', true, 5 * D);
-  ['marcus', 'riley'].forEach(u => put(`users/you/following/${u}`, { at: ts(now - 10 * D) }));
-  ['marcus', 'tyler', 'sam'].forEach(u => put(`users/${u}/following/you`, { at: ts(now - 9 * D) })); // Marcus follows back: a friend
+  ['marcus', 'riley'].forEach(u => put(`users/you/following/${u}`, { at: ts(now - 10 * D), to: u, from: 'you' }));
+  // Marcus added you back (a friend); Tyler and Sam sent you friend requests.
+  ['marcus', 'tyler', 'sam'].forEach(u => put(`users/${u}/following/you`, { at: ts(now - 9 * D), to: 'you', from: u }));
   // ── Seasons and tournaments ──
   team('swish', 'South Austin Swish', 'Basketball', 'chris', ['chris'], 620, 4, 7);
   const yteam = (id, name, sport, age, coach, members) => put('teams/' + id, { name, sport, city: 'Austin, TX', captainUid: coach, members, rp: 0, wins: 0, losses: 0, youth: true, ageGroup: age, createdAt: ts(now - 25 * D) });

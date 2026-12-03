@@ -206,5 +206,22 @@ check('if the map is down, the old saved list is used', later.source === 'saved'
 let unknown = null; try { await V.getVenues('Atlantis, TX', { fetchElements: fake }) } catch (e) { unknown = e.code }
 check('unknown cities are refused', unknown === 'invalid-argument');
 
+console.log('— Friend requests, likes, comments, tags');
+await setDoc(doc(as('dave'), 'users/dave/following/erin'), { at: serverTimestamp(), to: 'erin', from: 'dave' });
+const fr = await waitFor(async () => (await notifs('erin')).find(n => n.type === 'friendreq'));
+check('friend request notifies the other player', !!fr && /Dave sent you a friend request/.test(fr.title) && fr.link === 'notifications', JSON.stringify(fr));
+await setDoc(doc(as('erin'), 'users/erin/following/dave'), { at: serverTimestamp(), to: 'dave', from: 'erin' });
+const acc = await waitFor(async () => (await notifs('dave')).find(n => n.type === 'friend'));
+check('accepting tells the sender, linking to the profile', !!acc && /Erin accepted/.test(acc.title) && acc.link === 'profile/erin', JSON.stringify(acc));
+await setDoc(doc(as('dave'), 'posts/pf1'), { uid: 'dave', name: 'Dave', city: 'Austin', kind: 'Highlight', caption: 'Buckets', sport: 'Basketball', art: 'ball', mediaUrl: null, mediaType: null, likedBy: [], tags: ['erin'], createdAt: serverTimestamp() });
+const tg = await waitFor(async () => (await notifs('erin')).find(n => n.type === 'tag'));
+check('tagged player is notified', !!tg && tg.link === 'post/pf1', JSON.stringify(tg));
+await updateDoc(doc(as('erin'), 'posts/pf1'), { likedBy: arrayUnion('erin') });
+const lk = await waitFor(async () => (await notifs('dave')).find(n => n.type === 'like'));
+check('a like notifies the poster', !!lk && /Erin liked your post/.test(lk.title), JSON.stringify(lk));
+await addDoc(collection(as('erin'), 'posts/pf1/comments'), { uid: 'erin', name: 'Erin', text: 'Nice', up: [], down: [], at: serverTimestamp() });
+const cm = await waitFor(async () => (await notifs('dave')).find(n => n.type === 'comment'));
+check('a comment notifies the poster, linking to the comments', !!cm && cm.link === 'comments/pf1', JSON.stringify(cm));
+
 console.log(`\n${pass} passed, ${failN} failed`);
 await env.cleanup(); process.exit(failN ? 1 : 0);

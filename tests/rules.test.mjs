@@ -20,6 +20,7 @@ await t('cannot create someone else profile', assertFails(setDoc(doc(C, 'users/z
 await t('signed-out cannot read users', assertFails(getDoc(doc(anon, 'users/alice'))));
 await t('bob reads alice', assertSucceeds(getDoc(doc(B, 'users/alice'))));
 await t('alice edits name/city', assertSucceeds(updateDoc(doc(A, 'users/alice'), { name: 'Alice Allen', city: 'Dallas' })));
+await t('alice hides her school', assertSucceeds(updateDoc(doc(A, 'users/alice'), { showSchool: false })));
 await t('alice cannot raise own rp', assertFails(updateDoc(doc(A, 'users/alice'), { rp: 9999 })));
 await t('alice cannot add wins', assertFails(updateDoc(doc(A, 'users/alice'), { wins: 50 })));
 await t('alice cannot edit bob', assertFails(updateDoc(doc(A, 'users/bob'), { name: 'Hacked' })));
@@ -45,6 +46,12 @@ await t('tournament interest', assertSucceeds(updateDoc(doc(A, 'users/alice'), {
 await updateDoc(doc(A, 'users/alice'), { city: 'Austin' });
 await t('alice follows bob', assertSucceeds(setDoc(doc(A, 'users/alice/following/bob'), { at: serverTimestamp() })));
 await t('alice cannot make bob follow', assertFails(setDoc(doc(A, 'users/bob/following/alice'), { at: serverTimestamp() })));
+await t('alice adds bob as a friend', assertSucceeds(setDoc(doc(A, 'users/alice/following/bob'), { at: serverTimestamp(), to: 'bob', from: 'alice' })));
+await t('friend request with the wrong "to" refused', assertFails(setDoc(doc(A, 'users/alice/following/carol'), { at: serverTimestamp(), to: 'dave', from: 'alice' })));
+await t('anyone signed in can see who added them', assertSucceeds(getDocs(query(collectionGroup(B, 'following'), where('to', '==', 'bob')))));
+await t('bob can turn down alice’s friend request', assertSucceeds(deleteDoc(doc(B, 'users/alice/following/bob'))));
+await t('carol cannot remove alice’s friend request to bob', assertFails(deleteDoc(doc(C, 'users/alice/following/bob'))));
+await setDoc(doc(A, 'users/alice/following/bob'), { at: serverTimestamp(), to: 'bob', from: 'alice' });
 await t('workout claim', assertSucceeds(setDoc(doc(A, 'users/alice/workouts/2026-11-16_handles'), { challenge: 'handles', week: '2026-11-16', fp: 75, at: serverTimestamp() })));
 await t('same workout twice refused', assertFails(setDoc(doc(A, 'users/alice/workouts/2026-11-16_handles'), { challenge: 'handles', week: '2026-11-16', fp: 75, at: serverTimestamp() })));
 await t('inflated fp refused', assertFails(setDoc(doc(A, 'users/alice/workouts/2026-11-16_footwork'), { challenge: 'footwork', week: '2026-11-16', fp: 5000, at: serverTimestamp() })));
@@ -209,6 +216,8 @@ const post = { uid: 'alice', name: 'Alice', city: 'Austin', kind: 'Highlight', c
 await t('alice posts', assertSucceeds(setDoc(doc(A, 'posts/p1'), post)));
 await t('post as someone else refused', assertFails(setDoc(doc(B, 'posts/p2'), post)));
 await t('post with fake likes refused', assertFails(setDoc(doc(A, 'posts/p3'), { ...post, likedBy: ['x', 'y'] })));
+await t('alice posts and tags bob', assertSucceeds(setDoc(doc(A, 'posts/ptag'), { ...post, tags: ['bob'] })));
+await t('too many tags refused', assertFails(setDoc(doc(A, 'posts/ptag2'), { ...post, tags: ['a','b','c','d','e','f','g','h','i','j','k'] })));
 await t('bob likes', assertSucceeds(updateDoc(doc(B, 'posts/p1'), { likedBy: arrayUnion('bob') })));
 await t('bob cannot add fake likes', assertFails(updateDoc(doc(B, 'posts/p1'), { likedBy: ['bob', 'x', 'y'] })));
 await t('bob cannot edit caption', assertFails(updateDoc(doc(B, 'posts/p1'), { caption: 'pwned' })));

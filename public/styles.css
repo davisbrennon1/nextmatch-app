@@ -987,6 +987,20 @@ body.in-chat .wrap{padding:0;max-width:none}
 .cm-replying{font-size:13px;color:var(--muted);padding:0 6px 6px;display:flex;gap:6px;align-items:center}.cm-replying button{margin-left:auto;color:var(--muted)}
 .cm-att{position:relative;width:max-content;margin:0 6px 8px}.cm-att img{height:72px;border-radius:12px;display:block}
 .cm-att button{position:absolute;top:-6px;right:-6px;width:22px;height:22px;border-radius:50%;background:var(--ink);color:var(--bg);font-size:11px}
+/* Friend requests in notifications, tags in posts, hide-school switch */
+.nf-reqs{margin-bottom:14px;padding:12px;border-radius:16px;background:color-mix(in srgb,var(--brand) 8%,var(--surface))}
+.nf-reqs .fr-row{grid-template-columns:minmax(0,1fr) auto auto}
+.pf-fc{font:inherit;color:inherit}
+.em-toggle{display:flex;align-items:center;gap:10px;margin-top:12px;font-size:14px;font-weight:600}
+.em-toggle input{width:auto;accent-color:var(--brand)}
+.post-with{font-size:13px;color:var(--muted)}.post-with button{font-weight:700;color:var(--ink);display:inline}
+.np-tags{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.np-tag{display:inline-flex;align-items:center;gap:6px;padding:4px 6px 4px 4px;border-radius:999px;background:var(--surface-2);font-size:13px;font-weight:700}
+.np-tag button{color:var(--muted);font-size:11px}
+.np-tagpick{position:fixed;inset:0;z-index:97;background:#0008;display:grid;place-items:end center}
+.np-tagpick-in{width:min(560px,100%);max-height:75vh;overflow:auto;background:var(--surface);border-radius:20px 20px 0 0;padding:18px 18px calc(18px + env(safe-area-inset-bottom,0px))}
+.np-tagrow{display:flex;align-items:center;gap:12px;padding:8px 0;border-bottom:1px solid var(--line);font-weight:700}
+.np-tagrow input{margin-left:auto;width:22px;height:22px;accent-color:var(--brand)}
 /* Friends page (＋ menu) */
 .fr-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
 .fr-who{display:flex;align-items:center;gap:12px;min-width:0;text-align:left}

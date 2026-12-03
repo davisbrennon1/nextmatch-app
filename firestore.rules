@@ -47,6 +47,11 @@ service cloud.firestore {
     }
     function ageGroups() { return ['6U', '8U', '10U', '12U', '14U', 'High school']; }
 
+    // Who added you as a friend (searched across everyone's lists by "to").
+    match /{path=**}/following/{other} {
+      allow read: if signedIn();
+    }
+
     // ───────── Players ─────────
     match /users/{uid} {
       allow read: if signedIn();
@@ -59,7 +64,8 @@ service cloud.firestore {
         && data().adult == true
         && schoolOk();
       allow update: if isMe(uid)
-        && changedOnly(['name', 'city', 'sports', 'school', 'tournamentInterest', 'photo', 'bio', 'schoolName', 'position', 'heightIn', 'weightLb', 'pinnedChats', 'mutedChats', 'hiddenChats', 'lastActive'])
+        && changedOnly(['name', 'city', 'sports', 'school', 'tournamentInterest', 'photo', 'bio', 'schoolName', 'position', 'heightIn', 'weightLb', 'pinnedChats', 'mutedChats', 'hiddenChats', 'lastActive', 'showSchool'])
+        && (!('showSchool' in data()) || data().showSchool is bool)
         // "On the app now": only ever the current time.
         && (!data().diff(resource.data).affectedKeys().hasAny(['lastActive']) || data().lastActive == request.time)
         && schoolOk() && aboutOk()
@@ -68,10 +74,14 @@ service cloud.firestore {
         && data().sports is list && data().sports.size() <= 2
         && data().get('tournamentInterest', []).size() <= 10;
 
+      // Friends: "Add friend" saves who you added (to) and who you are (from). When both have added each other,
+      // you're friends. The person you added can turn the request down (delete it).
       match /following/{other} {
         allow read: if signedIn();
-        allow create: if isMe(uid) && other != uid;
-        allow delete: if isMe(uid);
+        allow create, update: if isMe(uid) && other != uid
+          && data().keys().hasOnly(['at', 'to', 'from'])
+          && data().get('to', other) == other && data().get('from', uid) == uid;
+        allow delete: if isMe(uid) || other == me();
       }
       match /blocked/{other} {
         allow read, delete: if isMe(uid);
@@ -398,7 +408,9 @@ service cloud.firestore {
     match /posts/{pid} {
       allow read: if signedIn();
       allow create: if signedIn()
-        && data().keys().hasOnly(['uid', 'name', 'city', 'kind', 'caption', 'sport', 'art', 'mediaUrl', 'mediaType', 'likedBy', 'createdAt'])
+        && data().keys().hasOnly(['uid', 'name', 'city', 'kind', 'caption', 'sport', 'art', 'mediaUrl', 'mediaType', 'likedBy', 'tags', 'createdAt'])
+        // Friends tagged in the post (up to 10 players).
+        && (!('tags' in data()) || (data().tags is list && data().tags.size() <= 10))
         && data().uid == me()
         && data().kind in ['Highlight', 'Training']
         // A photo saved with the post (shrunk on the phone), or a photo/video in the app's own file storage.
