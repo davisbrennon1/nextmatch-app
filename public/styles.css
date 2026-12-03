@@ -998,7 +998,9 @@ body.in-chat .wrap{padding:0;max-width:none}
 /* Swiping into Messages from the right edge */
 #view.slide-in{animation:slideIn .28s cubic-bezier(.22,.9,.24,1)}
 @keyframes slideIn{from{transform:translateX(40%);opacity:.3}to{transform:none;opacity:1}}
-@media (prefers-reduced-motion: reduce){#view.slide-in{animation:none}}
+#view.slide-back{animation:slideBack .28s cubic-bezier(.22,.9,.24,1)}
+@keyframes slideBack{from{transform:translateX(-40%);opacity:.3}to{transform:none;opacity:1}}
+@media (prefers-reduced-motion: reduce){#view.slide-in,#view.slide-back{animation:none}}
 /* App theme picker */
 .lk-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
 .lk{display:grid;gap:6px;justify-items:center;text-align:center;padding:6px;border-radius:16px;border:2px solid transparent}

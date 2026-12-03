@@ -562,6 +562,8 @@ function closeSheet() {
 }
 document.addEventListener('keydown', e => { if (e.key === 'Escape') { if ($('#sb')) closeSheet(); else if (document.querySelector('.rc-panel')) closeReelComments(); else if ($('.reels')) closeOverlay() } });
 function go(tab, opts = {}) {
+  // Remember where you came from, so a swipe back out of Messages returns there.
+  if (tab === 'messages' && !['messages', 'chat'].includes(S.tab)) S.backTo = { tab: S.tab, profile: S.profile, team: S.team, league: S.league, play: S.play };
   S.tab = tab; Object.assign(S, opts); showBar(); closeCreate();
   if (tab !== 'chat') { threadSub?.(); threadSub = null; S.chat = null }
   if (tab !== 'messages' && tab !== 'chat') watchPresence([])
@@ -2484,20 +2486,29 @@ async function openFriends() {
   draw();
 }
 
-/* ================= Swipe from the right edge into Messages ================= */
-// On a phone, start a swipe at the right edge of the screen and pull left: Messages slides in.
+/* ================= Edge swipes: into Messages and back out ================= */
+// On a phone: start at the right edge and pull left, and Messages slides in. In Messages, start at the left
+// edge and pull right to go back to the page you were on; in a chat, the same swipe goes back to Messages.
 (() => {
   let st = null;
+  const slide = cls => { const v = $('#view'); if (!v) return; v.classList.remove('slide-in', 'slide-back'); void v.offsetWidth; v.classList.add(cls) };
   addEventListener('touchstart', e => {
     const t = e.touches[0]; st = null;
-    if (e.touches.length !== 1 || t.clientX < innerWidth - 28 || innerWidth >= 960) return;
-    if (!S.uid || ['messages', 'chat'].includes(S.tab) || $('#sb') || $('#overlay')?.children.length || document.querySelector('.cam,.ed,#fab')) return;
-    st = { x: t.clientX, y: t.clientY, t: Date.now() };
+    if (e.touches.length !== 1 || innerWidth >= 960 || !S.uid || $('#sb') || $('#overlay')?.children.length || document.querySelector('.cam,.ed,#fab')) return;
+    const inMsgs = ['messages', 'chat'].includes(S.tab);
+    if (!inMsgs && t.clientX >= innerWidth - 28) st = { dir: 'in', x: t.clientX, y: t.clientY };
+    else if (inMsgs && t.clientX <= 32) st = { dir: 'back', x: t.clientX, y: t.clientY };
   }, { passive: true });
   addEventListener('touchmove', e => {
     if (!st) return; const t = e.touches[0], dx = t.clientX - st.x, dy = t.clientY - st.y;
     if (Math.abs(dy) > 50 && Math.abs(dy) > Math.abs(dx)) { st = null; return }
-    if (dx < -70) { st = null; S.thread = null; go('messages'); const v = $('#view'); v?.classList.remove('slide-in'); void v?.offsetWidth; v?.classList.add('slide-in') }
+    if (st.dir === 'in' && dx < -70) { st = null; S.thread = null; go('messages'); slide('slide-in') }
+    else if (st.dir === 'back' && dx > 70) {
+      st = null;
+      if (S.tab === 'chat') go('messages');
+      else { const b = S.backTo || { tab: 'today' }, o = {}; ['profile', 'team', 'league', 'play'].forEach(k => { if (b[k] !== undefined) o[k] = b[k] }); go(b.tab || 'today', o) }
+      slide('slide-back');
+    }
   }, { passive: true });
   addEventListener('touchend', () => { st = null }, { passive: true });
 })();
