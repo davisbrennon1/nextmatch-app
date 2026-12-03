@@ -1129,3 +1129,36 @@ html.vgap:has(#gate:not([hidden])){background:#8fd2f5}
 html.vgap:has(.cam),html.vgap:has(.ed),html.vgap:has(.reels){background:#000}
 html.vgap .app{padding-bottom:94px}
 @media (max-width:959px){html.vgap .tabbar{bottom:12px}}
+
+/* ───────── Polish pass ─────────
+   Fewer type styles: small labels use the regular font (not typewriter), game names read in normal
+   capitals on one line, icons instead of emoji, quieter snow, and tidier rows. */
+:root,:root[data-theme]{--mono:var(--body)}
+.label{font:700 11px var(--body);letter-spacing:.08em}
+.game h3,.chal h3{font:700 15px/1.3 var(--body);text-transform:none;letter-spacing:0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.post-head .more{margin-left:auto}
+.game .sub{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.post .cap.solo{font-size:18px;line-height:1.45;padding-bottom:6px}
+.kind{font:700 10px var(--body);letter-spacing:.06em}
+/* Icons inside text and buttons */
+.btn svg,.league-badge svg,.label svg,.prize svg,.league-link svg,.chat-pin svg,.bub svg{width:1.1em;height:1.1em;vertical-align:-.18em;flex:none}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px}
+.nicon svg{width:18px;height:18px}
+.tour-av svg{width:26px;height:26px;color:var(--gold)}
+.chat-pin{color:var(--muted)}
+/* Notifications: unread dot sits at the right edge instead of wrapping onto its own line */
+.notif{position:relative;padding-right:18px}
+.notif.new strong::after{content:none}
+.notif.new::after{content:"";position:absolute;right:2px;top:20px;width:8px;height:8px;border-radius:50%;background:var(--brand)}
+/* Friends rows: names and details stop before the buttons */
+.fr-who>span:last-child{min-width:0;overflow:hidden}
+/* Profile: the title tag sits top-left on the cover, clear of the profile picture */
+.pf-cover .pf-tier{left:12px;right:auto;top:12px;bottom:auto}
+/* "‹ Back" at the top of profiles, teams and tournaments: a small pill instead of a web link */
+.back-btn{display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 14px 0 11px;margin-bottom:12px;border-radius:999px;background:var(--surface);border:1px solid var(--line);font:700 14px var(--body);color:var(--ink)}
+/* Snow stays faint and fades out below the top of the screen */
+.snow{opacity:.55;-webkit-mask-image:linear-gradient(#000,#000 25%,transparent 65%);mask-image:linear-gradient(#000,#000 25%,transparent 65%)}
+/* Tables: column headings stay on one line */
+th{white-space:nowrap}
+.getting-started h3{font:800 17px var(--body);text-transform:none;margin-bottom:6px}
+.getting-started p{font-size:14px;color:var(--muted);margin:0}

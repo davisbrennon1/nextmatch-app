@@ -50,7 +50,7 @@
 .nicon{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;background:var(--surface-2);font-weight:800;color:var(--brand)}
 .notif small{display:block;font-size:13px;color:var(--muted);margin-top:2px}
 .notif small.when{font:600 11px var(--mono);margin-top:4px}
-.notif.new strong::after{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--brand);margin-left:8px;vertical-align:middle}
+.notif.new strong::after{content:none}
 .push-banner{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:12px 0;padding:12px 14px;border-radius:12px;background:var(--surface-2);font-size:14px}
 .team-chat{padding:0;overflow:hidden}
 .team-chat .bubbles{max-height:420px;min-height:220px}
