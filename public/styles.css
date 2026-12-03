@@ -1176,5 +1176,5 @@ th{white-space:nowrap}
 .lc-meta{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;color:var(--muted)}
 .lc-meta .prize{display:inline-flex;align-items:center;gap:4px;color:var(--gold);font-weight:700}.lc-meta svg{width:13px;height:13px}
 .lc-in{justify-self:start;font:700 12px var(--body);color:var(--brand);background:color-mix(in srgb,var(--brand) 10%,transparent);padding:4px 10px;border-radius:999px}
-.map-box.zoomed-out::after{content:"Zoom in to see parks and courts";position:absolute;left:50%;top:12px;transform:translateX(-50%);z-index:500;background:var(--ink);color:var(--bg);font:700 12px var(--body);padding:6px 12px;border-radius:999px;pointer-events:none}
+.map-box.zoomed-out::after{content:"Zoom in to see the gray parks and courts";position:absolute;left:50%;top:12px;transform:translateX(-50%);z-index:500;background:var(--ink);color:var(--bg);font:700 12px var(--body);padding:6px 12px;border-radius:999px;pointer-events:none}
 .map-box{position:relative}

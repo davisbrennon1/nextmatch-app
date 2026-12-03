@@ -1162,6 +1162,8 @@ async function mountMap() {
   } else { mount.replaceChildren(MAP.el); if (MAP.city !== myCity()) { MAP.city = myCity(); MAP.venues = []; MAP.map.setView(await cityCenter(), 12); loadVenues(myCity()).then(v => { MAP.venues = v; if (S.tab === 'map') render() }).catch(() => { }) } }
   MAP.map.invalidateSize();
   if (!MAP.nearBound) { MAP.nearBound = true; MAP.map.on('moveend', () => loadNearby()) }
+  // Every court and field a player has confirmed, anywhere in the U.S. (loaded once).
+  if (!NEAR.allLoaded) { NEAR.allLoaded = true; getDocs(query(collection(db, 'places'), limit(2000))).then(r => { NEAR.places.push(...r.docs.map(d => ({ id: d.id, ...d.data() }))); if (S.tab === 'map') drawPins() }).catch(e => { NEAR.allLoaded = false; console.error(e) }) }
   drawPins(); loadNearby();
 }
 function drawPins() {
