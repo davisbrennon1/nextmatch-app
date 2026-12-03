@@ -306,7 +306,7 @@ body.sp-open{overflow:hidden}
 /* ---------- Sheet ---------- */
 .sheet-back{position:fixed;inset:0;z-index:60;background:#000a;display:flex;align-items:flex-end;justify-content:center}
 .sheet{background:var(--surface);width:100%;max-width:560px;max-height:90vh;overflow:auto;border-radius:22px 22px 0 0;padding:10px 20px calc(24px + env(safe-area-inset-bottom,0px));padding-left:max(20px,env(safe-area-inset-left,0px));padding-right:max(20px,env(safe-area-inset-right,0px))}
-.sheet .grab{width:40px;height:5px;border-radius:3px;background:var(--line);margin:0 auto 16px}
+.sheet .grab{width:40px;height:5px;border-radius:3px;background:var(--line);margin:0 auto 16px;box-shadow:0 0 0 14px transparent;touch-action:none}
 .sheet h2{font-size:30px;margin-bottom:6px}
 .sheet .actions{display:flex;gap:10px;justify-content:flex-end;margin-top:20px;flex-wrap:wrap}
 @media (min-width:640px){.sheet-back{align-items:center}.sheet{border-radius:20px;padding-bottom:24px}.sheet .grab{display:none}}
@@ -999,6 +999,7 @@ body.in-chat .wrap{padding:0;max-width:none}
 .np-tag button{color:var(--muted);font-size:11px}
 .np-tagpick{position:fixed;inset:0;z-index:97;background:#0008;display:grid;place-items:end center}
 .np-tagpick-in{width:min(560px,100%);max-height:75vh;overflow:auto;background:var(--surface);border-radius:20px 20px 0 0;padding:18px 18px calc(18px + env(safe-area-inset-bottom,0px))}
+.np-grab{width:40px;height:5px;border-radius:3px;background:var(--line);margin:-6px auto 12px}
 .np-tagrow{display:flex;align-items:center;gap:12px;padding:8px 0;border-bottom:1px solid var(--line);font-weight:700}
 .np-tagrow input{margin-left:auto;width:22px;height:22px;accent-color:var(--brand)}
 /* Friends page (＋ menu) */

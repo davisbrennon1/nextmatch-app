@@ -559,7 +559,24 @@ function subscribeCity() {
 /* ================= Rendering ================= */
 let raf = 0;
 function renderSoon() { cancelAnimationFrame(raf); raf = requestAnimationFrame(render) }
-function sheet(html, kind = '') { $('#overlay').innerHTML = `<div class="sheet-back" id="sb" role="dialog" aria-modal="true" data-kind="${kind}"><div class="sheet"><div class="grab"></div><div id="sheetbody">${html}</div></div></div>`; $('#sb').onclick = e => { if (e.target.id === 'sb') closeSheet() }; setTimeout(() => $('#sb .sheet')?.querySelector('input,select,textarea,button')?.focus(), 30) }
+function sheet(html, kind = '') { $('#overlay').innerHTML = `<div class="sheet-back" id="sb" role="dialog" aria-modal="true" data-kind="${kind}"><div class="sheet"><div class="grab"></div><div id="sheetbody">${html}</div></div></div>`; $('#sb').onclick = e => { if (e.target.id === 'sb') closeSheet() }; if (kind !== 'postgame') swipeDown($('#sb .sheet'), closeSheet); setTimeout(() => $('#sb .sheet')?.querySelector('input,select,textarea,button')?.focus(), 30) }
+// Pop-ups that slide up from the bottom can be swiped back down: drag from the handle, or from anywhere
+// in the pop-up when it's scrolled to the top. Let go past about a third (or flick down) and it closes.
+function swipeDown(el, close) {
+  if (!el) return; let y0 = null, t0 = 0, dy = 0, dragging = false;
+  el.addEventListener('touchstart', e => { if (e.touches.length !== 1 || matchMedia('(min-width:640px)').matches) return; const onGrab = !!e.target.closest('.grab,.np-grab,.rc-grab'); if (!onGrab && el.scrollTop > 0) return; if (e.target.closest('input[type=range],.chat-swipe,.cal-strip,.lk-grid,.np-themes,.ed-row')) return; y0 = e.touches[0].clientY; t0 = Date.now(); dy = 0; dragging = false }, { passive: true });
+  el.addEventListener('touchmove', e => {
+    if (y0 === null) return; dy = e.touches[0].clientY - y0;
+    if (!dragging) { if (dy > 8 && el.scrollTop <= 0) { dragging = true; el.style.transition = 'none' } else if (dy < 0) { y0 = null; return } else return }
+    e.preventDefault(); el.style.transform = `translateY(${Math.max(0, dy)}px)`;
+  }, { passive: false });
+  const end = () => {
+    if (y0 === null) return; y0 = null; if (!dragging) return; dragging = false; el.style.transition = '';
+    const fast = dy / Math.max(1, Date.now() - t0) > 0.6;
+    if (dy > el.offsetHeight / 3 || (fast && dy > 40)) { el.style.transform = `translateY(${el.offsetHeight}px)`; setTimeout(close, 180) } else el.style.transform = '';
+  };
+  el.addEventListener('touchend', end); el.addEventListener('touchcancel', end);
+}
 function closeSheet() {
   commentSub?.(); commentSub = null; sheetSub?.(); sheetSub = null; S.sheetGame = null;
   // Let the sheet slide back down before removing it. The ids come off right away so the rest of the app sees it as closed.
@@ -1955,10 +1972,10 @@ function newPost(kind = 'Highlight', prefill = '', file0 = null, result = null) 
   $('#np-tag').onclick = () => {
     const list = myFriends(); if (!list.length) return toast('Add friends first. Then you can tag them.');
     const box = document.createElement('div'); box.className = 'np-tagpick';
-    box.innerHTML = `<div class="np-tagpick-in"><div class="pg-h">Tag friends</div>${list.map(u => `<label class="np-tagrow">${avatar(nameOf(u), 'sm', photoOf(u))}<span>${esc(nameOf(u))}</span><input type="checkbox" value="${u}" ${tags.has(u) ? 'checked' : ''}></label>`).join('')}<button type="button" class="btn btn-primary" style="width:100%;margin-top:10px">Done</button></div>`;
+    box.innerHTML = `<div class="np-tagpick-in"><div class="np-grab"></div><div class="pg-h">Tag friends</div>${list.map(u => `<label class="np-tagrow">${avatar(nameOf(u), 'sm', photoOf(u))}<span>${esc(nameOf(u))}</span><input type="checkbox" value="${u}" ${tags.has(u) ? 'checked' : ''}></label>`).join('')}<button type="button" class="btn btn-primary" style="width:100%;margin-top:10px">Done</button></div>`;
     box.querySelector('.btn').onclick = () => { tags.clear(); box.querySelectorAll('input:checked').forEach(i => tags.size < 10 && tags.add(i.value)); box.remove(); drawTags() };
     box.onclick = e => { if (e.target === box) box.remove() };
-    document.body.appendChild(box);
+    document.body.appendChild(box); swipeDown(box.querySelector('.np-tagpick-in'), () => box.remove());
   };
   $('#np-lib').onclick = () => pickFile('image/*,video/*', false, f => openEditor(f, setMedia));
   if (file0) setMedia(file0); // e.g. the result picture after a game
@@ -2425,7 +2442,7 @@ function openComments(pid, owner, reel = false) {
     grab.addEventListener('pointerdown', e => { y0 = e.clientY; grab.setPointerCapture?.(e.pointerId); sh.style.transition = 'none' });
     grab.addEventListener('pointermove', e => { if (y0 !== null) sh.style.transform = `translateY(${Math.max(0, e.clientY - y0)}px)` });
     const end = e => { if (y0 === null) return; const dy = e.clientY - y0; y0 = null; sh.style.transition = ''; sh.style.transform = ''; if (dy > 90) closeReelComments() };
-    grab.addEventListener('pointerup', end); grab.addEventListener('pointercancel', end);
+    grab.addEventListener('pointerup', end); grab.addEventListener('pointercancel', end); swipeDown(sh, closeReelComments);
   } else sheet(html, 'postgame');
   CM.open = true;
   commentSub = onSnapshot(query(collection(db, 'posts', pid, 'comments'), orderBy('at'), limit(300)), q => { CM.list = q.docs.map(d => ({ id: d.id, ...d.data() })).filter(c => ok(c.uid)); ensureUsers(CM.list.map(c => c.uid)); drawComments() }, e => { console.error(e); const el = $('#clist'); if (el) el.innerHTML = '<p class="muted">Couldn’t load comments.</p>' });
