@@ -268,11 +268,12 @@ function applyLook(id) {
 const currentLook = () => { try { return localStorage.getItem('nm-look') || 'winter' } catch { return 'winter' } };
 applyLook(currentLook());
 // Picker: every look as a little preview card, grouped. Tapping one switches the app right away.
+const lookMini = t => { const tk = t.ticket || 'linear-gradient(135deg,#0d5a92,#2b8fd2 60%,#5ab8ec)', bgc = t.bg || 'radial-gradient(400px 200px at 50% -60px,#d6ecfa,transparent 70%),#f2f8fc'; return `<span class="lk-mini" style="background:${bgc}"><i class="lk-top" style="background:${t.top}"></i><i class="lk-tk" style="background:${tk}"></i><i class="lk-card" style="background:${(t.v || '').match(/--surface:([^;]+)/)?.[1] || '#fff'}"></i><i class="lk-tab" style="background:${t.tab || '#fff'}"><b style="background:${t.sw[1]}"></b></i></span>` };
 function openThemes() {
   const cur = currentLook(), mini = t => { const tk = t.ticket || 'linear-gradient(135deg,#0d5a92,#2b8fd2 60%,#5ab8ec)', bgc = t.bg || 'radial-gradient(400px 200px at 50% -60px,#d6ecfa,transparent 70%),#f2f8fc'; return `<span class="lk-mini" style="background:${bgc}"><i class="lk-top" style="background:${t.top}"></i><i class="lk-tk" style="background:${tk}"></i><i class="lk-card" style="background:${(t.v || '').match(/--surface:([^;]+)/)?.[1] || '#fff'}"></i><i class="lk-tab" style="background:${t.tab || '#fff'}"><b style="background:${t.sw[1]}"></b></i></span>` };
   const group = g => `<div class="pg-h" style="margin-top:16px">${g}</div><div class="lk-grid">${LOOKS.filter(t => t.group === g).map(t => `<button class="lk ${t.id === cur ? 'on' : ''}" aria-pressed="${t.id === cur}" data-look="${t.id}">${mini(t)}<span class="lk-name">${t.id === cur ? '✓ ' : ''}${esc(t.name)}</span></button>`).join('')}</div>`;
   sheet(`<div class="pg-top"><button type="button" class="sp-back" aria-label="Back" onclick="openSettings()">‹</button><div><div class="label">Settings</div><h2>App theme</h2></div></div><p class="pg-sub">Pick how NextMatch looks on this phone. It changes right away, and you can switch any time.</p>${['Colors', 'Styles', 'Gaming'].map(group).join('')}<div style="height:30px"></div>`, 'postgame');
-  $('#sheetbody').onclick = e => { const b = e.target.closest('[data-look]'); if (!b) return; applyLook(b.dataset.look); render(); openThemes(); toast(LOOKS.find(x => x.id === b.dataset.look).name + ' is on.') };
+  $('#sheetbody').onclick = e => { const b = e.target.closest('button[data-look]'); if (!b) return; applyLook(b.dataset.look); render(); openThemes(); toast(LOOKS.find(x => x.id === b.dataset.look).name + ' is on.') };
 }
 /* Falling snow behind the app and on the sign-in screen (FEATURES.winter). */
 function addSnow(parent, n) {
@@ -411,7 +412,7 @@ const first = () => myName().split(' ')[0];
 const fail = what => err => { console.error(what, err); toast(err?.code === 'failed-precondition' ? `The ${what} list is still being set up. Try again in a few minutes.` : `Couldn’t load ${what}. Check your connection and refresh.`) };
 
 /* ================= Sign in / sign up ================= */
-let gateMode = 'signin', gateEmail = ls.get('lastEmail', '');
+let gateEmail = ls.get('lastEmail', ''), gateMode = gateEmail ? 'signin' : 'welcome';
 const AUTH_ERRORS = {
   'auth/email-already-in-use': 'That email already has an account. Sign in instead.',
   'auth/invalid-credential': 'That email and password don’t match. Try again or reset your password.',
@@ -431,10 +432,10 @@ const AUTH_ERRORS = {
 const authMsg = e => AUTH_ERRORS[e?.code] || 'Something went wrong. Please try again.';
 function showGate(html) { $('#app').hidden = true; $('#tabbar').hidden = true; $('#gate').hidden = false; $('#gatebody').innerHTML = html }
 function renderGate(msg = '', ok = false) {
-  const m = gateMode;
-  const title = m === 'signup' ? 'Find a game <span>tonight.</span>' : m === 'reset' ? 'Reset your <span>password.</span>' : 'Welcome <span>back.</span>';
-  const sub = m === 'signup' ? 'Pickup basketball and flag football across Texas. Make a free account to join games, post highlights and climb your city.' : m === 'reset' ? 'Enter your account email. We’ll send you a link to set a new password.' : 'Sign in to see who’s playing near you.';
-  showGate(`<div class="wordmark">NextMatch<small>Sports &amp; Fitness</small></div><h1>${title}</h1><p>${sub}</p>
+  const m = gateMode; if (m === 'welcome') return welcomeScreen();
+  const title = m === 'signup' ? 'Create your <span>account.</span>' : m === 'reset' ? 'Reset your <span>password.</span>' : 'Welcome <span>back.</span>';
+  const sub = m === 'signup' ? 'Free. Takes about a minute.' : m === 'reset' ? 'Enter your account email. We’ll send you a link to set a new password.' : 'Sign in to see who’s playing near you.';
+  showGate(`<button type="button" class="ob-back ob-back-gate" data-mode="${m === 'reset' ? 'signin' : 'welcome'}" aria-label="Back">‹</button><div class="wordmark">NextMatch<small>Sports &amp; Fitness</small></div><h1>${title}</h1><p>${sub}</p>
   ${m !== 'reset' ? `<div class="auth-sso">${FEATURES.google ? `<button type="button" class="sso sso-google" data-sso="google">${GOOGLE_G}Continue with Google</button>` : ''}${FEATURES.apple ? `<button type="button" class="sso sso-apple" data-sso="apple">${APPLE}Continue with Apple</button>` : ''}</div>${FEATURES.google || FEATURES.apple ? '<div class="or">OR WITH EMAIL</div>' : ''}` : ''}
   <form id="authform" novalidate>
     <label class="field" for="a-email"><span>Email</span><input id="a-email" type="email" autocomplete="email" required maxlength="120" value="${esc(gateEmail)}"></label>
@@ -443,7 +444,7 @@ function renderGate(msg = '', ok = false) {
   </form>
   ${msg ? `<div class="${ok ? 'auth-ok' : 'auth-err'}" role="alert">${esc(msg)}</div>` : ''}
   <div class="auth-links">${m === 'signin' ? '<button data-mode="signup">New here? Create an account</button><button data-mode="reset">Forgot password?</button>' : m === 'signup' ? '<button data-mode="signin">Have an account? Sign in</button>' : '<button data-mode="signin">‹ Back to sign in</button>'}</div>
-  <p class="fine">Free friends beta · Adults 18+ · Points have no cash value.</p>`);
+  <p class="fine">Adults 18+ · Points have no cash value.</p>`);
   $('#gatebody').querySelectorAll('[data-mode]').forEach(b => b.onclick = () => { gateMode = b.dataset.mode; renderGate() });
   $('#gatebody').querySelectorAll('[data-sso]').forEach(b => b.onclick = () => sso(b.dataset.sso, b));
   $('#authform').onsubmit = async e => {
@@ -472,39 +473,109 @@ async function sso(kind, btn) {
   } catch (err) { renderGate(authMsg(err)) }
 }
 
-/* First sign-in: pick a player name, city and sports. */
+/* ================= Welcome, account, and step-by-step setup ================= */
+// Signed out: a welcome screen (Create account / I already have an account), then the account screen.
+// Signed in without a player card: 6 short steps with a progress bar, one thing per screen:
+// name + picture, city, sports + positions, height (optional), app theme, alerts. Then "You're in".
+const OB = { step: 1, name: '', photo: '', city: '', sports: new Set(['Basketball']), pos: new Set(), ft: '', inch: '', lb: '', saved: false };
+const OB_STEPS = 6;
+function welcomeScreen() {
+  showGate(`<div class="ob-welcome">
+    <div class="wordmark">NextMatch<small>Sports &amp; Fitness</small></div>
+    <h1>Your next game is <span>one tap away.</span></h1>
+    <ul class="ob-points">
+      <li>${ic('swords')}<span><b>Challenge anyone</b>1v1 to 5v5 hoops, 1v1 to 7v7 flag football</span></li>
+      <li>${ic('trophy')}<span><b>Climb your city</b>Win games, earn points, go from Rookie to Legend</span></li>
+      <li>${ic('map')}<span><b>Find courts and fields</b>See who’s playing near you tonight</span></li>
+    </ul>
+    <div class="ob-actions"><button class="btn btn-primary" data-mode="signup">Create account</button><button class="btn ob-ghost" data-mode="signin">I already have an account</button></div>
+    <p class="fine">Free · Adults 18+ · Points have no cash value.</p></div>`);
+  $('#gatebody').querySelectorAll('[data-mode]').forEach(b => b.onclick = () => { gateMode = b.dataset.mode; renderGate() });
+}
+const obBar = n => `<div class="ob-top"><button type="button" class="ob-back" ${n > 1 ? '' : 'hidden'} aria-label="Back" data-ob="back">‹</button><div class="ob-bar" role="progressbar" aria-valuemin="1" aria-valuemax="${OB_STEPS}" aria-valuenow="${n}" aria-label="Step ${n} of ${OB_STEPS}"><i style="width:${n / OB_STEPS * 100}%"></i></div><span class="ob-count">${n}/${OB_STEPS}</span></div>`;
 function renderSetup(user, msg = '') {
-  // Keep what they already typed when showing an error.
-  const draft = $('#setupform') ? { name: $('#s-name').value, city: $('#s-city').value, sports: [...document.querySelectorAll('#s-sports .chip.on')].map(b => b.dataset.s), adult: $('#s-adult').checked, school: $('#s-school').value } : { name: (user.displayName || '').slice(0, 40), city: '', sports: ['Basketball'], adult: false, school: '' };
-  const picked = new Set(draft.sports);
-  showGate(`<div class="wordmark">NextMatch<small>Sports &amp; Fitness</small></div><h1>Set up your <span>player card.</span></h1><p>This is what other players see. You can change it later.</p>
-  <form id="setupform">
-    <label class="field" for="s-name"><span>Player name</span><input id="s-name" required minlength="2" maxlength="40" autocomplete="nickname" value="${esc(draft.name)}"></label>
-    <label class="field" for="s-city"><span>Home city</span></label>${cityField('s-city', draft.city)}
-    <label class="field"><span>What do you play?</span></label>
-    <div class="chips" id="s-sports">${SPORTS.map(s => `<button type="button" class="chip ${picked.has(s) ? 'on' : ''}" aria-pressed="${picked.has(s)}" data-s="${s}"><span class="dot ${sportCls(s)}"></span>${s}</button>`).join('')}</div>
-    <label class="field" for="s-school"><span>In school or out of school?</span><select id="s-school" required><option value="" disabled ${draft.school ? '' : 'selected'}>Pick one</option>${SCHOOL.map(x => `<option ${draft.school === x ? 'selected' : ''}>${x}</option>`).join('')}</select></label>
-    <label class="check" for="s-adult"><input id="s-adult" type="checkbox" required ${draft.adult ? 'checked' : ''}>I’m 18 or older and agree to play fair and respect other players.</label>
-    <button class="btn btn-primary" id="s-go">Let’s play →</button>
-  </form>${msg ? `<div class="auth-err" role="alert">${esc(msg)}</div>` : ''}
-  <div class="auth-links"><button id="s-out">Use a different account</button></div>`);
-  bindCityField('s-city');
-  $('#s-sports').querySelectorAll('.chip').forEach(b => b.onclick = () => { b.classList.toggle('on'); b.setAttribute('aria-pressed', b.classList.contains('on')) });
-  $('#s-out').onclick = () => signOut(auth);
-  $('#setupform').onsubmit = async e => {
-    e.preventDefault();
-    const name = $('#s-name').value.trim().replace(/\s+/g, ' '), sports = [...document.querySelectorAll('#s-sports .chip.on')].map(b => b.dataset.s);
-    if (name.length < 2) return renderSetup(user, 'Enter a player name with at least 2 characters.');
-    const city = await cityName($('#s-city').value).catch(() => null);
-    if (!city) return renderSetup(user, 'Pick your home city from the list. Add the state if needed, like “Springfield, IL”.');
-    if (!SCHOOL.includes($('#s-school').value)) return renderSetup(user, 'Pick whether you’re in school or out of school.');
-    if (!$('#s-adult').checked) return renderSetup(user, 'NextMatch Sports is for players 18 and older.');
-    $('#s-go').disabled = true;
-    try {
-      await setDoc(doc(db, 'users', user.uid), { name, city, sports: sports.length ? sports : ['Basketball'], school: $('#s-school').value, rp: 0, wins: 0, losses: 0, adult: true, createdAt: serverTimestamp() });
-      enterApp(user);
-    } catch (err) { console.error(err); renderSetup(user, 'Couldn’t save your profile. Check your connection and try again.') }
+  if (!OB.name && user.displayName) OB.name = user.displayName.slice(0, 40);
+  const n = OB.step, err = msg ? `<div class="auth-err" role="alert">${esc(msg)}</div>` : '';
+  const next = (label = 'Next') => `<button class="btn btn-primary ob-next" data-ob="next">${label}</button>`;
+  let body = '';
+  if (n === 1) body = `<h2 class="ob-h">What should we call you?</h2><p class="ob-sub">This is the name other players see.</p>
+    <button type="button" class="ob-photo" data-ob="photo" aria-label="Add a profile picture">${OB.photo ? `<img src="${OB.photo}" alt="">` : `${ic('camera')}<small>Add photo</small>`}</button>
+    <input id="ob-name" class="ob-input" maxlength="40" autocomplete="nickname" placeholder="Your name" value="${esc(OB.name)}">
+    ${err}${next()}`;
+  else if (n === 2) body = `<h2 class="ob-h">Where do you play?</h2><p class="ob-sub">You’ll see games, players and rankings here. You can change it any time.</p>
+    ${cityField('ob-city', OB.city)}${err}${next()}`;
+  else if (n === 3) body = `<h2 class="ob-h">What do you play?</h2><p class="ob-sub">Pick one or both.</p>
+    <div class="ob-sports">${SPORTS.map(s => `<button type="button" class="ob-sport ${sportCls(s)} ${OB.sports.has(s) ? 'on' : ''}" aria-pressed="${OB.sports.has(s)}" data-sport="${s}"><b>${s}</b><small>${s === 'Basketball' ? '1v1 to 5v5' : '1v1 to 7v7'}</small><i>${OB.sports.has(s) ? '✓' : ''}</i></button>`).join('')}</div>
+    ${OB.sports.size ? `<p class="ob-label">Positions <span>(optional)</span></p><div class="ob-bubs">${[...new Set([...SPORTS].filter(s => OB.sports.has(s)).flatMap(s => POSITIONS[s] || []))].map(x => `<button type="button" class="ob-bub ${OB.pos.has(x) ? 'on' : ''}" aria-pressed="${OB.pos.has(x)}" data-pos="${x}">${x}</button>`).join('')}</div>` : ''}
+    ${err}${next()}`;
+  else if (n === 4) body = `<h2 class="ob-h">About you</h2><p class="ob-sub">Optional. Helps players pick fair matchups.</p>
+    <p class="ob-label">Height</p><div class="ob-row"><select id="ob-ft" class="ob-input" aria-label="Feet"><option value="">— ft</option>${[4, 5, 6, 7].map(f => `<option ${String(f) === OB.ft ? 'selected' : ''}>${f}</option>`).join('')}</select><select id="ob-in" class="ob-input" aria-label="Inches"><option value="">— in</option>${[...Array(12).keys()].map(i => `<option ${String(i) === OB.inch ? 'selected' : ''}>${i}</option>`).join('')}</select></div>
+    <p class="ob-label">Weight</p><div class="ob-row"><input id="ob-lb" class="ob-input" type="number" inputmode="numeric" min="60" max="400" placeholder="lb" value="${esc(OB.lb)}"></div>
+    ${err}${next()}<button type="button" class="ob-skip" data-ob="skip">Skip</button>`;
+  else if (n === 5) body = `<h2 class="ob-h">Pick your look</h2><p class="ob-sub">Tap one to try it. You can change it later in Settings.</p>
+    <div class="lk-grid ob-looks">${LOOKS.map(t => `<button type="button" class="lk ${t.id === currentLook() ? 'on' : ''}" data-look="${t.id}">${lookMini(t)}<span class="lk-name">${esc(t.name)}</span></button>`).join('')}</div>
+    ${err}<button class="btn btn-primary ob-next" data-ob="save">Create my player card</button>
+    <p class="fine ob-agree">By continuing you confirm you’re 18 or older and agree to play fair and respect other players.</p>`;
+  else if (n === 6) body = `<h2 class="ob-h">Don’t miss a challenge</h2><p class="ob-sub">Get an alert when someone challenges you, messages you, or a game is about to start.</p>
+    <div class="ob-alert-art">${ic('bell')}</div>${err}
+    <button class="btn btn-primary ob-next" data-ob="push">Turn on alerts</button><button type="button" class="ob-skip" data-ob="done">Not now</button>`;
+  else return youreIn(user);
+  showGate(`<div class="ob">${obBar(Math.min(n, OB_STEPS))}<div class="ob-body">${body}</div></div>`);
+  const g = $('#gatebody');
+  if (n === 2) bindCityField('ob-city');
+  g.querySelector('#ob-name')?.focus();
+  g.onclick = async e => {
+    const sp = e.target.closest('[data-sport]'), po = e.target.closest('[data-pos]'), lk = e.target.closest('button[data-look]'), a = e.target.closest('[data-ob]')?.dataset.ob;
+    if (sp) { const s = sp.dataset.sport; OB.sports.has(s) ? OB.sports.delete(s) : OB.sports.add(s); return renderSetup(user) }
+    if (po) { const x = po.dataset.pos; OB.pos.has(x) ? OB.pos.delete(x) : OB.pos.add(x); po.classList.toggle('on'); return }
+    if (lk) { applyLook(lk.dataset.look); return renderSetup(user) }
+    if (!a) return;
+    if (a === 'back') { OB.step = Math.max(1, n - 1); return renderSetup(user) }
+    if (a === 'photo') { OB.name = $('#ob-name').value; return pickPhoto() }
+    if (a === 'skip') { OB.step++; return renderSetup(user) }
+    if (a === 'next') {
+      if (n === 1) { OB.name = $('#ob-name').value.trim().replace(/\s+/g, ' '); if (OB.name.length < 2) return renderSetup(user, 'Enter a name with at least 2 letters.') }
+      if (n === 2) { const c = await cityName($('#ob-city').value).catch(() => null); if (!c) { OB.city = $('#ob-city').value; return renderSetup(user, 'Pick your city from the list. Add the state if needed, like “Springfield, IL”.') } OB.city = c }
+      if (n === 3 && !OB.sports.size) return renderSetup(user, 'Pick at least one sport.');
+      if (n === 4) { OB.ft = $('#ob-ft').value; OB.inch = $('#ob-in').value; OB.lb = $('#ob-lb').value }
+      OB.step++; return renderSetup(user);
+    }
+    if (a === 'save') return saveSetup(user, e.target.closest('button'));
+    if (a === 'push') { await enablePush(true); OB.step = 7; return renderSetup(user) }
+    if (a === 'done') { OB.step = 7; return renderSetup(user) }
   };
+  async function pickPhoto() {
+    pickFile('image/*', false, async f => {
+      const cut = await cropPhoto(f, { ratio: 1, round: true, title: 'Crop profile picture' });
+      if (cut) { try { OB.photo = await encodeImage(cut, 256, { quality: 0.78, limit: 39000 }) } catch { } }
+      renderSetup(user);
+    });
+  }
+}
+async function saveSetup(user, btn) {
+  if (OB.saved) { OB.step = 6; return renderSetup(user) }
+  btn.disabled = true; btn.textContent = 'Saving…';
+  const heightIn = OB.ft ? (+OB.ft * 12 + (+OB.inch || 0)) : 0, weightLb = Math.round(+OB.lb) || 0;
+  try {
+    await setDoc(doc(db, 'users', user.uid), { name: OB.name, city: OB.city, sports: [...SPORTS].filter(s => OB.sports.has(s)), rp: 0, wins: 0, losses: 0, adult: true, createdAt: serverTimestamp() });
+    const extra = {};
+    if (OB.photo) extra.photo = OB.photo;
+    if (OB.pos.size) extra.position = [...OB.pos].join(', ');
+    if (heightIn >= 48 && heightIn <= 95) extra.heightIn = heightIn;
+    if (weightLb >= 60 && weightLb <= 400) extra.weightLb = weightLb;
+    if (Object.keys(extra).length) await updateDoc(doc(db, 'users', user.uid), extra).catch(e => console.error(e));
+    OB.saved = true; S.uid = user.uid; OB.step = 6; renderSetup(user);
+  } catch (err) { console.error(err); renderSetup(user, 'Couldn’t save your player card. Check your connection and try again.') }
+}
+// Last screen: your new Rookie card, then into the app.
+function youreIn(user) {
+  showGate(`<div class="ob ob-done"><div class="ob-body">
+    <p class="ob-kicker">You’re in</p><h2 class="ob-h">Welcome to NextMatch, ${esc(OB.name.split(' ')[0])}.</h2>
+    <section class="card season metal m-rookie ob-card"><div class="season-top"><div style="min-width:0"><div class="label">${esc(OB.city)}</div><div class="big" style="margin-top:8px">0<small>player points</small></div></div><span class="tier">★ Rookie</span></div>
+      <div class="ob-card-who">${OB.photo ? `<img src="${OB.photo}" alt="">` : `<span class="avatar">${esc(OB.name[0] || '?')}</span>`}<span><b>${esc(OB.name)}</b><small>${esc([...OB.sports].join(' · '))}${OB.pos.size ? ' · ' + esc([...OB.pos].slice(0, 2).join(', ')) : ''}</small></span></div>
+      <p class="ob-card-next">1,000 points to Contender. Win your first game to get started.</p></section>
+    <button class="btn btn-primary ob-next" data-go="play">Find a game</button><button type="button" class="ob-skip" data-go="friends">Add friends</button></div></div>`);
+  $('#gatebody').onclick = e => { const b = e.target.closest('[data-go]'); if (!b) return; const to = b.dataset.go; enterApp(user); if (to === 'play') go('play', { play: 'games' }); else setTimeout(() => openSearch('player'), 300) };
 }
 
 onAuthStateChanged(auth, async user => {
@@ -2782,7 +2853,7 @@ function pfDetails(p, me, extra = '') {
   return `<section class="card pf-card"><div class="pf-card-top"><h2>Details</h2>${me ? '<button class="link" onclick="editMe()">Edit details</button>' : ''}</div>
   ${row('⌖', `Plays in <b>${esc(p.city || '—')}</b>`)}
   ${row(ic('play'), `Plays <b>${esc((p.sports || []).join(' and ') || '—')}</b>`)}
-  ${p.showSchool === false ? (me ? row('⌂', '<span class="muted">School hidden from your profile</span>') : '') : p.schoolName ? row('⌂', `${p.school === 'In school' ? 'Goes to' : 'Plays for'} <b>${esc(p.schoolName)}</b>`) : p.school ? row('⌂', `<b>${esc(p.school)}</b>`) : ''}
+  ${p.showSchool === false ? (me ? row('⌂', '<span class="muted">School hidden from your profile</span>') : '') : p.schoolName ? row('⌂', `${p.school === 'In school' ? 'Goes to' : 'Plays for'} <b>${esc(p.schoolName)}</b>`) : ''}
   ${p.position ? row('◎', `Plays <b>${esc(p.position)}</b>`) : ''}
   ${p.heightIn || p.weightLb ? row('↕', [p.heightIn ? `<b>${heightText(p.heightIn)}</b> tall` : '', p.weightLb ? `<b>${p.weightLb} lb</b>` : ''].filter(Boolean).join(' · ')) : ''}
   ${row('★', `<b>${tierOf(p.rp || 0, p.id).name}</b> · ${(p.rp || 0).toLocaleString()} player points${rank ? ` · ${rank} in the city` : ''}`)}
@@ -2818,7 +2889,7 @@ function settingsRows() {
   return `<div class="setrow" style="margin-top:6px"><div><strong>Signed in as</strong><small>${esc(auth.currentUser?.email || 'Google or Apple account')}</small></div></div>${FEATURES.pushKey ? `<div class="setrow"><div><strong>Notifications on this device</strong><small>${pushOn ? 'On: reminders, scores and messages' : 'Game reminders, scores and messages'}</small></div>${pushOn ? '<span class="label">On</span>' : '<button class="btn btn-ghost btn-sm" onclick="enablePush()">Turn on</button>'}</div>` : ''}<div class="setrow"><div><strong>Blocked players</strong><small>${S.blocked.size ? [...S.blocked].map(u => esc(nameOf(u))).join(', ') : 'No one'}</small></div>${S.blocked.size ? '<button class="btn btn-ghost btn-sm" onclick="manageBlocked()">Manage</button>' : ''}</div><div class="setrow"><div><strong>Sign out</strong><small>You can sign back in any time</small></div><button class="btn btn-ghost btn-sm" onclick="doSignOut()">Sign out</button></div>`;
 }
 function openSettings() {
-  sheet(`<h2>Settings</h2><div style="margin-top:10px"><div class="setrow"><div><strong>Profile</strong><small>${esc(S.me.name)} · ${esc((S.me.sports || []).join(' · '))}${S.me.school ? ' · ' + esc(S.me.school) : ''}</small></div><button class="btn btn-ghost btn-sm" onclick="editMe()">Edit</button></div><div class="setrow"><div><strong>App theme</strong><small>${esc((LOOKS.find(x => x.id === currentLook()) || LOOKS[0]).name)} · ${LOOKS.length} looks to pick from</small></div><button class="btn btn-ghost btn-sm" onclick="openThemes()">Change</button></div><div class="setrow"><div><strong>Your city</strong><small>${esc(myCity())}: the games, teams and rankings you see</small></div><button class="btn btn-ghost btn-sm" onclick="openCityPicker()">Change</button></div><div class="setrow"><div><strong>Invite friends</strong><small>Send a link to NextMatch</small></div><button class="btn btn-ghost btn-sm" onclick="share()">Share</button></div>${settingsRows()}</div><div class="actions"><button class="btn btn-primary" onclick="closeSheet()">Done</button></div>`);
+  sheet(`<h2>Settings</h2><div style="margin-top:10px"><div class="setrow"><div><strong>Profile</strong><small>${esc(S.me.name)} · ${esc((S.me.sports || []).join(' · '))}</small></div><button class="btn btn-ghost btn-sm" onclick="editMe()">Edit</button></div><div class="setrow"><div><strong>App theme</strong><small>${esc((LOOKS.find(x => x.id === currentLook()) || LOOKS[0]).name)} · ${LOOKS.length} looks to pick from</small></div><button class="btn btn-ghost btn-sm" onclick="openThemes()">Change</button></div><div class="setrow"><div><strong>Your city</strong><small>${esc(myCity())}: the games, teams and rankings you see</small></div><button class="btn btn-ghost btn-sm" onclick="openCityPicker()">Change</button></div><div class="setrow"><div><strong>Invite friends</strong><small>Send a link to NextMatch</small></div><button class="btn btn-ghost btn-sm" onclick="share()">Share</button></div>${settingsRows()}</div><div class="actions"><button class="btn btn-primary" onclick="closeSheet()">Done</button></div>`);
 }
 function manageBlocked() { ensureUsers([...S.blocked]); sheet(`<h2>Blocked players</h2>${[...S.blocked].map(u => `<div class="team-row">${avatar(nameOf(u), '', photoOf(u))}<div><strong>${esc(nameOf(u))}</strong></div><button class="btn btn-ghost btn-sm" onclick="unblock('${u}')">Unblock</button></div>`).join('') || '<p class="muted">No one.</p>'}<div class="actions"><button class="btn btn-ghost" onclick="closeSheet()">Done</button></div>`) }
 const POSITIONS = { Basketball: ['Point guard', 'Shooting guard', 'Small forward', 'Power forward', 'Center'], 'Flag football': ['Quarterback', 'Wide receiver', 'Running back', 'Center', 'Rusher', 'Linebacker', 'Cornerback', 'Safety'] };
@@ -2835,8 +2906,8 @@ function editMe() {
   <div class="pg-sec"><label class="pg-h" for="emc">City</label>${cityField('emc', myCity())}</div>
   <div class="pg-sec"><div class="pg-h">Sports</div><div class="bubs" id="emsp">${SPORTS.map(s => `<button type="button" class="bub big ${sportCls(s)} ${sp.has(s) ? 'on' : ''}" aria-pressed="${sp.has(s)}" data-s="${s}">${s}</button>`).join('')}</div></div>
   <div class="pg-sec"><div class="pg-h">Position <span class="muted" style="font-weight:500">(up to 2)</span></div><div class="bubs" id="empos">${posBubs()}</div></div>
-  <div class="pg-sec"><div class="pg-h">School</div><div class="bubs" id="emsc">${SCHOOL.map(x => `<button type="button" class="bub ${me.school === x ? 'on' : ''}" aria-pressed="${me.school === x}" data-v="${x}">${x}</button>`).join('')}</div>
-  <label class="pg-h" for="emsn" style="margin-top:12px">School or team you play for <span class="muted" style="font-weight:500">(optional)</span></label><input id="emsn" maxlength="60" placeholder="Like “Austin High” or “UT Rec League”" value="${esc(me.schoolName || '')}"><label class="em-toggle" for="emss"><input type="checkbox" id="emss" ${me.showSchool === false ? '' : 'checked'}><span>Show my school on my profile</span></label></div>
+  <div class="pg-sec"><div class="bubs" id="emsc" hidden>${SCHOOL.map(x => `<button type="button" class="bub ${me.school === x ? 'on' : ''}" aria-pressed="${me.school === x}" data-v="${x}">${x}</button>`).join('')}</div>
+  <label class="pg-h" for="emsn">School or team you play for <span class="muted" style="font-weight:500">(optional)</span></label><input id="emsn" maxlength="60" placeholder="Like “Austin High” or “UT Rec League”" value="${esc(me.schoolName || '')}"><label class="em-toggle" for="emss"><input type="checkbox" id="emss" ${me.showSchool === false ? '' : 'checked'}><span>Show my school on my profile</span></label></div>
   <div class="pg-sec"><div class="pg-h">Height and weight <span class="muted" style="font-weight:500">(optional)</span></div><div class="em-hw"><select id="emft" aria-label="Height, feet"><option value="">— ft</option>${[4, 5, 6, 7].map(f => `<option value="${f}" ${h && Math.floor(h / 12) === f ? 'selected' : ''}>${f} ft</option>`).join('')}</select><select id="emin" aria-label="Height, inches"><option value="">— in</option>${[...Array(12).keys()].map(i => `<option value="${i}" ${h && h % 12 === i ? 'selected' : ''}>${i} in</option>`).join('')}</select><label class="em-lb"><input id="emlb" type="number" inputmode="numeric" min="60" max="450" placeholder="Weight" value="${me.weightLb || ''}" aria-label="Weight in pounds"><span>lb</span></label></div></div>
   <p class="muted" style="font-size:12px;margin-top:16px">Posts you already made keep the name you used then.</p>
   <div class="pg-foot"><div class="pg-sum"><b>${esc(me.name)}</b><span>Changes show on your profile right away</span></div><button class="btn btn-primary" id="emgo">Save</button></div></form>`, 'postgame');
