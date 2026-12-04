@@ -1680,7 +1680,7 @@ async function pgClaim(id) {
   const e = PG.events.find(x => x.id === id); if (!e) return;
   if (roleOf() !== 'player' || (S.me.rp || 0) < e.min) return toast(`You need ${e.min.toLocaleString()} player points to claim a spot.`);
   if (pgFull(e)) return toast(`All ${e.cap} spots in ${e.name} are taken.`);
-  try { await setDoc(doc(db, 'pgEntries', id, 'claims', S.uid), { uid: S.uid, name: myName(), city: S.me.city || '', at: serverTimestamp() }); toast(`🎟 You’re in ${e.name}! Your golden ticket is on your profile.`); if (navigator.vibrate) navigator.vibrate(15) }
+  try { await setDoc(doc(db, 'pgEntries', id, 'claims', S.uid), { uid: S.uid, name: myName(), city: S.me.city || '', at: serverTimestamp() }); toast(`You’re in ${e.name}! Your golden ticket is on your profile.`); if (navigator.vibrate) navigator.vibrate(15) }
   catch (x) { console.error(x); toast('Couldn’t save your spot. Try again.') }
 }
 async function pgUnclaim(id) {
@@ -1718,7 +1718,7 @@ function pgChoose() {
     return `<div class="pgx ${sportCls(e.sport)}"><div class="pgx-top"><span class="pg-fmt">${e.format}</span><b>${e.name}</b></div>
     <div class="pgx-info"><span>📍 ${esc(e.city)}</span><span>🏟 ${esc(e.venue)}</span><span>📅 ${esc(e.date)}</span></div>
     <div class="pgx-spots"><span>${pgSpots(e)}</span>${e.cap ? `<span class="pg-bar spots"><i style="width:${pct.toFixed(1)}%"></i></span>` : ''}</div>
-    ${mine ? `<div class="pgx-act"><span class="pgx-in">🎟 You’re in</span><button class="link" onclick="pgUnclaim('${e.id}');closeSheet()">Give up spot</button></div>` : full ? '<button class="btn btn-ghost btn-sm" disabled>All spots taken</button>' : q ? `<button class="btn btn-primary btn-sm" onclick="pgClaim('${e.id}');closeSheet()">Claim my spot</button>` : `<button class="btn btn-ghost btn-sm" disabled>${(e.min - (S.me.rp || 0)).toLocaleString()} pts to go</button>`}</div>` };
+    ${mine ? `<div class="pgx-act"><span class="pgx-in"><i class="tk-ic"></i> You’re in</span><button class="link" onclick="pgUnclaim('${e.id}');closeSheet()">Give up spot</button></div>` : full ? '<button class="btn btn-ghost btn-sm" disabled>All spots taken</button>' : q ? `<button class="btn btn-primary btn-sm" onclick="pgClaim('${e.id}');closeSheet()">Claim my spot</button>` : `<button class="btn btn-ghost btn-sm" disabled>${(e.min - (S.me.rp || 0)).toLocaleString()} pts to go</button>`}</div>` };
   sheet(`<div class="label">${PG.name} · Free entry</div><h2 style="margin-top:6px">Choose your tournament</h2><p class="muted" style="font-size:13px;margin-top:6px">Check where and when each one is before you claim. You can give your spot back any time.</p><div class="pgx-list">${PG.events.map(row).join('')}</div>`);
 }
 const tkNo = (uid, id) => String([...(uid + id)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 9973, 7)).padStart(4, '0');
@@ -1787,7 +1787,7 @@ function pgCard() {
   const g = pgProgress(), me = { ...S.me, id: S.uid }, mine = pgEntries(me);
   const head = `<div class="sec" style="margin-top:0"><h2>Your tournament ticket</h2><button class="link" onclick="go('play',{play:'tours'})">Tournaments →</button></div>`;
   if (mine.length) return `<div class="pg-today">${head}<div class="gt-row" onclick="go('play',{play:'tours'})">${mine.map(e => goldTicket(me, e)).join('')}</div></div>`;
-  if (g.ok) return `<div class="pg-today">${head}<button class="pg-card" onclick="pgChoose()"><span class="pg-ic">🎟</span><span class="pg-ct"><span class="label">${PG.name} · You qualify</span><b>Claim your golden ticket: pick a tournament</b></span><em>›</em></button></div>`;
+  if (g.ok) return `<div class="pg-today">${head}<button class="pg-card" onclick="pgChoose()"><span class="pg-ic"><i class="tk-ic"></i></span><span class="pg-ct"><span class="label">${PG.name} · You qualify</span><b>Claim your golden ticket: pick a tournament</b></span><em>›</em></button></div>`;
   return `<div class="pg-today">${head}<div onclick="go('play',{play:'tours'})">${goldTicket(me, PG.events[0], { locked: true, left: g.left })}<span class="pg-bar gt-bar"><i style="width:${g.pct}%"></i></span><p class="muted gt-hint">Reach ${PG.min.toLocaleString()} player points for free entry into ${PG.name} cash-prize tournaments. <button class="link" onclick="event.stopPropagation();pgCelebrate(true)">See what you’ll unlock ›</button></p></div></div>`;
 }
 function pgSection() {
@@ -1797,13 +1797,13 @@ function pgSection() {
     <div class="pg-ev-where">📍 ${esc(e.city.split(',')[0])} · 📅 ${esc(e.date.replace(' announced soon', ' TBA'))}</div>
     <div class="pg-ev-spots"><span>${pgSpots(e)}</span>${e.cap ? `<span class="pg-bar spots"><i style="width:${pct.toFixed(1)}%"></i></span>` : ''}</div>
     <div class="pg-ev-req ${q ? 'ok' : ''}">${q ? '✓ You qualify · Free entry' : `Free entry at ${e.min.toLocaleString()} pts${player ? ` · ${(e.min - (S.me.rp || 0)).toLocaleString()} to go` : ''}`}</div>
-    ${!player ? '' : inn ? `<button class="btn btn-sm btn-ghost" onclick="pgUnclaim('${e.id}')">🎟 You’re in · Give up spot</button>` : q ? (full ? '<button class="btn btn-sm btn-ghost" disabled>All spots taken</button>' : `<button class="btn btn-sm btn-primary" onclick="pgClaim('${e.id}')">Claim my spot</button>`) : `<button class="btn btn-sm ${on ? 'btn-ghost' : 'btn-primary'}" onclick="interest('${e.id}')">${on ? '✓ You’re on the list' : 'Count me in'}</button>`}</div>` };
+    ${!player ? '' : inn ? `<button class="btn btn-sm btn-ghost" onclick="pgUnclaim('${e.id}')"><i class="tk-ic"></i> You’re in · Give up spot</button>` : q ? (full ? '<button class="btn btn-sm btn-ghost" disabled>All spots taken</button>' : `<button class="btn btn-sm btn-primary" onclick="pgClaim('${e.id}')">Claim my spot</button>`) : `<button class="btn btn-sm ${on ? 'btn-ghost' : 'btn-primary'}" onclick="interest('${e.id}')">${on ? '✓ You’re on the list' : 'Count me in'}</button>`}</div>` };
   return `<section class="pg-hero"><div class="label">NextMatch tournaments · Coming soon</div><h2>${PG.name}</h2><p>Earn your way in. <b>Free entry</b> for players who reach the points level. <b>Play for cash prizes.</b></p>
-    ${player ? `<div class="pg-me"><div><b>${g.ok ? 'You’re qualified 🎟' : `${g.rp.toLocaleString()} / ${PG.min.toLocaleString()} pts`}</b><small>${g.ok ? 'You get in free when entries open.' : 'Win confirmed games and Player of the week (+250) to get there.'}</small></div><span class="pg-bar big"><i style="width:${g.pct}%"></i></span></div>` : ''}</section>
+    ${player ? `<div class="pg-me"><div><b>${g.ok ? 'You’re qualified <i class="tk-ic"></i>' : `${g.rp.toLocaleString()} / ${PG.min.toLocaleString()} pts`}</b><small>${g.ok ? 'You get in free when entries open.' : 'Win confirmed games and Player of the week (+250) to get there.'}</small></div><span class="pg-bar big"><i style="width:${g.pct}%"></i></span></div>` : ''}</section>
   <div class="pg-evs">${PG.events.map(ev).join('')}</div>
   <div class="label" style="margin:20px 0 8px">The road to the top</div>
   <ol class="pg-ladder"><li><span>1</span><div><b>${PG.name}</b><small>Local tournaments all year. Reach the level, get in free.</small></div></li><li><span>2</span><div><b>${esc(myState())} Takeover</b><small>The state championship. Top ${PG.name} players and teams get invited.</small></div></li><li><span>3</span><div><b>Last One Standing</b><small>The season finale. The best of the best, one champion.</small></div></li></ol>
-  <p class="muted pg-fine">Dates, places, prizes and full rules are announced before each event. Points levels can be different for each tournament. 🎟 next to a name means that player already qualifies.</p>
+  <p class="muted pg-fine">Dates, places, prizes and full rules are announced before each event. Points levels can be different for each tournament. A golden ticket like <i class="mini-tk">Iso Kings</i> next to a name means that player has a spot in that tournament. <i class="mini-tk">Qualified</i> means they have the points but haven’t picked a tournament yet.</p>
   <div class="label" style="margin:22px 0 8px">Player-run tournaments</div>`;
 }
 function playTournaments() {

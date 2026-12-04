@@ -1606,3 +1606,11 @@ html.is-offline .topbar::after{content:"Offline · scores and messages will send
 .pga-row small { display: block; font-size: 12px; color: var(--muted) }
 .pga-r { font-size: 13px; font-weight: 700; white-space: nowrap; color: var(--muted) }
 .pga-ok { color: #b8860b }
+/* Small golden ticket icon (in place of the ticket emoji, which shows pink on phones) */
+.tk-ic{display:inline-block;width:20px;height:13px;vertical-align:-1px;border-radius:3px;font-style:normal;
+  background:radial-gradient(circle at 0 50%,transparent 3px,transparent 3px,#0000 3.5px) ,linear-gradient(135deg,#f9e08a,#d4a531 45%,#f6d675 60%,#b9871d);
+  -webkit-mask:radial-gradient(circle at 0 50%,#0000 3px,#000 3.5px) left/51% 100% no-repeat,radial-gradient(circle at 100% 50%,#0000 3px,#000 3.5px) right/51% 100% no-repeat;
+  mask:radial-gradient(circle at 0 50%,#0000 3px,#000 3.5px) left/51% 100% no-repeat,radial-gradient(circle at 100% 50%,#0000 3px,#000 3.5px) right/51% 100% no-repeat;
+  box-shadow:inset 0 0 0 1px rgba(120,80,10,.35)}
+.pg-ic .tk-ic{width:28px;height:18px}
+.pg-fine .mini-tk{margin-left:2px}
