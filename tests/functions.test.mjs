@@ -50,6 +50,7 @@ check('each winner gets 100 + their own points (114 and 107)', a.rp === 114 && a
 check('points scored are added to each player’s career total', a.scored === 14 && c.scored === 7, JSON.stringify({ a: a.scored, c: c.scored }));
 check('season totals start with this game', a.seasonRp === 114 && a.seasonWins === 1 && a.seasonLosses === 0 && /^\d{4}-(winter|spring|summer|fall)$/.test(a.seasonKey) && b.seasonRp === 17 && b.seasonLosses === 1, JSON.stringify({ a: [a.seasonKey, a.seasonRp, a.seasonWins], b: [b.seasonRp, b.seasonLosses] }));
 check('games played, win streak and weekly points are kept', a.games === 1 && a.streak === 1 && a.bestStreak === 1 && a.weekRp === 114 && /^\d{4}-\d\d-\d\d$/.test(a.weekKey) && b.streak === 0 && b.games === 1 && b.weekRp === 17, JSON.stringify({ a: [a.games, a.streak, a.weekKey, a.weekRp], b: [b.games, b.streak, b.weekRp] }));
+check('points are also kept by sport (basketball)', a.sp?.b?.rp === 114 && a.sp.b.w === 1 && a.ssp?.b?.rp === 114 && b.sp?.b?.l === 1 && !a.sp.f, JSON.stringify({ a: [a.sp, a.ssp], b: b.sp }));
 check('loser gets their own points (17) and a loss', b.rp === 17 && b.scored === 17 && b.losses === 1 && b.wins === 0, JSON.stringify(b));
 const [t1, t2] = [await read('teams/t1'), await read('teams/t2')];
 check('winning team gets 121 and a win', t1.rp === 121 && t1.wins === 1, JSON.stringify(t1));
@@ -263,6 +264,12 @@ check('a shared team passes to the next member', shared?.captainUid === 'alice' 
 check('friend requests to them are gone', !(await read('users/alice/following/del')));
 check('their invite code is gone', !(await read('inviteCodes/DEL123')));
 
+// One-time catch-up: points by sport worked out from finished games.
+await admin(db => updateDoc(doc(db, 'users/alice'), { sp: null, ssp: null }));
+const fixed = await lib.backfillSportStats();
+const al = await read('users/alice');
+check('catch-up rebuilds points by sport from finished games', fixed > 0 && al.sp?.b?.rp >= 114 && al.sp.b.w >= 1 && al.ssp?.b?.rp >= 114, JSON.stringify([fixed, al.sp, al.ssp]));
+check('catch-up runs only once', (await lib.backfillSportStats()) === 0);
 // Week math (pure functions, no database)
 check('weeks start on Monday', lib.weekKey(new Date('2026-12-06T18:00:00Z')) === '2026-11-30' && lib.weekKey(new Date('2026-12-07T18:00:00Z')) === '2026-12-07');
 { const r = lib.weeklyStreak({ streak: 4, bestStreak: 4, games: 9, weekKey: '2026-11-23', weekRp: 300 }, 110, true, false, '2026-11-30');

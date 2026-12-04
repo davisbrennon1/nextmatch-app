@@ -1370,3 +1370,13 @@ html.is-offline .topbar::after{content:"Offline · scores and messages will send
 .badge i{font-style:normal}
 .badge.hot{background:color-mix(in srgb,#f97316 14%,var(--surface));border-color:color-mix(in srgb,#f97316 40%,var(--line))}
 .badge.gold{background:linear-gradient(135deg,#fff3c4,#f4cf6b);border-color:#e0b64a;color:#3b2a06}
+
+/* After a swipe: the next page fades in where it belongs (no sideways bounce) */
+#view.fade-in{animation:fadeIn .16s ease-out}
+@keyframes fadeIn{from{opacity:.4}to{opacity:1}}
+@media (prefers-reduced-motion: reduce){#view.fade-in{animation:none}}
+
+/* Suggested players (Friends and Find players) */
+.sug-row{grid-template-columns:minmax(0,1fr) auto}
+#sres .sug-row{padding:8px 0;border-bottom:1px solid var(--line)}
+.sec-sub{font:700 11px/1 var(--body);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin-left:8px;vertical-align:middle}

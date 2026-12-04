@@ -41,7 +41,11 @@ exports.commentCreated = onDocumentCreated('posts/{pid}/comments/{cid}', ev => l
 exports.leagueCreated = onDocumentCreated('leagues/{lid}', ev => lib.onLeagueCreated(ev.params.lid, ev.data.data()));
 exports.reportFiled = onDocumentCreated('reports/{rid}', ev => lib.onReport(ev.data.data()));
 
-exports.gameReminders = onSchedule({ schedule: 'every 15 minutes', timeZone: 'America/Chicago' }, () => lib.sendReminders());
+exports.gameReminders = onSchedule({ schedule: 'every 15 minutes', timeZone: 'America/Chicago' }, async () => {
+  // The first run after an update also sorts past games into points by sport (only once).
+  await lib.backfillSportStats().catch(e => console.error('sport stats', e));
+  return lib.sendReminders();
+});
 
 // Delete account (Settings → Delete account): removes the player's data, then their sign-in.
 exports.deleteAccount = onCall({ timeoutSeconds: 120 }, async req => {

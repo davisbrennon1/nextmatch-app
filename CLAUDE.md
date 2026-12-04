@@ -90,13 +90,18 @@ in `inviteCodes/{code}`; a sign-up with a code counts for the inviter only once 
 - "I'm here" check-ins: `places/{id}/here/{uid}`, shown for 3 hours (Today "At the courts now", place page).
 - Server keeps `games`, `streak`, `bestStreak`, `weekKey/weekRp`, `lastWeekKey/lastWeekRp` on players when a
   game is final; these give Player of the week (Today) and badges (profiles).
+- Points by sport: `sp.b` / `sp.f` (basketball / flag football: { rp, w, l }) and `ssp` (this season, with `key`).
+  Kept by `awardResult`; `backfillSportStats` (run by the 15-minute job, once, flag in `config/migrations`)
+  rebuilt them from past games. Play → Rankings opens on all-time and can filter by sport.
+- Suggested players (`suggestedPlayers()`) on Friends and Find players: people who added you, teammates,
+  people you've played, players checked in at courts, and city players who share your sports.
 - Weather on upcoming games comes from Open-Meteo (`WEATHER` in config.js; the preview uses sample weather).
 - Rematch button on finished games; share button on every game (link `/#game/{id}`).
 
 ## Checks before saving to GitHub
 
 - `node --check public/app.js`
-- `npm test` runs 308 security-rule checks and 77 server-code checks (needs Java and
+- `npm test` runs 308 security-rule checks and 80 server-code checks (needs Java and
   `npm install` in the root and in `functions/`). GitHub Actions runs the same on every push.
 - Pushing to `main` publishes the live site once the owner has finished the README's
   "Automatic publishing" setup. Server code is published by hand: `firebase deploy --only functions`.

@@ -183,6 +183,14 @@ function weeklyStreak(d, earned, won, lost, wk) {
   else if (wk === d.lastWeekKey) out.lastWeekRp = (d.lastWeekRp || 0) + earned;
   return out;
 }
+const SPK = { Basketball: 'b', 'Flag football': 'f' };
+function sportStats(d, sport, earned, won, lost, season) {
+  const k = SPK[sport]; if (!k) return {};
+  const add = x => ({ rp: (x?.rp || 0) + earned, w: (x?.w || 0) + (won ? 1 : 0), l: (x?.l || 0) + (lost ? 1 : 0) });
+  const ssp = d.ssp?.key === season ? { ...d.ssp } : { key: season };
+  ssp[k] = add(ssp[k]);
+  return { sp: { ...(d.sp || {}), [k]: add(d.sp?.[k]) }, ssp };
+}
 function award(path) {
   const g = get(path); if (!g || g.status !== 'confirmed' || g.awarded) return null;
   const { winner, players, earned } = splitResult(g);
@@ -193,7 +201,7 @@ function award(path) {
     const d = get('users/' + u); if (!d) return;
     const fresh = d.seasonKey !== season, won = winner === p.side, lost = !!winner && !won;
     put('users/' + u, { ...d, rp: (d.rp || 0) + p.earned, scored: (d.scored || 0) + (p.counted ? p.scored : 0), ...record(d, p.side), seasonKey: season,
-      seasonRp: (fresh ? 0 : d.seasonRp || 0) + p.earned, seasonWins: (fresh ? 0 : d.seasonWins || 0) + (won ? 1 : 0), seasonLosses: (fresh ? 0 : d.seasonLosses || 0) + (lost ? 1 : 0), ...weeklyStreak(d, p.earned, won, lost, weekKey(g.when.toDate())) });
+      seasonRp: (fresh ? 0 : d.seasonRp || 0) + p.earned, seasonWins: (fresh ? 0 : d.seasonWins || 0) + (won ? 1 : 0), seasonLosses: (fresh ? 0 : d.seasonLosses || 0) + (lost ? 1 : 0), ...weeklyStreak(d, p.earned, won, lost, weekKey(g.when.toDate())), ...sportStats(d, g.sport, p.earned, won, lost, season) });
   });
   ['home', 'away'].forEach(side => { const id = g[side + 'TeamId'], t = id && get('teams/' + id); if (t) put('teams/' + id, { ...t, rp: (t.rp || 0) + earned[side], ...record(t, side) }) });
   if (L) {
@@ -376,6 +384,8 @@ function seed() {
     const sp = Math.round(rp * [0.34, 0.41, 0.22, 0.47, 0.29, 0.38, 0.25, 0.44][name.length % 8]), sw = Math.max(1, Math.round(wins / 3)), sl = Math.round(losses / 3);
     put('users/' + id, { name, city, sports, rp, wins, losses, school: name.length % 3 ? 'Out of school' : 'In school', scored: Math.round(rp * 0.31), seasonKey: seasonKey(new Date(now)), seasonRp: sp, seasonWins: sw, seasonLosses: sl, adult: true, createdAt: ts(now - 40 * D),
       games: wins + losses, streak: [3, 5, 0, 2, 1, 0, 4, 1][name.length % 8], bestStreak: [6, 7, 3, 4, 5, 2, 6, 3][name.length % 8],
+      ...(() => { const split = (n, wn, ln) => sports.length > 1 ? [{ rp: Math.round(n * 0.6), w: Math.round(wn * 0.6), l: Math.round(ln * 0.6) }, { rp: n - Math.round(n * 0.6), w: wn - Math.round(wn * 0.6), l: ln - Math.round(ln * 0.6) }] : [{ rp: n, w: wn, l: ln }];
+        const mk = (n, wn, ln) => Object.fromEntries(split(n, wn, ln).map((x, i) => [SPK[sports[i]], x])); return { sp: mk(rp, wins, losses), ssp: { key: seasonKey(new Date(now)), ...mk(sp, sw, sl) } } })(),
       weekKey: weekKey(new Date(now)), weekRp: Math.round(sp * 0.18), lastWeekKey: weekKey(new Date(now - 7 * D)), lastWeekRp: id === 'devin' ? 486 : Math.round(sp * 0.3) });
     accounts.set((id === 'you' ? 'jordan' : id) + '@example.com', { uid: id, password: '' });
   }

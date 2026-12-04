@@ -45,6 +45,39 @@ function weekKey(date) {
   const d = new Date(date.toLocaleString('en-US', { timeZone: TZ })); d.setDate(d.getDate() - (d.getDay() + 6) % 7);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
+// Points by sport: sp.b = basketball, sp.f = flag football ({ rp, w, l }); ssp is the same for this season only.
+const SPK = { Basketball: 'b', 'Flag football': 'f' };
+function sportStats(d, sport, earned, won, lost, season) {
+  const k = SPK[sport]; if (!k) return {};
+  const add = x => ({ rp: (x?.rp || 0) + earned, w: (x?.w || 0) + (won ? 1 : 0), l: (x?.l || 0) + (lost ? 1 : 0) });
+  const ssp = d.ssp?.key === season ? { ...d.ssp } : { key: season };
+  ssp[k] = add(ssp[k]);
+  return { sp: { ...(d.sp || {}), [k]: add(d.sp?.[k]) }, ssp };
+}
+// One time, after this update: works out everyone's points by sport from their finished games.
+async function backfillSportStats() {
+  const flag = db().doc('config/migrations');
+  if ((await flag.get()).data()?.sportStats) return 0;
+  const season = seasonKey(new Date()), per = {};
+  const games = await db().collection('games').where('status', '==', 'final').get();
+  games.forEach(snap => {
+    const g = snap.data(), k = SPK[g.sport]; if (!k || g.final?.youth || !g.final?.players) return;
+    const inSeason = seasonKey(g.when.toDate()) === season;
+    for (const [u, p] of Object.entries(g.final.players)) {
+      const side = (g.home || []).includes(u) ? 'home' : 'away', won = g.final.winner === side, lost = !!g.final.winner && !won;
+      const x = per[u] ||= { sp: {}, ssp: { key: season } };
+      for (const bag of inSeason ? [x.sp, x.ssp] : [x.sp]) { const r = bag[k] ||= { rp: 0, w: 0, l: 0 }; r.rp += p.earned || 0; r.w += won ? 1 : 0; r.l += lost ? 1 : 0 }
+    }
+  });
+  const ids = Object.keys(per);
+  for (let i = 0; i < ids.length; i += 400) {
+    const batch = db().batch();
+    for (const u of ids.slice(i, i + 400)) { const ref = db().doc(`users/${u}`); if ((await ref.get()).exists) batch.update(ref, per[u]) }
+    await batch.commit();
+  }
+  await flag.set({ sportStats: true }, { merge: true });
+  return ids.length;
+}
 // Points, win streak and games played that come from one game, for a player's record.
 function weeklyStreak(d, earned, won, lost, wk) {
   const streak = won ? (d.streak || 0) + 1 : lost ? 0 : (d.streak || 0);
@@ -113,7 +146,7 @@ async function awardResult(ref) {
       const d = u.data(), fresh = d.seasonKey !== season, won = winner === p.side, lost = winner && !won;
       const seasonal = fresh ? { seasonKey: season, seasonRp: p.earned, seasonWins: won ? 1 : 0, seasonLosses: lost ? 1 : 0 }
         : { seasonRp: FieldValue.increment(p.earned), ...(won ? { seasonWins: FieldValue.increment(1) } : {}), ...(lost ? { seasonLosses: FieldValue.increment(1) } : {}) };
-      tx.update(u.ref, { rp: FieldValue.increment(p.earned), ...(p.counted ? { scored: FieldValue.increment(p.scored) } : {}), ...record(p.side), ...seasonal, ...weeklyStreak(d, p.earned, won, lost, wk) });
+      tx.update(u.ref, { rp: FieldValue.increment(p.earned), ...(p.counted ? { scored: FieldValue.increment(p.scored) } : {}), ...record(p.side), ...seasonal, ...weeklyStreak(d, p.earned, won, lost, wk), ...sportStats(d, g.sport, p.earned, won, lost, season) });
     });
     teams.forEach((t, i) => { const side = i === 0 ? 'home' : 'away'; if (t?.exists) tx.update(t.ref, { rp: FieldValue.increment(earned[side]), ...record(side) }) });
     if (L) {
@@ -374,4 +407,4 @@ async function deleteAccountData(uid) {
   await d.recursiveDelete(d.doc(`users/${uid}`));
 }
 
-module.exports = { deleteAccountData, onUserCreated, onPayment, INVITE_GOAL, onFollowCreated, onPostCreated, onPostUpdated, onComment, onLeagueCreated, syncLeaguePlayers, onTeamUpdated, onLeagueMessage, onTeamInboxMessage, onGameCreated, onLeagueEntry, onLeagueUpdated, onKidAdded, WIN_POINTS, earnedFor, splitResult, seasonKey, weekKey, weeklyStreak, awardResult, onGameUpdated, onDirectMessage, onTeamMessage, onTeamRequest, onReport, sendReminders, notify };
+module.exports = { deleteAccountData, onUserCreated, onPayment, INVITE_GOAL, onFollowCreated, onPostCreated, onPostUpdated, onComment, onLeagueCreated, syncLeaguePlayers, onTeamUpdated, onLeagueMessage, onTeamInboxMessage, onGameCreated, onLeagueEntry, onLeagueUpdated, onKidAdded, WIN_POINTS, earnedFor, splitResult, seasonKey, weekKey, weeklyStreak, sportStats, backfillSportStats, awardResult, onGameUpdated, onDirectMessage, onTeamMessage, onTeamRequest, onReport, sendReminders, notify };

@@ -296,7 +296,7 @@ const S = {
   uid: null, me: null, tab: 'today', play: 'games', feed: 'all', sport: 'All', fmt: 'All',
   games: [], posts: [], players: [], convos: [], paywall: false, myCode: '', following: new Set(), followers: new Set(), friendCount: {}, postCache: {}, workouts: [],
   thread: null, msgs: [], profile: null, users: {}, profilePosts: {}, loaded: {},
-  myGames: [], challenges: [], tinbox: [], teamInbox: {}, inboxAs: null, chat: null, places: [], placeCache: {}, covers: {}, coverPreview: null, mePhotoPreview: null, world: {}, leagues: [], staffLeagues: [], leagueCache: {}, leagueStats: {}, leagueStand: {}, leagueGames: {}, leagueEntries: {}, kidsByTeam: {}, myKids: [], seasonsFilter: 'all', rankScope: 'city', rankPeriod: 'season', teams: [], myTeams: [], notifs: [], blocked: new Set(), team: null, teamMsgs: [], teamReqs: [], myReq: {}, gameCache: {}, teamCache: {}
+  myGames: [], challenges: [], tinbox: [], teamInbox: {}, inboxAs: null, chat: null, places: [], placeCache: {}, covers: {}, coverPreview: null, mePhotoPreview: null, world: {}, leagues: [], staffLeagues: [], leagueCache: {}, leagueStats: {}, leagueStand: {}, leagueGames: {}, leagueEntries: {}, kidsByTeam: {}, myKids: [], seasonsFilter: 'all', rankScope: 'city', rankPeriod: 'all', rankSport: 'all', teams: [], myTeams: [], notifs: [], blocked: new Set(), team: null, teamMsgs: [], teamReqs: [], myReq: {}, gameCache: {}, teamCache: {}
 };
 let subs = [], citySubs = [], threadSub = null, commentSub = null, teamSubs = [], sheetSub = null, worldSubs = {}, leagueSubs = {}, pageSubs = [];
 const unsubAll = () => { [...subs, ...citySubs, ...teamSubs, ...pageSubs, ...Object.values(worldSubs), ...Object.values(leagueSubs).flat()].forEach(u => u()); worldSubs = {}; leagueSubs = {}; pageSubs = []; S.world = {}; S.leagueStats = {}; S.leagueStand = {}; S.leagueGames = {}; subs = []; citySubs = []; teamSubs = []; threadSub?.(); threadSub = null; sheetSub?.(); sheetSub = null };
@@ -312,9 +312,18 @@ function seasonOf(d = new Date()) {
 }
 const SEASON = seasonOf();
 // A player's points and record for "this season" or "all-time".
-const statsFor = (p, period) => period === 'season'
-  ? (p.seasonKey === SEASON.key ? { rp: p.seasonRp || 0, w: p.seasonWins || 0, l: p.seasonLosses || 0 } : { rp: 0, w: 0, l: 0 })
-  : { rp: p.rp || 0, w: p.wins || 0, l: p.losses || 0 };
+// Points for a ranking: all-time or this season, all sports or one (sp / ssp are kept by the server per sport).
+const SPK = { Basketball: 'b', 'Flag football': 'f' };
+function statsFor(p, period, sport = 'all') {
+  const total = period === 'season'
+    ? (p.seasonKey === SEASON.key ? { rp: p.seasonRp || 0, w: p.seasonWins || 0, l: p.seasonLosses || 0 } : { rp: 0, w: 0, l: 0 })
+    : { rp: p.rp || 0, w: p.wins || 0, l: p.losses || 0 };
+  const k = SPK[sport]; if (!k) return total;
+  // Before the server has sorted someone's games by sport: a one-sport player's points are all in that sport.
+  if (!p.sp) return (p.sports || []).length === 1 && p.sports[0] === sport ? total : { rp: 0, w: 0, l: 0 };
+  const x = period === 'season' ? (p.ssp?.key === SEASON.key ? p.ssp[k] : null) : p.sp[k];
+  return { rp: x?.rp || 0, w: x?.w || 0, l: x?.l || 0 };
+}
 
 /* ───────── Finding a city (every U.S. city and town, stored as "Austin, TX") ───────── */
 const STATE_NAMES = { AL: 'Alabama', AK: 'Alaska', AZ: 'Arizona', AR: 'Arkansas', CA: 'California', CO: 'Colorado', CT: 'Connecticut', DE: 'Delaware', DC: 'District of Columbia', FL: 'Florida', GA: 'Georgia', HI: 'Hawaii', ID: 'Idaho', IL: 'Illinois', IN: 'Indiana', IA: 'Iowa', KS: 'Kansas', KY: 'Kentucky', LA: 'Louisiana', ME: 'Maine', MD: 'Maryland', MA: 'Massachusetts', MI: 'Michigan', MN: 'Minnesota', MS: 'Mississippi', MO: 'Missouri', MT: 'Montana', NE: 'Nebraska', NV: 'Nevada', NH: 'New Hampshire', NJ: 'New Jersey', NM: 'New Mexico', NY: 'New York', NC: 'North Carolina', ND: 'North Dakota', OH: 'Ohio', OK: 'Oklahoma', OR: 'Oregon', PA: 'Pennsylvania', RI: 'Rhode Island', SC: 'South Carolina', SD: 'South Dakota', TN: 'Tennessee', TX: 'Texas', UT: 'Utah', VT: 'Vermont', VA: 'Virginia', WA: 'Washington', WV: 'West Virginia', WI: 'Wisconsin', WY: 'Wyoming' };
@@ -691,7 +700,7 @@ function youreIn(user) {
       <div class="ob-card-who">${OB.photo ? `<img src="${OB.photo}" alt="">` : `<span class="avatar">${esc(OB.name[0] || '?')}</span>`}<span><b>${esc(OB.name)}</b><small>${esc([...OB.sports].join(' · '))}${OB.pos.size ? ' · ' + esc([...OB.pos].slice(0, 2).join(', ')) : ''}</small></span></div>
       <p class="ob-card-next">1,000 points to Contender. Win your first game to get started.</p></section>
     <button class="btn btn-primary ob-next" data-go="play">Find a game</button><button type="button" class="ob-skip" data-go="friends">Add friends</button></div></div>`);
-  $('#gatebody').onclick = e => { const b = e.target.closest('[data-go]'); if (!b) return; const to = b.dataset.go; enterApp(user); if (to === 'play') go('play', { play: 'games' }); else setTimeout(() => openSearch('player'), 300) };
+  $('#gatebody').onclick = e => { const b = e.target.closest('[data-go]'); if (!b) return; const to = b.dataset.go; enterApp(user); if (to === 'play') go('play', { play: 'games' }); else setTimeout(() => openSearch('players'), 300) };
 }
 
 onAuthStateChanged(auth, async user => {
@@ -785,7 +794,7 @@ function rememberBack(to) { if (MAIN_TABS.has(S.tab) && !MAIN_TABS.has(to)) S.ba
 function goBack() {
   if (S.tab === 'chat') return go('messages');
   const b = S.backTo || { tab: 'today' }, o = {}; ['play', 'feed'].forEach(k => { if (b[k] !== undefined) o[k] = b[k] });
-  go(b.tab || 'today', o); if (b.y) requestAnimationFrame(() => scrollTo(0, b.y));
+  go(b.tab || 'today', o); if (b.y) { scrollTo(0, b.y); requestAnimationFrame(() => scrollTo(0, b.y)) }
 }
 function go(tab, opts = {}) {
   // Remember where you came from, so a swipe back out of Messages returns there.
@@ -1299,7 +1308,8 @@ async function drawSearch() {
     const typeOk = r => SEARCH.mode === 'message' ? r.t === 'player' || r.t === 'team' : SEARCH.mode ? r.t === 'player' : k === 'all' || r.t === 'q' || { places: 'place', players: 'player', teams: 'team' }[k] === r.t;
     const rec = recents().map((r, i) => [r, i]).filter(([r]) => typeOk(r));
     let html = `<div class="label s-head">Recent${rec.length ? '<button class="link" onclick="clearRecents()">Clear all</button>' : ''}</div>${rec.length ? rec.map(([r, i]) => recentRow(r, i)).join('') : '<p class="muted s-note" style="margin-top:4px">No recent searches yet. What you search for and open shows up here.</p>'}`;
-    if (want('players')) { const top = S.players.filter(p => p.id !== S.uid && ok(p.id)).sort((a, b) => (b.rp || 0) - (a.rp || 0)).slice(0, k === 'all' ? 4 : 12); if (top.length) html += `<div class="label s-head">Top players in ${esc(myCity())}</div>${top.map(sPlayerRow).join('')}` }
+    if (want('players') && k === 'players' && !SEARCH.mode) { const sug = suggestedPlayers(30); if (sug.length) html = `<div class="label s-head">Suggested for you</div>${sug.slice(0, 12).map(sugRow).join('')}` + html }
+    if (want('players')) { const top = S.players.filter(p => p.id !== S.uid && ok(p.id) && roleOf(p) === 'player').sort((a, b) => (b.rp || 0) - (a.rp || 0)).slice(0, k === 'all' ? 4 : 12); if (top.length) html += `<div class="label s-head">Top players in ${esc(myCity())}</div>${top.map(sPlayerRow).join('')}` }
     if (want('places')) html += `<div class="label s-head">Courts & fields near you</div>${SEARCH.venues === null ? '<p class="muted s-note">Couldn’t load places right now.</p>' : venues.length ? venues.slice(0, k === 'all' ? 4 : 30).map(v => placeRow(v, venues.indexOf(v))).join('') : '<p class="muted s-note">Loading places…</p>'}`;
     if (want('teams')) { const ts = S.teams.filter(t => !t.youth && ok(t.captainUid)).sort((a, b) => (b.rp || 0) - (a.rp || 0)).slice(0, k === 'all' ? 3 : 12); if (ts.length) html += `<div class="label s-head">Teams in ${esc(myCity())}</div>${ts.map(sTeamRow).join('')}` }
     box.innerHTML = html; return;
@@ -1787,7 +1797,7 @@ function rankChart() {
     return `<li><button class="rk-row ${me ? 'me' : ''}" onclick="openProfile('${p.id}')" aria-label="${esc(tip)}. Open profile.">${rankBadge(i, photoOf(p.id) || p.photo)}<span class="rk-name">${esc(p.name)}${me ? ' <em>You</em>' : ''}<small>${p.wins || 0}–${p.losses || 0} · ${tierOf(pts, p.id).name}</small></span><span class="rk-track" aria-hidden="true"><i style="width:${w.toFixed(1)}%"></i></span><span class="rk-val">${pts.toLocaleString()}</span><span class="rk-tip" role="tooltip">${esc(tip)}</span></button></li>`;
   };
   const extra = myRank >= top.length ? `<li class="rk-gap" aria-hidden="true">···</li>${row(all[myRank], myRank)}` : '';
-  return `<div class="sec"><h2>${esc(myCity())} rankings</h2><button class="link" onclick="go('play',{play:'players'})">Full list →</button></div><section class="card rankchart" aria-label="Top players in ${esc(myCity())} by player points"><div class="rk-head"><span class="label">Player · record</span><span class="label">Player points</span></div><ol class="rk">${top.map(row).join('')}${extra}</ol><p class="muted rk-foot">${myRank >= 0 ? `You’re <b>#${myRank + 1}</b> of ${all.length} in ${esc(myCity())}. ` : ''}Win confirmed games to earn player points.</p></section>`;
+  return `<div class="sec"><h2>${esc(myCity())} rankings <small class="sec-sub">All-time</small></h2><button class="link" onclick="S.rankScope='city';S.rankPeriod='all';S.rankSport='all';go('play',{play:'players'})">Full list →</button></div><section class="card rankchart" aria-label="Top players in ${esc(myCity())} by player points"><div class="rk-head"><span class="label">Player · record</span><span class="label">Player points</span></div><ol class="rk">${top.map(row).join('')}${extra}</ol><p class="muted rk-foot">${myRank >= 0 ? `You’re <b>#${myRank + 1}</b> of ${all.length} in ${esc(myCity())}. ` : ''}Win confirmed games to earn player points.</p></section>`;
 }
 
 /* ================= Play ================= */
@@ -1823,17 +1833,18 @@ function playPlayers() {
   const scope = S.rankScope, period = S.rankPeriod, md = d => d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
   const mine = myLeagues(), inLeague = scope.startsWith('league:');
   const leaguePick = mine.length ? `<select class="rank-league" aria-label="Season or tournament" onchange="S.rankScope=this.value||'city';render()"><option value="">My seasons & tournaments…</option>${mine.map(l => `<option value="league:${l.id}" ${scope === 'league:' + l.id ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}</select>` : '';
-  const filters = `<div class="rank-filters"><div class="seg seg-sm" role="group" aria-label="Where">${[['city', '⌖ ' + myCity()], ['world', 'World']].map(([k, l]) => `<button class="${scope === k ? 'on' : ''}" aria-pressed="${scope === k}" onclick="S.rankScope='${k}';render()">${esc(l)}</button>`).join('')}</div>${inLeague ? '' : `<div class="seg seg-sm" role="group" aria-label="When">${[['season', SEASON.label], ['all', 'All-time']].map(([k, l]) => `<button class="${period === k ? 'on' : ''}" aria-pressed="${period === k}" onclick="S.rankPeriod='${k}';render()">${l}</button>`).join('')}</div>`}${leaguePick}</div>`;
+  const filters = `<div class="rank-filters"><div class="seg seg-sm" role="group" aria-label="Where">${[['city', '⌖ ' + myCity()], ['world', 'World']].map(([k, l]) => `<button class="${scope === k ? 'on' : ''}" aria-pressed="${scope === k}" onclick="S.rankScope='${k}';render()">${esc(l)}</button>`).join('')}</div>${inLeague ? '' : `<div class="seg seg-sm" role="group" aria-label="Sport">${[['all', 'Both sports'], ['Basketball', '🏀 Basketball'], ['Flag football', '🏈 Flag football']].map(([k, l]) => `<button class="${S.rankSport === k ? 'on' : ''}" aria-pressed="${S.rankSport === k}" onclick="S.rankSport='${k}';render()">${l}</button>`).join('')}</div><div class="seg seg-sm" role="group" aria-label="When">${[['all', 'All-time'], ['season', SEASON.label]].map(([k, l]) => `<button class="${period === k ? 'on' : ''}" aria-pressed="${period === k}" onclick="S.rankPeriod='${k}';render()">${l}</button>`).join('')}</div>`}${leaguePick}</div>`;
   if (inLeague) { const l = S.leagueCache[scope.slice(7)]; return filters + (l ? leadersHTML(l, 100) + `<p class="muted" style="font-size:13px;margin-top:12px">Player points from games in ${esc(l.name)} only: 100 for a win plus 1 for every point scored. <button class="link" onclick="openLeague('${l.id}')">Open ${l.type} →</button></p>` : '<div class="loading">Loading…</div>') }
   const src = scope === 'city' ? (S.loaded.players ? S.players : null) : worldList(period);
   if (!src) return filters + '<div class="loading">Loading rankings…</div>';
-  const rows = src.filter(p => ok(p.id) && roleOf(p) === 'player').map(p => ({ p, s: statsFor(p, period) })).filter(x => scope === 'city' || x.s.rp > 0 || x.p.id === S.uid)
+  const sport = S.rankSport || 'all', plays = p => sport === 'all' || (p.sports || []).includes(sport) || statsFor(p, 'all', sport).rp > 0;
+  const rows = src.filter(p => ok(p.id) && roleOf(p) === 'player' && plays(p)).map(p => ({ p, s: statsFor(p, period, sport) })).filter(x => scope === 'city' || x.s.rp > 0 || x.p.id === S.uid)
     .sort((a, b) => b.s.rp - a.s.rp || a.p.name.localeCompare(b.p.name));
   const row = ({ p, s }, i) => `<button class="lb-row ${p.id === S.uid ? 'me' : ''}" onclick="openProfile('${p.id}')">${rankBadge(i, photoOf(p.id) || p.photo)}<span style="min-width:0"><strong>${esc(p.name)}${p.id === S.uid ? ' · You' : ''}</strong><small>${scope === 'world' ? esc(p.city || '') + ' · ' : ''}${tierOf(p.rp || 0, p.id).name}</small></span><span class="pts">${s.rp.toLocaleString()}<small>${s.w}–${s.l}</small></span></button>`;
-  const meIn = rows.some(x => x.p.id === S.uid), me = { p: { ...S.me, id: S.uid }, s: statsFor(S.me, period) };
+  const meIn = rows.some(x => x.p.id === S.uid), me = { p: { ...S.me, id: S.uid }, s: statsFor(S.me, period, sport) };
   const extra = !meIn ? `<div class="rk-gap" aria-hidden="true">···</div>${row(me, null)}` : '';
   const note = period === 'season' ? `${SEASON.label} runs ${md(SEASON.start)} – ${md(new Date(SEASON.end - 864e5))}. Season points start over ${md(SEASON.end)}.` : 'All points since joining.';
-  const where = scope === 'city' ? `in ${esc(myCity())}` : `worldwide${rows.length >= 100 ? ' (top 100)' : ''}`;
+  const where = (sport === 'all' ? '' : `in ${sport.toLowerCase()} `) + (scope === 'city' ? `in ${esc(myCity())}` : `worldwide${rows.length >= 100 ? ' (top 100)' : ''}`);
   return `${filters}<div class="lb">${rows.map(row).join('') || `<div class="empty" style="border:0">No one has ${period === 'season' ? 'earned points this season' : 'earned points'} yet. Win a confirmed game to get on the board.</div>`}${extra}</div><p class="muted" style="font-size:13px;margin-top:12px">${rows.length} player${rows.length === 1 ? '' : 's'} ${where}, ranked by player points. ${note}${!meIn && scope === 'world' ? ' You’re not in the top 100 yet.' : ''}</p>`;
 }
 function playTours() {
@@ -2794,6 +2805,26 @@ async function addFriend(uid) { try { await setDoc(doc(db, 'users', S.uid, 'foll
 async function declineFriend(uid) { try { await deleteDoc(doc(db, 'users', uid, 'following', S.uid)); S.followers.delete(uid); toast('Request removed.'); renderSoon(); if ($('#notifsheet')) openNotifs(false) } catch (e) { console.error(e); toast('Couldn’t remove it.') } }
 async function unfriend(uid) { if (!confirmTwice('unf-' + uid, 'Tap again to remove ' + nameOf(uid).split(' ')[0] + ' as a friend.')) return; try { await Promise.all([deleteDoc(doc(db, 'users', S.uid, 'following', uid)), deleteDoc(doc(db, 'users', uid, 'following', S.uid)).catch(() => { })]); S.followers.delete(uid); toast('Removed.'); render() } catch (e) { console.error(e); toast('Couldn’t update. Try again.') } }
 async function follow(uid) { const st = friendState(uid); if (st === 'friends') return unfriend(uid); if (st === 'requested') { try { await deleteDoc(doc(db, 'users', S.uid, 'following', uid)); toast('Request canceled.') } catch (e) { console.error(e) } return } return addFriend(uid) }
+// Suggested players: people who added you, people you've played with or against, teammates,
+// players at a court right now, and players in your city who play your sports (online ones first).
+function suggestedPlayers(max = 25) {
+  const score = new Map(), why = {}, mine = S.me.sports || [];
+  const add = (u, pts, reason) => { if (!u || u === S.uid || !ok(u) || ['friends', 'requested'].includes(friendState(u))) return; score.set(u, (score.get(u) || 0) + pts); why[u] ||= reason };
+  [...S.followers].forEach(u => add(u, 100, 'Added you'));
+  S.myTeams.forEach(t => (t.members || []).forEach(u => add(u, 40, 'On ' + t.name)));
+  S.myGames.forEach(g => [...(g.home || []), ...(g.away || [])].forEach(u => add(u, 30, sideOf(g, u) === sideOf(g) ? 'Played on your side' : 'Played against you')));
+  (S.here || []).filter(freshHere).forEach(h => add(h.uid, 15, 'At ' + h.placeName + ' now'));
+  S.players.filter(p => roleOf(p) === 'player').forEach(p => { const both = (p.sports || []).filter(x => mine.includes(x)); add(p.id, (both.length ? 10 : 2) + (isOnline(p.id) ? 8 : 0) + Math.min(5, (p.rp || 0) / 1000), both.length ? `Plays ${both.join(' & ').toLowerCase()} in ${myCity().split(',')[0]}` : `In ${myCity().split(',')[0]}`) });
+  const ids = [...score].sort((a, b) => b[1] - a[1]).slice(0, max).map(([u]) => u); ensureUsers(ids);
+  return ids.map(u => ({ u, why: why[u] }));
+}
+// Add friend from a list: the button updates right away on the page you're on.
+async function addFromList(uid, btn) {
+  const was = friendState(uid); if (btn) { btn.disabled = true; btn.textContent = was === 'incoming' ? '✓ Friends' : was === 'requested' ? '＋ Add friend' : 'Requested' }
+  await follow(uid); setTimeout(() => { if (btn) btn.disabled = false; if ($('#spage')) drawSearch(); window._frDraw?.() }, 400);
+}
+const sugRow = ({ u, why }) => { const p = S.users[u] || S.players.find(x => x.id === u) || {}, st = friendState(u);
+  return `<div class="fr-row sug-row"><button class="fr-who" onclick="closeSheet();closeSearch();openProfile('${u}')"><span class="av-wrap">${avatar(nameOf(u), '', photoOf(u) || p.photo)}${isOnline(u) ? '<i class="online" aria-label="Online now"></i>' : ''}</span><span><b>${esc(nameOf(u))}</b><small>${esc(why)}${p.rp !== undefined ? ' · ' + tierOf(p.rp || 0, u).name : ''}</small></span></button><button class="btn ${st === 'incoming' ? 'btn-primary' : 'btn-ghost'} btn-sm" onclick="addFromList('${u}',this)">${st === 'incoming' ? '✓ Accept' : st === 'requested' ? 'Requested' : '＋ Add friend'}</button></div>` };
 const friendBtn = uid => { const st = friendState(uid); return `<button class="btn ${st === 'incoming' ? 'btn-primary' : 'btn-ghost'} btn-sm" onclick="follow('${uid}')">${st === 'friends' ? '✓ Friends' : st === 'requested' ? 'Requested' : st === 'incoming' ? '✓ Accept friend' : '＋ Add friend'}</button>` };
 // How many friends a player has (yours is live; others are counted when their profile opens).
 async function loadFriendCount(uid) {
@@ -2822,9 +2853,11 @@ async function openFriends() {
       <button class="btn btn-primary btn-sm fr-ch" onclick="closeSheet();postGame('${esc(nm)}','','','${u}',{format:'1v1'})">${ic('swords')} ${friend ? 'Challenge' : 'Challenge'}</button><button class="icon-btn fr-msg" aria-label="Message ${esc(nameOf(u))}" onclick="closeSheet();openThread('${u}')">${ic('msg')}</button></div>` };
     const b = $('#fr-list'); if (!b) return;
     b.innerHTML = `<div class="pg-h">Friends · ${friends.length}</div>${friends.map(u => row(u, true)).join('') || `<p class="muted fr-empty">${waiting ? 'Checking who follows you back…' : q ? 'No friends match that name.' : 'No friends yet. Tap ＋ Add friend on a player’s profile. Once they accept, they show up here.'}</p>`}
-      ${others.length ? `<div class="pg-h" style="margin-top:18px">Requests you sent · ${others.length}</div><p class="muted" style="font-size:12px;margin:-4px 0 6px">Waiting for them to accept.</p>${others.map(u => row(u, false)).join('')}` : ''}`;
+      ${others.length ? `<div class="pg-h" style="margin-top:18px">Requests you sent · ${others.length}</div><p class="muted" style="font-size:12px;margin:-4px 0 6px">Waiting for them to accept.</p>${others.map(u => row(u, false)).join('')}` : ''}
+      ${q ? '' : (sug => sug.length ? `<div class="pg-h" style="margin-top:18px;display:flex;justify-content:space-between;align-items:center">Suggested for you<button class="link" onclick="closeSheet();openSearch('players')">See all →</button></div>${sug.map(sugRow).join('')}` : '')(suggestedPlayers(6))}`;
   };
-  sheet(`<div class="pg-top"><button type="button" class="sp-back" aria-label="Back" onclick="closeSheet()">‹</button><div><div class="label">Your people</div><h2>Friends</h2></div><button class="btn btn-ghost btn-sm" style="margin-left:auto" onclick="closeSheet();openSearch('player')">＋ Find players</button></div>
+  window._frDraw = () => { if ($('#fr-list')) draw(); else window._frDraw = null };
+  sheet(`<div class="pg-top"><button type="button" class="sp-back" aria-label="Back" onclick="closeSheet()">‹</button><div><div class="label">Your people</div><h2>Friends</h2></div><button class="btn btn-ghost btn-sm" style="margin-left:auto" onclick="closeSheet();openSearch('players')">＋ Find players</button></div>
     <label class="inbox-search" style="margin-top:12px">${ic('search')}<input id="fr-q" type="search" placeholder="Search friends" autocomplete="off" aria-label="Search friends"></label><div id="fr-list"></div>`, 'postgame');
   $('#fr-q').oninput = draw; draw();
 }
@@ -2967,7 +3000,7 @@ if (navigator.onLine === false) document.documentElement.classList.add('is-offli
 // On the main pages, pulling in from the right edge opens Messages.
 (() => {
   let st = null;
-  const slide = cls => { const v = $('#view'); if (!v) return; v.classList.remove('slide-in', 'slide-back'); void v.offsetWidth; v.classList.add(cls) };
+  const slide = cls => { const v = $('#view'); if (!v) return; v.classList.remove('slide-in', 'slide-back', 'fade-in'); void v.offsetWidth; v.classList.add(cls) };
   const NO = 'input,textarea,select,[contenteditable],.chat-swipe,.cal-strip,.lk-grid,.np-themes,.ed-row,.leaflet-container,.map-box,.crop-box';
   // A row that scrolls sideways (friends, filters, themes) keeps its own swipe unless you start at the edge.
   const sideScroller = el => { for (let n = el; n && n !== document.body; n = n.parentElement) if (n.scrollWidth > n.clientWidth + 4 && /auto|scroll/.test(getComputedStyle(n).overflowX)) return true; return false };
@@ -2983,25 +3016,26 @@ if (navigator.onLine === false) document.documentElement.classList.add('is-offli
     if (e.touches.length !== 1 || innerWidth >= 960 || !S.uid || document.querySelector('.cam,.ed,#fab,.np-tagpick,.crp,#overlay > .sb')) return;
     const top = topLayer(), edge = t.clientX <= 28;
     if (top && top.el && (edge || (!e.target.closest(NO) && !sideScroller(e.target)))) st = { dir: 'back', top, x: t.clientX, y: t.clientY, t0: Date.now(), drag: false };
-    else if (!top && t.clientX >= innerWidth - 28) st = { dir: 'in', x: t.clientX, y: t.clientY };
+    else if (!top && t.clientX >= innerWidth - 28) st = { dir: 'in', top: { el: $('#view'), close: () => { S.thread = null; go('messages') }, page: true }, x: t.clientX, y: t.clientY, t0: Date.now(), drag: false };
   }, { passive: true });
   addEventListener('touchmove', e => {
     if (!st) return; const t = e.touches[0], dx = t.clientX - st.x, dy = t.clientY - st.y;
-    if (st.dir === 'in') { if (Math.abs(dy) > 50 && Math.abs(dy) > Math.abs(dx)) st = null; else if (dx < -70) { st = null; S.thread = null; go('messages'); slide('slide-in') } return }
+    const sign = st.dir === 'in' ? -1 : 1, d = dx * sign;
     if (!st.drag) {
       if (Math.abs(dy) > 10 && Math.abs(dy) >= Math.abs(dx)) { st = null; return }
-      if (dx > 12 && dx > Math.abs(dy) * 1.3) { st.drag = true; st.top.el.style.transition = 'none'; st.top.el.style.willChange = 'transform' } else return;
+      if (d > 12 && d > Math.abs(dy) * 1.3) { st.drag = true; st.top.el.style.transition = 'none'; st.top.el.style.willChange = 'transform' } else return;
     }
-    e.preventDefault(); st.dx = Math.max(0, dx); st.top.el.style.transform = `translateX(${st.dx}px)`;
+    e.preventDefault(); st.dx = Math.max(0, d); st.top.el.style.transform = `translateX(${st.dx * sign}px)`;
     if (!st.top.page) { const back = st.top.el.closest('.sheet-back'); if (back) back.style.background = `rgba(0,0,0,${0.4 * (1 - st.dx / innerWidth)})` }
   }, { passive: false });
   const end = () => {
     const s = st; st = null; if (!s || !s.drag) return;
-    const el = s.top.el, fast = s.dx / Math.max(1, Date.now() - s.t0) > 0.5;
-    el.style.transition = 'transform .2s ease'; el.style.willChange = '';
+    const el = s.top.el, fast = s.dx / Math.max(1, Date.now() - s.t0) > 0.5, sign = s.dir === 'in' ? -1 : 1;
+    // Glide the rest of the way with no bounce, then show the next page with a quick fade (no sideways motion).
+    el.style.transition = 'transform .18s cubic-bezier(.2,.7,.3,1)'; el.style.willChange = '';
     if (s.dx > innerWidth * 0.33 || (fast && s.dx > 50)) {
-      el.style.transform = 'translateX(100%)';
-      setTimeout(() => { if (s.top.page) { el.style.transition = 'none'; el.style.transform = ''; s.top.close(); slide('slide-back') } else s.top.close() }, 190);
+      el.style.transform = `translateX(${sign * 100}%)`;
+      setTimeout(() => { if (s.top.page) { el.style.transition = 'none'; el.style.opacity = '0'; s.top.close(); el.style.transform = ''; requestAnimationFrame(() => { el.style.opacity = ''; slide('fade-in') }) } else s.top.close() }, 180);
     } else { el.style.transform = ''; const back = el.closest('.sheet-back'); if (back) back.style.background = '' }
   };
   addEventListener('touchend', end, { passive: true }); addEventListener('touchcancel', end, { passive: true });
@@ -3603,4 +3637,4 @@ $('#citybtn').onclick = () => openCityPicker();
 let wide = window.innerWidth >= 960; window.addEventListener('resize', () => { if (wide !== (window.innerWidth >= 960)) { wide = !wide; render() } });
 
 // Inline onclick handlers in the templates call these.
-Object.assign(window, { rematch, shareGameLink, checkIn, checkOut, deleteAccountSheet, openPlans, subscribe, setRole, openInvite, shareInvite, toggleWatch, openWatchlist, addFriend, declineFriend, unfriend, openFriends, openThemes, applyLook, toggleReplies, closeReelComments, replyTo, voteComment, challengeFrom, makeResultCard, CARD_THEMES, vidSound, shareFromSB, shareGame, openEditor, confirmPlace, practiceSetup, practicePick, practiceStart, toggleInboxWho, switchInbox, openChat, messageTeam, sendMedia, openQuickChallenge, openCamera, changePhoto, removePhoto, setBracket, pickWinner, togglePaid, togglePrizePaid, mapFilter, openPlace, addPlace, placeMenu, photoMenu, deletePhoto, deletePlace, pfTab, closeCreate, openSettings, openCityPicker, openSearch, closeSearch, pickPlayer, pickTeam, pickPlace, pickRecent, removeRecent, clearRecents, SEARCH, acceptChallenge, declineChallenge, createLeague, openLeague, enterLeague, approveEntry, declineEntry, shareLeague, addKid, approveKid, removeKid, go, render, S, routeTo, setCity, pickScorer, cancelPick, openCreate, openGame, joinGame, leaveGame, cancelGame, postGame, respond, newPost, doWorkout, like, deletePost, share, openComments, delComment, follow, openReels, closeOverlay, editMe, doSignOut, openProfile, openThread, startGame, clockToggle, addPts, undoPts, nextPer, finish, closeSB, reopenSB, submitFromSB, closeSheet, interest, createTeam, openTeam, requestJoin, cancelRequest, approve, decline, removeMember, leaveTeam, renameTeam, shareTeam, openNotifs, clearNotifs, enablePush, moreMenu, reportSheet, blockSheet, unblock, manageBlocked });
+Object.assign(window, { addFromList, rematch, shareGameLink, checkIn, checkOut, deleteAccountSheet, openPlans, subscribe, setRole, openInvite, shareInvite, toggleWatch, openWatchlist, addFriend, declineFriend, unfriend, openFriends, openThemes, applyLook, toggleReplies, closeReelComments, replyTo, voteComment, challengeFrom, makeResultCard, CARD_THEMES, vidSound, shareFromSB, shareGame, openEditor, confirmPlace, practiceSetup, practicePick, practiceStart, toggleInboxWho, switchInbox, openChat, messageTeam, sendMedia, openQuickChallenge, openCamera, changePhoto, removePhoto, setBracket, pickWinner, togglePaid, togglePrizePaid, mapFilter, openPlace, addPlace, placeMenu, photoMenu, deletePhoto, deletePlace, pfTab, closeCreate, openSettings, openCityPicker, openSearch, closeSearch, pickPlayer, pickTeam, pickPlace, pickRecent, removeRecent, clearRecents, SEARCH, acceptChallenge, declineChallenge, createLeague, openLeague, enterLeague, approveEntry, declineEntry, shareLeague, addKid, approveKid, removeKid, go, render, S, routeTo, setCity, pickScorer, cancelPick, openCreate, openGame, joinGame, leaveGame, cancelGame, postGame, respond, newPost, doWorkout, like, deletePost, share, openComments, delComment, follow, openReels, closeOverlay, editMe, doSignOut, openProfile, openThread, startGame, clockToggle, addPts, undoPts, nextPer, finish, closeSB, reopenSB, submitFromSB, closeSheet, interest, createTeam, openTeam, requestJoin, cancelRequest, approve, decline, removeMember, leaveTeam, renameTeam, shareTeam, openNotifs, clearNotifs, enablePush, moreMenu, reportSheet, blockSheet, unblock, manageBlocked });
