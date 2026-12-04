@@ -1526,3 +1526,4 @@ html.is-offline .topbar::after{content:"Offline · scores and messages will send
   background:linear-gradient(115deg,#c9962f,#fbe39a 40%,#e9b949 70%,#c9962f);
   -webkit-mask:radial-gradient(circle 3px at 0 50%,#0000 95%,#000);mask:radial-gradient(circle 3px at 0 50%,#0000 95%,#000)}
 .pf-head .gt-row,.profile .gt-row{max-width:520px}
+.gt-qual{display:flex;align-items:center;gap:8px;margin-top:12px;font-size:12.5px;color:var(--muted)}.gt-qual .mini-tk{margin-left:0;font-size:11px;padding:3px 10px 3px 12px}

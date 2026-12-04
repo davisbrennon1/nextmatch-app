@@ -379,7 +379,7 @@ function seed() {
     caleb: ['Caleb Wright', ['Flag football'], 2960, 24, 7, 'Chicago, IL'], sofia: ['Sofia Ramirez', ['Basketball'], 2705, 22, 10, 'Miami, FL'],
     malik: ['Malik Greene', ['Basketball'], 2350, 19, 9, 'Atlanta, GA'], hana: ['Hana Kim', ['Basketball', 'Flag football'], 1890, 15, 8, 'Seattle, WA'],
     // More Austin players, so the rankings have a full list to scroll through.
-    isaiah: ['Isaiah Moore', ['Basketball'], 2540, 21, 6], brandon: ['Brandon Lee', ['Basketball'], 2195, 20, 8], xavier: ['Xavier Grant', ['Flag football'], 2120, 19, 7],
+    isaiah: ['Isaiah Moore', ['Basketball'], 2540, 21, 6], brandon: ['Brandon Lee', ['Basketball'], 2515, 20, 8], xavier: ['Xavier Grant', ['Flag football'], 2120, 19, 7],
     terrell: ['Terrell Owens Jr', ['Flag football', 'Basketball'], 2040, 18, 6], miguel: ['Miguel Santos', ['Basketball'], 1930, 17, 8], darius: ['Darius King', ['Basketball'], 1870, 16, 7],
     aaliyah: ['Aaliyah Price', ['Basketball'], 1815, 16, 6], jamal: ['Jamal Carter', ['Flag football'], 1760, 15, 9], noah: ['Noah Bennett', ['Basketball'], 1690, 14, 8],
     trey: ['Trey Robinson', ['Basketball', 'Flag football'], 1625, 14, 7], kevin: ['Kevin Nguyen', ['Basketball'], 1480, 12, 8], elijah: ['Elijah Scott', ['Flag football'], 1365, 11, 7],

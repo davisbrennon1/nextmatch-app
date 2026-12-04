@@ -1675,7 +1675,8 @@ function goldTicket(p, e, { locked = false, left = 0 } = {}) {
   return `<div class="gt ${locked ? 'locked' : ''}" role="img" aria-label="${locked ? 'Locked ticket' : 'Golden ticket'}: ${esc(PG.name)} ${esc(e.name)} ${e.format}"><div class="gt-stub"><span>Admit one</span><b>${locked ? '🔒' : 'FREE'}</b><span>${locked ? 'Locked' : 'Entry'}</span></div><div class="gt-main"><span class="gt-k">NextMatch · ${PG.name}</span><b class="gt-name">${esc(e.name)}</b><span class="gt-sub">${e.format} ${e.sport === 'Basketball' ? 'basketball' : 'flag football'} · ${esc((p.city || myCity()).split(',')[0])}</span><span class="gt-foot">${locked ? `${left.toLocaleString()} pts to unlock` : `${esc(p.name || myName())} · No. ${tkNo(uid, e.id)}`}</span></div></div>`;
 }
 function ticketsOf(p) {
-  if (!pgQualified(p)) return ''; const e = pgEntries(p); if (!e.length) return '';
+  if (!pgQualified(p)) return ''; const e = pgEntries(p);
+  if (!e.length) return `<div class="gt-qual"><i class="mini-tk">Qualified</i><span>Can get into ${PG.name} tournaments free. No spot claimed yet.</span></div>`;
   return `<div class="gt-row">${e.map(x => goldTicket(p, x)).join('')}</div>`;
 }
 function pgProgress(min = PG.min) {
