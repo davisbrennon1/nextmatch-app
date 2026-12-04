@@ -1264,3 +1264,29 @@ th{white-space:nowrap}
 .role-banner .btn{flex:none;margin-left:auto}
 .danger-txt{color:var(--live)}.danger-btn{color:var(--live);border-color:color-mix(in srgb,var(--live) 40%,var(--line))}
 .btn.danger-fill{background:var(--live);border-color:var(--live);color:#fff}
+
+/* ───────── Cleanup pass ───────── */
+/* Icons inside switch buttons stay small */
+.seg button{display:inline-flex;align-items:center;justify-content:center;gap:6px}
+.seg svg{width:16px;height:16px;flex:none}
+/* Sport bubbles use the same font as every other button */
+.bub,.bub.big{font-family:var(--body);text-transform:none;letter-spacing:0}
+/* Text links are easier to tap (bigger tap area, same look) */
+.sec .link,.pf-bio-add,.chal .link,.row>.link,.greet .link{padding:10px 6px;margin:-10px -6px;min-height:40px}
+/* Computers: Messages and Profile in the left menu; friends and invite in the right column */
+.tab.desk-only{display:none}
+@media (min-width:960px){.tab.desk-only{display:flex}}
+.rail-card{margin-bottom:16px;padding:16px}
+.rail-card .fr-row{grid-template-columns:minmax(0,1fr) auto}
+.rail-card .fr-who .avatar{width:38px;height:38px;font-size:15px}
+/* Game page: a one-player side shows the name once */
+.side-name{display:block;text-align:left;margin-top:2px}.side-name small{font:700 11px var(--body);color:var(--gold);letter-spacing:.04em;margin-left:6px;vertical-align:3px}
+/* Profile: points, record, rank, friends in four boxes */
+.pf-statbox{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:12px}
+.pf-statbox>*{background:var(--surface-2);border-radius:12px;padding:10px 8px;text-align:center;min-width:0}
+.pf-statbox b{display:block;font:800 18px/1.1 var(--body);color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pf-statbox span{display:block;font-size:11px;color:var(--muted);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* Empty sections: a soft card with an icon instead of a dashed box */
+.empty{border:0!important;background:var(--surface);border-radius:var(--r);padding:28px 20px 24px;text-align:center;color:var(--muted);font-size:14px;line-height:1.5;box-shadow:0 1px 2px #0b2a3f0f}
+.empty::before{content:"";display:block;width:44px;height:44px;margin:0 auto 12px;border-radius:50%;background:color-mix(in srgb,var(--brand) 12%,transparent) center/22px no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%231672b6' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18'/%3E%3C/svg%3E")}
+.empty .link,.empty button{color:var(--brand);font-weight:700}
