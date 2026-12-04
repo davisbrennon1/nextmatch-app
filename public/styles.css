@@ -1527,3 +1527,48 @@ html.is-offline .topbar::after{content:"Offline · scores and messages will send
   -webkit-mask:radial-gradient(circle 3px at 0 50%,#0000 95%,#000);mask:radial-gradient(circle 3px at 0 50%,#0000 95%,#000)}
 .pf-head .gt-row,.profile .gt-row{max-width:520px}
 .gt-qual{display:flex;align-items:center;gap:8px;margin-top:12px;font-size:12.5px;color:var(--muted)}.gt-qual .mini-tk{margin-left:0;font-size:11px;padding:3px 10px 3px 12px}
+
+/* ===== Golden ticket unlock: shake, chest bursts open, ticket rises with diamonds ===== */
+.pgc{position:fixed;inset:0;z-index:100;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:20px 16px calc(20px + env(safe-area-inset-bottom,0px));overflow:hidden;
+  background:radial-gradient(circle at 50% 42%,#2a1d05 0%,#0b0f16 62%);opacity:0;animation:pgcIn .25s ease forwards}
+.pgc.out{animation:pgcOut .25s ease forwards}
+@keyframes pgcIn{to{opacity:1}}@keyframes pgcOut{from{opacity:1}to{opacity:0}}
+.pgc-shake{animation:pgcShake .55s cubic-bezier(.36,.07,.19,.97) both}
+.pgc.go .pgc-stage{animation:pgcShake .55s .05s cubic-bezier(.36,.07,.19,.97) both,pgcShake .4s .95s cubic-bezier(.36,.07,.19,.97) both}
+@keyframes pgcShake{10%,90%{transform:translate3d(-2px,1px,0)}20%,80%{transform:translate3d(4px,-2px,0)}30%,50%,70%{transform:translate3d(-7px,2px,0)}40%,60%{transform:translate3d(7px,-1px,0)}}
+.pgc-rays{position:absolute;left:50%;top:42%;width:900px;height:900px;margin:-450px 0 0 -450px;border-radius:50%;opacity:0;
+  background:repeating-conic-gradient(from 0deg,#f4cf6b55 0deg 8deg,transparent 8deg 20deg);-webkit-mask:radial-gradient(circle,#000 0,#000 25%,transparent 62%);mask:radial-gradient(circle,#000 0,#000 25%,transparent 62%);
+  animation:pgcRays .6s .95s ease forwards,pgcSpin 14s 0.95s linear infinite}
+@keyframes pgcRays{to{opacity:1}}@keyframes pgcSpin{to{rotate:360deg}}
+.pgc-stage{position:relative;width:340px;max-width:100%;height:340px;flex:none}
+.pgc-chest{position:absolute;left:50%;bottom:0;width:210px;margin-left:-105px;overflow:visible;opacity:0;transform-origin:50% 100%;
+  animation:pgcDrop .5s .15s cubic-bezier(.2,1.4,.4,1) forwards,pgcWobble .45s .55s ease-in-out}
+@keyframes pgcDrop{from{opacity:0;transform:translateY(-220px) scale(.7)}to{opacity:1;transform:none}}
+@keyframes pgcWobble{25%{transform:rotate(-4deg) scale(1.03)}50%{transform:rotate(4deg) scale(.98)}75%{transform:rotate(-2deg)}}
+.pgc-lid{transform-box:view-box;transform-origin:100px 40px;animation:pgcLid .8s .95s cubic-bezier(.25,.8,.4,1) forwards}
+@keyframes pgcLid{0%{transform:none}35%{transform:translate(-10px,-70px) rotate(-18deg);opacity:1}100%{transform:translate(-120px,40px) rotate(-75deg);opacity:0}}
+.pgc-glow{opacity:0;animation:pgcGlow 1.6s 1s ease-in-out infinite alternate}
+@keyframes pgcGlow{from{opacity:.55}to{opacity:1}}
+.pgc-coins{position:absolute;left:50%;bottom:90px;width:0;height:0}
+.pgc-coin{position:absolute;width:16px;height:16px;margin:-8px;border-radius:50%;opacity:0;background:radial-gradient(circle at 35% 30%,#fff7cf,#f4cf6b 45%,#b8862a);box-shadow:0 0 10px #f4cf6b;
+  animation:pgcCoin 1.1s var(--d) cubic-bezier(.15,.8,.3,1) forwards}
+@keyframes pgcCoin{0%{opacity:1;transform:translate(0,0) scale(.4)}60%{opacity:1}100%{opacity:0;transform:translate(var(--x),var(--y)) scale(1) rotate(200deg)}}
+.pgc-ticket{position:absolute;left:50%;top:14px;width:320px;max-width:calc(100vw - 40px);translate:-50% 0;opacity:0;
+  animation:pgcRise .9s 1.25s cubic-bezier(.2,1.25,.35,1) forwards}
+.pgc-ticket .gt{box-shadow:0 0 40px #f4cf6b99,0 18px 30px -10px #000}
+@keyframes pgcRise{0%{opacity:0;transform:translateY(190px) scale(.3) rotate(-6deg)}40%{opacity:1}100%{opacity:1;transform:translateY(0) scale(1) rotate(-2deg)}}
+.pgc-gems{position:absolute;left:50%;bottom:110px;width:0;height:0}
+.pgc-gem{position:absolute;width:26px;height:26px;margin:-13px;opacity:0;filter:drop-shadow(0 0 8px #9fe0ff);
+  animation:pgcGem .6s var(--d) cubic-bezier(.2,1.6,.4,1) forwards,pgcTwinkle 1.4s calc(var(--d) + .6s) ease-in-out infinite alternate}
+@keyframes pgcGem{from{opacity:0;transform:translate(0,0) scale(0)}to{opacity:1;transform:translate(var(--x),var(--y)) scale(var(--s))}}
+@keyframes pgcTwinkle{from{filter:drop-shadow(0 0 4px #9fe0ff) brightness(1)}to{filter:drop-shadow(0 0 14px #fff) brightness(1.35)}}
+.pgc-gem{--s:1}
+.pgc-text{position:relative;text-align:center;color:#fff;max-width:340px;opacity:0;animation:pgcText .5s 2s ease forwards}
+@keyframes pgcText{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+.pgc-text .label{color:#f4cf6b}
+.pgc-text h2{font:900 44px/1 var(--display);text-transform:uppercase;margin:6px 0 8px;color:#fff;background:linear-gradient(90deg,#fff3c4,#f4cf6b,#fff3c4);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
+.pgc-text p{font-size:14.5px;line-height:1.45;color:#e8dcc0}
+.pgc-btns{display:flex;gap:10px;justify-content:center;margin-top:16px}
+.pgc-btns .btn-primary{background:linear-gradient(135deg,#f6d77a,#d9a93a);color:#3b2a06;border:0}
+.pgc-btns .btn-ghost{color:#fff;border-color:#ffffff55;background:transparent}
+@media (prefers-reduced-motion:reduce){.pgc *,.pgc-shake{animation-duration:.01s!important;animation-delay:0s!important}}

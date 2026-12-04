@@ -112,7 +112,10 @@ in `inviteCodes/{code}`; a sign-up with a code counts for the inviter only once 
   Ladder: Proving Ground → {state} Takeover (`myState()`) → Last One Standing. Shown at the top of Play → Tournaments
   (`pgSection`), on Today (`pgCard`: a silver locked ticket with progress, or your golden ticket(s)), on profiles
   (`ticketsOf`), and a small gold ticket with the event name next to players in rankings (`pgTicket`). "Count me in" /
-  "Claim my ticket" saves the event id in `tournamentInterest`; qualified + signed up = golden ticket (`goldTicket`). No dates or prize amounts until the owner sets them.
+  "Claim my ticket" saves the event id in `tournamentInterest`; qualified + signed up = golden ticket (`goldTicket`).
+  The first time a player qualifies (live or at next open), `pgWatch` plays `pgCelebrate`: screen shake, a chest
+  pops open, the golden ticket rises with diamonds (once per phone, `nm_pgUnlocked_{uid}`). The locked ticket's
+  "See what you'll unlock" link plays a preview version. No dates or prize amounts until the owner sets them.
 - Weather on upcoming games comes from Open-Meteo (`WEATHER` in config.js; the preview uses sample weather).
 - Rematch button on finished games; share button on every game (link `/#game/{id}`).
 
