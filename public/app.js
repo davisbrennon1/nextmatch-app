@@ -2709,7 +2709,20 @@ function doWorkout(id) {
 /* ================= Feed ================= */
 function postCard(p) {
   const l = (p.likedBy || []).includes(S.uid), when = toDate(p.createdAt);
-  return `<article class="post" data-k="p${p.id}"><div class="post-head"><button onclick="openProfile('${p.uid}')">${avatar(p.name, '', photoOf(p.uid))}</button><div><button onclick="openProfile('${p.uid}')"><strong>${esc(p.name)}</strong></button>${(p.tags || []).length ? ` <span class="post-with">with ${p.tags.slice(0, 3).map(u => `<button onclick="openProfile('${u}')">${esc(nameOf(u))}</button>`).join(', ')}${p.tags.length > 3 ? ` and ${p.tags.length - 3} more` : ''}</span>` : ''}<small>${ago(when)} · ${esc(p.city || '')}</small></div>${p.kind === 'Training' ? '<span class="kind">Training</span>' : ''}<button class="more" aria-label="More options" onclick="moreMenu('post','${p.id}','${p.uid}')">⋯</button></div><p class="cap ${p.mediaUrl ? '' : 'solo'}">${esc(p.caption)}</p>${p.mediaUrl ? `<div class="media natural">${(p.mediaType?.startsWith('video/') ? `<div class="vid-wrap"><video class="auto-vid" src="${esc(p.mediaUrl)}#t=0.001" muted loop playsinline preload="metadata" onclick="vidSound(this)"></video><span class="vid-snd" aria-hidden="true">🔇</span></div>` : `<img src="${esc(p.mediaUrl)}" alt="Photo from ${esc(p.name)}" loading="lazy" decoding="async">`)}</div>` : ''}<div class="acts"><button class="${l ? 'on' : ''}" aria-pressed="${l}" data-like="${p.id}" onclick="like('${p.id}')">${ic('heart', l)} ${(p.likedBy || []).length}</button><button onclick="openComments('${p.id}','${p.uid}')">${ic('chat')} Comment</button>${p.uid !== S.uid ? `<button onclick="challengeFrom('${p.id}')">${ic('swords')} Challenge</button>` : ''}<button onclick="share()">${ic('share')} Share</button></div></article>`;
+  return `<article class="post" data-k="p${p.id}"><div class="post-head"><button onclick="openProfile('${p.uid}')">${avatar(p.name, '', photoOf(p.uid))}</button><div><button onclick="openProfile('${p.uid}')"><strong>${esc(p.name)}</strong></button>${(p.tags || []).length ? ` <span class="post-with">with ${p.tags.slice(0, 3).map(u => `<button onclick="openProfile('${u}')">${esc(nameOf(u))}</button>`).join(', ')}${p.tags.length > 3 ? ` and ${p.tags.length - 3} more` : ''}</span>` : ''}<small>${ago(when)} · ${esc(p.city || '')}</small></div>${p.kind === 'Training' ? '<span class="kind">Training</span>' : ''}<button class="more" aria-label="More options" onclick="moreMenu('post','${p.id}','${p.uid}')">⋯</button></div><p class="cap ${p.mediaUrl ? '' : 'solo'}">${captionHTML(p)}</p>${p.mediaUrl ? `<div class="media natural">${(p.mediaType?.startsWith('video/') ? `<div class="vid-wrap"><video class="auto-vid" src="${esc(p.mediaUrl)}#t=0.001" muted loop playsinline preload="metadata" onclick="vidSound(this)"></video><span class="vid-snd" aria-hidden="true">🔇</span></div>` : `<img src="${esc(p.mediaUrl)}" alt="Photo from ${esc(p.name)}" loading="lazy" decoding="async">`)}</div>` : ''}<div class="acts"><button class="${l ? 'on' : ''}" aria-pressed="${l}" data-like="${p.id}" onclick="like('${p.id}')">${ic('heart', l)} ${(p.likedBy || []).length}</button><button onclick="openComments('${p.id}','${p.uid}')">${ic('chat')} Comment</button>${p.uid !== S.uid ? `<button onclick="challengeFrom('${p.id}')">${ic('swords')} Challenge</button>` : ''}<button onclick="share()">${ic('share')} Share</button></div></article>`;
+}
+// A player's profile posts: what they posted and what they were tagged in, newest first, no repeats.
+// Copies from the feed win, since they have the latest likes.
+function profilePostList(uid) {
+  const m = new Map(); [...(S.profilePosts[uid] || []), ...S.posts.filter(x => x.uid === uid || (x.tags || []).includes(uid))].forEach(x => m.set(x.id, x));
+  return [...m.values()].sort((a, b) => toDate(b.createdAt) - toDate(a.createdAt));
+}
+// Post text with each tagged player's @Name turned into a link to their profile.
+function captionHTML(p) {
+  let h = esc(p.caption || ''); if (!(p.tags || []).length || !h.includes('@')) return h;
+  const names = p.tags.map(u => [u, esc('@' + nameOf(u))]).filter(([, n]) => n.length > 1).sort((a, b) => b[1].length - a[1].length);
+  for (const [u, n] of names) h = h.split(n).join(`<button class="mention" onclick="openProfile('${u}')">${n}</button>`);
+  return h;
 }
 const visiblePosts = list => list.filter(p => ok(p.uid) && (!p.hidden || p.uid === S.uid) && (FEATURES.workouts || p.kind !== 'Training'));
 // The heart changes right away on every copy of the post (feed, reels, comments, profile), then saves.
@@ -3382,7 +3395,12 @@ async function openProfile(uid) {
   closeSheet(); if (uid === S.uid) return go('me');
   S.profile = uid; go('profile');
   await loadUser(uid);
-  if (!S.profilePosts[uid]) { try { const q = await getDocs(query(collection(db, 'posts'), where('uid', '==', uid), orderBy('createdAt', 'desc'), limit(30))); S.profilePosts[uid] = q.docs.map(d => ({ id: d.id, ...d.data() })) } catch (e) { fail('their posts')(e); S.profilePosts[uid] = [] } }
+  // Their own posts plus posts they were tagged in (those show on their profile too, like Facebook).
+  if (!S.profilePosts[uid]) {
+    const get = (f, op, v) => getDocs(query(collection(db, 'posts'), where(f, op, v), orderBy('createdAt', 'desc'), limit(30))).then(q => q.docs.map(d => ({ id: d.id, ...d.data() })));
+    try { const [own, tagged] = await Promise.all([get('uid', '==', uid), get('tags', 'array-contains', uid).catch(e => { console.error(e); return [] })]); S.profilePosts[uid] = [...own, ...tagged] }
+    catch (e) { fail('their posts')(e); S.profilePosts[uid] = [] }
+  }
   if (S.tab === 'profile' && S.profile === uid) render();
 }
 function profilePage() {
@@ -3390,7 +3408,7 @@ function profilePage() {
   if (!p) return '<div class="loading">Loading player…</div>';
   if (S.blocked.has(uid)) return `<button class="back-btn" style="margin-bottom:14px" onclick="go('play')">‹ Back to Play</button><div class="empty">You blocked ${esc(p.name)}.<br><button class="btn btn-ghost btn-sm" style="margin-top:12px" onclick="unblock('${uid}')">Unblock</button></div>`;
   if (S.pfFor !== uid) { S.pfFor = uid; S.pfTab = 'posts' }
-  const tab = S.pfTab || 'posts', f = S.following.has(uid), theirs = visiblePosts(S.posts.filter(x => x.uid === uid).length ? S.posts.filter(x => x.uid === uid) : (S.profilePosts[uid] || []));
+  const tab = S.pfTab || 'posts', f = S.following.has(uid), theirs = visiblePosts(profilePostList(uid));
   const games = S.games.filter(g => g.players.includes(uid) && g.status === 'open' && toDate(g.when) >= startOfDay());
   const h2h = S.myGames.filter(g => g.status === 'final' && sideOf(g) && sideOf(g, uid) && sideOf(g) !== sideOf(g, uid));
   const w = h2h.filter(g => g.final.winner === sideOf(g)).length, l = h2h.filter(g => g.final.winner && g.final.winner !== sideOf(g)).length, first = esc(p.name.split(' ')[0]);

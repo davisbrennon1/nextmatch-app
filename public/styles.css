@@ -1432,3 +1432,7 @@ html.is-offline .topbar::after{content:"Offline · scores and messages will send
 .np-mrow small{display:block;font-size:12px;color:var(--muted)}
 @keyframes fadeUp{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
 .pill-row .rk-ph b{left:-4px;top:-8px;font-size:24px}
+/* Post header: "with …" on the name line, time and city on their own line below */
+.post-head small{display:block;margin-top:3px}
+.post-with{margin-left:2px}
+.cap .mention{display:inline;padding:0;font:inherit;font-weight:700;color:var(--brand)}

@@ -433,12 +433,13 @@ function seed() {
   game('needsconfirm', { hostUid: 'devin', hostName: 'Devin Carter', format: '1v1', need: 'Open challenge', venue: 'Givens District Park', when: ts(now - D), home: ['devin'], away: ['you'], status: 'reported', report: { by: 'devin', side: 'home', home: 21, away: 18, players: { devin: 21, you: 18 }, at: ts(now - 20 * H) } });
   game('lostmarcus', { hostUid: 'you', hostName: 'Jordan Davis', format: '1v1', need: 'Open challenge', venue: 'Pease Park Courts', when: ts(now - 5 * D), home: ['you'], away: ['marcus'], status: 'final', awarded: true, report: { by: 'marcus', side: 'away', home: 15, away: 21, at: ts(now - 5 * D) }, final: { home: 15, away: 21, winner: 'away', pts: 100, earned: { home: 15, away: 121 }, players: { you: { scored: 15, earned: 15 }, marcus: { scored: 21, earned: 121 } } } });
   game('beatsam', { hostUid: 'sam', hostName: 'Sam Patel', format: '1v1', need: 'Open challenge', venue: 'Mueller Lake Park', when: ts(now - 8 * D), home: ['sam'], away: ['you'], status: 'final', awarded: true, report: { by: 'you', side: 'away', home: 12, away: 21, at: ts(now - 8 * D) }, final: { home: 12, away: 21, winner: 'away', pts: 100, earned: { home: 12, away: 121 }, players: { sam: { scored: 12, earned: 12 }, you: { scored: 21, earned: 121 } } } });
-  const post = (id, uid, kind, caption, art, likedBy, ago) => put('posts/' + id, { uid, name: users[uid][0], city: 'Austin, TX', kind, caption, sport: art === 'football' ? 'Flag football' : 'Basketball', art, mediaUrl: null, mediaType: null, likedBy, createdAt: ts(now - ago) });
+  const post = (id, uid, kind, caption, art, likedBy, ago, tags) => put('posts/' + id, { ...(tags ? { tags } : {}), uid, name: users[uid][0], city: 'Austin, TX', kind, caption, sport: art === 'football' ? 'Flag football' : 'Basketball', art, mediaUrl: null, mediaType: null, likedBy, createdAt: ts(now - ago) });
   post('p1', 'marcus', 'Highlight', 'Late night runs at Pease. No shortcuts. #HoopLife', 'court', ['devin', 'tyler'], 2 * H);
   post('p2', 'riley', 'Highlight', 'Sunday is our kind of day. One team, one more rep. #ATXOutlaws', 'football', ['andre', 'you'], 5 * H);
   post('p3', 'you', 'Training', 'Leg day. Game-day foundation. Three rounds, controlled reps.', 'train', ['tyler'], D);
   post('p4', 'devin', 'Training', 'Ball handling, footwork and finishing. The details that show up late in games.', 'ball', ['marcus'], 26 * H);
   post('p5', 'chris', 'Highlight', 'Flag pull of the year at Zilker. Still thinking about it.', 'football', [], 2 * D);
+  post('p6', 'devin', 'Highlight', 'Ran it back with @Tyler Brooks at Pan Am. He hit three straight from the logo.', 'court', ['you'], 3 * H, ['tyler']);
   put('posts/p1/comments/c1', { uid: 'devin', name: 'Devin Carter', text: 'Saturday. You and me.', at: ts(now - H) });
   const convo = (other, msgs) => {
     const cid = ['you', other].sort().join('_');
