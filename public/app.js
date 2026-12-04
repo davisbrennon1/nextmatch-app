@@ -797,6 +797,8 @@ function goBack() {
   go(b.tab || 'today', o); if (b.y) { scrollTo(0, b.y); requestAnimationFrame(() => scrollTo(0, b.y)) }
 }
 function go(tab, opts = {}) {
+  // Keep a copy of the page you're leaving, so swiping back shows it underneath (see "Swipes").
+  if (tab !== S.tab && innerWidth < 960) { if (MAIN_TABS.has(S.tab) && !MAIN_TABS.has(tab)) { SNAP.back = snapView(); SNAP.backTab = S.tab } if (S.tab === 'messages') SNAP.messages = snapView() }
   // Remember where you came from, so a swipe back out of Messages returns there.
   rememberBack(tab);
   S.tab = tab; Object.assign(S, opts); showBar(); closeCreate();
@@ -2998,12 +3000,27 @@ if (navigator.onLine === false) document.documentElement.classList.add('is-offli
 // On a phone, Today, Play, Feed, Map and Profile are the main pages. Everything else (Reels, a profile,
 // a game, a team, Messages, a chat, comments, Friends, Settings, any pop-up) is a page on top, and a
 // swipe from left to right, starting anywhere, slides it away and takes you back where you were.
-// The page follows your finger; let go past about a third of the screen (or flick) and it closes.
-// On the main pages, pulling in from the right edge opens Messages.
+// Like Facebook and Instagram, the page you're going back to is already there underneath, sliding in
+// from the left as you drag (a copy of how you left it, kept when you opened the page on top).
+// On the main pages, pulling in from the right edge slides Messages in next to the page you're on.
+const SNAP = {};
+function snapView() { const v = $('#view'); return v?.firstChild ? { node: v.cloneNode(true), y: scrollY, top: v.getBoundingClientRect().top + scrollY } : null }
+// A page drawn just for the swipe, when there's no copy of it yet (opened from a link, say).
+function buildPage(tab, opts = {}) {
+  const keep = { tab: S.tab, play: S.play, feed: S.feed }; let html = '';
+  try { Object.assign(S, { tab, ...opts }); html = ({ today, play, feed, map: mapPage, me: mePage, messages }[tab] || today)() } catch (e) { console.warn(e) } finally { Object.assign(S, keep) }
+  const v = document.createElement('main'); v.className = 'wrap'; v.innerHTML = html;
+  return { node: v, y: 0, top: ($('#view')?.getBoundingClientRect().top || 0) + scrollY };
+}
+function swipeLayer(snap, cls) {
+  const u = document.createElement('div'); u.className = 'swipe-layer ' + cls; u.setAttribute('aria-hidden', 'true');
+  const v = snap.node.cloneNode(true); v.removeAttribute('id'); v.querySelectorAll('[id]').forEach(e => e.removeAttribute('id'));
+  v.className = 'wrap'; v.style.cssText = `transform:translateY(${snap.top - snap.y}px)`;
+  u.appendChild(v); document.body.appendChild(u); return u;
+}
 (() => {
   let st = null;
-  const slide = cls => { const v = $('#view'); if (!v) return; v.classList.remove('slide-in', 'slide-back', 'fade-in'); void v.offsetWidth; v.classList.add(cls) };
-  const NO = 'input,textarea,select,[contenteditable],.chat-swipe,.cal-strip,.lk-grid,.np-themes,.ed-row,.leaflet-container,.map-box,.crop-box';
+  const NO = 'input,textarea,select,[contenteditable],.chat-swipe.open,.cal-strip,.lk-grid,.np-themes,.ed-row,.leaflet-container,.map-box,.crop-box';
   // A row that scrolls sideways (friends, filters, themes) keeps its own swipe unless you start at the edge.
   const sideScroller = el => { for (let n = el; n && n !== document.body; n = n.parentElement) if (n.scrollWidth > n.clientWidth + 4 && /auto|scroll/.test(getComputedStyle(n).overflowX)) return true; return false };
   const topLayer = () => {
@@ -3013,6 +3030,12 @@ if (navigator.onLine === false) document.documentElement.classList.add('is-offli
     if (!MAIN_TABS.has(S.tab)) return { el: $('#view'), close: goBack, page: true };
     return null;
   };
+  // What shows underneath while you swipe back out of a page.
+  const backSnap = () => {
+    if (S.tab === 'chat') return SNAP.messages || buildPage('messages');
+    const b = S.backTo || { tab: 'today' };
+    return SNAP.back && SNAP.backTab === b.tab ? SNAP.back : buildPage(b.tab, { ...(b.play !== undefined ? { play: b.play } : {}), ...(b.feed !== undefined ? { feed: b.feed } : {}) });
+  };
   addEventListener('touchstart', e => {
     const t = e.touches[0]; st = null;
     if (e.touches.length !== 1 || innerWidth >= 960 || !S.uid || document.querySelector('.cam,.ed,#fab,.np-tagpick,.crp,#overlay > .sb')) return;
@@ -3020,25 +3043,40 @@ if (navigator.onLine === false) document.documentElement.classList.add('is-offli
     if (top && top.el && (edge || (!e.target.closest(NO) && !sideScroller(e.target)))) st = { dir: 'back', top, x: t.clientX, y: t.clientY, t0: Date.now(), drag: false };
     else if (!top && t.clientX >= innerWidth - 28) st = { dir: 'in', top: { el: $('#view'), close: () => { S.thread = null; go('messages') }, page: true }, x: t.clientX, y: t.clientY, t0: Date.now(), drag: false };
   }, { passive: true });
+  // p = how far along the swipe is, from 0 (just started) to 1 (done).
+  const paint = (s, px) => {
+    const W = innerWidth, p = Math.min(1, px / W), el = s.top.el;
+    if (s.dir === 'in') { el.style.transform = `translateX(${-px * 0.3}px)`; s.layer.style.transform = `translateX(${W - px}px)`; el.style.setProperty('--dim', (0.25 * p).toFixed(3)) }
+    else if (s.layer) { el.style.transform = `translateX(${px}px)`; s.layer.style.transform = `translateX(${-30 * (1 - p)}%)`; s.layer.style.setProperty('--dim', (0.25 * (1 - p)).toFixed(3)) }
+    else { el.style.transform = `translateX(${px}px)`; const back = el.closest('.sheet-back'); if (back) back.style.background = `rgba(0,0,0,${0.4 * (1 - p)})` }
+  };
   addEventListener('touchmove', e => {
     if (!st) return; const t = e.touches[0], dx = t.clientX - st.x, dy = t.clientY - st.y;
     const sign = st.dir === 'in' ? -1 : 1, d = dx * sign;
     if (!st.drag) {
       if (Math.abs(dy) > 10 && Math.abs(dy) >= Math.abs(dx)) { st = null; return }
-      if (d > 12 && d > Math.abs(dy) * 1.3) { st.drag = true; st.top.el.style.transition = 'none'; st.top.el.style.willChange = 'transform' } else return;
+      if (!(d > 12 && d > Math.abs(dy) * 1.3)) return;
+      st.drag = true; const el = st.top.el; el.style.transition = 'none'; el.style.willChange = 'transform';
+      if (st.top.page) {
+        el.classList.add('swiping');
+        if (st.dir === 'in') { st.layer = swipeLayer(SNAP.messages ? { ...SNAP.messages, y: 0, top: el.getBoundingClientRect().top + scrollY } : buildPage('messages'), 'over') }
+        else st.layer = swipeLayer(backSnap(), 'under');
+      }
     }
-    e.preventDefault(); st.dx = Math.max(0, d); st.top.el.style.transform = `translateX(${st.dx * sign}px)`;
-    if (!st.top.page) { const back = st.top.el.closest('.sheet-back'); if (back) back.style.background = `rgba(0,0,0,${0.4 * (1 - st.dx / innerWidth)})` }
+    e.preventDefault(); st.dx = Math.max(0, d); paint(st, st.dx);
   }, { passive: false });
   const end = () => {
     const s = st; st = null; if (!s || !s.drag) return;
-    const el = s.top.el, fast = s.dx / Math.max(1, Date.now() - s.t0) > 0.5, sign = s.dir === 'in' ? -1 : 1;
-    // Glide the rest of the way with no bounce, then show the next page with a quick fade (no sideways motion).
-    el.style.transition = 'transform .18s cubic-bezier(.2,.7,.3,1)'; el.style.willChange = '';
-    if (s.dx > innerWidth * 0.33 || (fast && s.dx > 50)) {
-      el.style.transform = `translateX(${sign * 100}%)`;
-      setTimeout(() => { if (s.top.page) { el.style.transition = 'none'; el.style.opacity = '0'; s.top.close(); el.style.transform = ''; requestAnimationFrame(() => { el.style.opacity = ''; slide('fade-in') }) } else s.top.close() }, 180);
-    } else { el.style.transform = ''; const back = el.closest('.sheet-back'); if (back) back.style.background = '' }
+    const el = s.top.el, fast = s.dx / Math.max(1, Date.now() - s.t0) > 0.5, done = s.dx > innerWidth * 0.33 || (fast && s.dx > 50);
+    const ease = 'transform .2s cubic-bezier(.2,.7,.3,1)';
+    el.style.transition = ease; if (s.layer) s.layer.style.transition = ease + ',--dim .2s';
+    paint(s, done ? innerWidth : 0);
+    setTimeout(() => {
+      const clean = () => { el.style.transition = 'none'; el.style.transform = ''; el.style.willChange = ''; el.style.removeProperty('--dim'); el.classList.remove('swiping') };
+      if (!done) { clean(); s.layer?.remove(); const back = el.closest('.sheet-back'); if (back) back.style.background = ''; return }
+      // Swap to the real page in the same moment the copy finishes, so nothing flashes.
+      if (s.top.page) { clean(); s.top.close(); s.layer?.remove() } else s.top.close();
+    }, 200);
   };
   addEventListener('touchend', end, { passive: true }); addEventListener('touchcancel', end, { passive: true });
 })();

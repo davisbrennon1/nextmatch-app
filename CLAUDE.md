@@ -83,6 +83,8 @@ in `inviteCodes/{code}`; a sign-up with a code counts for the inviter only once 
 - The feed draws 12 posts at a time (`data-more` + `watchMore`). Loading spots show gray shapes (`.loading`).
 - On phones, any page that isn't Today, Play, Feed, Map or Profile closes with a left-to-right swipe (the
   "Swipes" block in app.js). The scoreboard, camera and editor are excluded.
+  While you swipe, the page you're going back to shows underneath: `go()` keeps a copy of the main page you
+  left (`SNAP.back`) and of Messages (`SNAP.messages`); `buildPage()` draws one if there's no copy.
 
 ## Live scores, check-ins, weekly awards, weather
 
