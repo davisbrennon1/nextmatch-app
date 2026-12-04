@@ -496,6 +496,7 @@ function openPlans(kind = 'play') {
   sheet(`<div class="label">NextMatch plans</div><h2 style="margin-top:6px">Unlock ${want === 'scout' ? 'scouting' : 'playing'}</h2><p class="muted" style="margin-top:6px">${why}</p>
     ${card('player')}${card('scout')}
     <button class="btn btn-primary" style="width:100%;margin-top:14px" onclick="subscribe('${roleOf() === 'viewer' ? want : roleOf()}')">Subscribe</button>
+    ${roleOf() === 'viewer' ? '' : `<button class="plan-viewer" onclick="setRole('viewer')"><span><b>Viewer</b><small>Free · watch games, rankings and highlights</small></span><em>Switch to viewer</em></button>`}
     <div class="plan-free"><b>Get 6 months free</b><p>Invite people with your code. When ${INVITE_GOAL} of them start a paid plan, yours is free for 6 months.</p><button class="btn btn-ghost btn-sm" onclick="openInvite()">Get my invite code</button></div>`);
 }
 // Payments: through the App Store once NextMatch is there. Until then, say so.
@@ -758,9 +759,18 @@ function closeSheet() {
   setTimeout(() => back.remove(), matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 240);
 }
 document.addEventListener('keydown', e => { if (e.key === 'Escape') { if ($('#sb')) closeSheet(); else if (document.querySelector('.rc-panel')) closeReelComments(); else if ($('.reels')) closeOverlay() } });
+// The five main pages. Opening anything else from one of them remembers it (and how far you'd scrolled),
+// so a swipe in from the left edge brings you back there.
+const MAIN_TABS = new Set(['today', 'play', 'feed', 'map', 'me']);
+function rememberBack(to) { if (MAIN_TABS.has(S.tab) && !MAIN_TABS.has(to)) S.backTo = { tab: S.tab, play: S.play, feed: S.feed, y: scrollY } }
+function goBack() {
+  if (S.tab === 'chat') return go('messages');
+  const b = S.backTo || { tab: 'today' }, o = {}; ['play', 'feed'].forEach(k => { if (b[k] !== undefined) o[k] = b[k] });
+  go(b.tab || 'today', o); if (b.y) requestAnimationFrame(() => scrollTo(0, b.y));
+}
 function go(tab, opts = {}) {
   // Remember where you came from, so a swipe back out of Messages returns there.
-  if (tab === 'messages' && !['messages', 'chat'].includes(S.tab)) S.backTo = { tab: S.tab, profile: S.profile, team: S.team, league: S.league, play: S.play };
+  rememberBack(tab);
   S.tab = tab; Object.assign(S, opts); showBar(); closeCreate();
   if (tab !== 'chat') { threadSub?.(); threadSub = null; S.chat = null }
   if (tab !== 'messages' && tab !== 'chat') watchPresence([])
@@ -824,7 +834,7 @@ function render() {
   if (S.tab === 'map') mountMap();
   document.body.classList.toggle('in-chat', S.tab === 'chat');
   if (S.tab === 'messages') bindInbox();
-  if (S.tab === 'chat') { const b = $('#bubbles'); if (b) b.scrollTop = b.scrollHeight; watchPresence(S.chat?.other ? [S.chat.other] : []) }
+  if (S.tab === 'chat') { const b = $('#bubbles'); if (b) { b.scrollTop = b.scrollHeight; bindAutoVideos(b) } watchPresence(S.chat?.other ? [S.chat.other] : []) }
   if (S.tab === 'team') { const b = $('#teamchat'); if (b && !b.dataset.user) b.scrollTop = b.scrollHeight }
   if ($('#sb')?.dataset.kind === 'game' && !$('#sb').contains(document.activeElement)) drawGameSheet();
 }
@@ -1834,7 +1844,7 @@ function watchLeague(id) {
 }
 function openLeague(id) {
   closeSheet(); pageSubs.forEach(u => u()); pageSubs = [];
-  S.league = id; S.tab = 'league'; render(); window.scrollTo(0, 0);
+  rememberBack('league'); S.league = id; S.tab = 'league'; render(); window.scrollTo(0, 0);
   pageSubs.push(onSnapshot(doc(db, 'leagues', id), d => {
     if (!d.exists()) { S.leagueCache[id] = { missing: true }; renderSoon(); return }
     const fresh = !S.leagueCache[id] || S.leagueCache[id].missing;
@@ -1951,7 +1961,7 @@ function createTeam() {
 }
 function openTeam(id) {
   closeSheet(); teamSubs.forEach(u => u()); teamSubs = []; teamInside = []; teamInsideId = null;
-  S.team = id; S.teamMsgs = []; S.teamReqs = []; S.myReq[id] = S.myReq[id] ?? null; S.tab = 'team'; render(); window.scrollTo(0, 0);
+  S.team = id; S.teamMsgs = []; S.teamReqs = []; S.myReq[id] = S.myReq[id] ?? null; rememberBack('team'); S.tab = 'team'; render(); window.scrollTo(0, 0);
   teamSubs.push(onSnapshot(doc(db, 'teams', id), d => {
     if (!d.exists()) { S.teamCache[id] = { missing: true }; renderSoon(); return }
     const t = { id, ...d.data() }, isMember = t.members.includes(S.uid);
@@ -2747,28 +2757,29 @@ async function openFriends() {
 }
 
 /* ================= Edge swipes: into Messages and back out ================= */
-// On a phone: start at the right edge and pull left, and Messages slides in. In Messages, start at the left
-// edge and pull right to go back to the page you were on; in a chat, the same swipe goes back to Messages.
+// On a phone: start at the right edge and pull left, and Messages slides in. On any page that isn't one of
+// the five main pages (a profile, team, tournament, Messages), start at the left edge and pull right to go
+// back to the main page you came from; in a chat, back to Messages. Full pages that slide over the app
+// (Post a game, comments, Friends…) close with the same swipe.
 (() => {
   let st = null;
   const slide = cls => { const v = $('#view'); if (!v) return; v.classList.remove('slide-in', 'slide-back'); void v.offsetWidth; v.classList.add(cls) };
   addEventListener('touchstart', e => {
     const t = e.touches[0]; st = null;
-    if (e.touches.length !== 1 || innerWidth >= 960 || !S.uid || $('#sb') || $('#overlay')?.children.length || document.querySelector('.cam,.ed,#fab')) return;
-    const inMsgs = ['messages', 'chat'].includes(S.tab);
-    if (!inMsgs && t.clientX >= innerWidth - 28) st = { dir: 'in', x: t.clientX, y: t.clientY };
-    else if (inMsgs && t.clientX <= 32) st = { dir: 'back', x: t.clientX, y: t.clientY };
+    if (e.touches.length !== 1 || innerWidth >= 960 || !S.uid || document.querySelector('.cam,.ed,#fab,.np-tagpick,.crp')) return;
+    const page = $('#sb')?.dataset.kind === 'postgame';
+    if (page) { if (t.clientX <= 32) st = { dir: 'close', x: t.clientX, y: t.clientY }; return }
+    if ($('#sb') || $('#overlay')?.children.length) return;
+    const sub = !MAIN_TABS.has(S.tab);
+    if (!['messages', 'chat'].includes(S.tab) && t.clientX >= innerWidth - 28) st = { dir: 'in', x: t.clientX, y: t.clientY };
+    else if (sub && t.clientX <= 32) st = { dir: 'back', x: t.clientX, y: t.clientY };
   }, { passive: true });
   addEventListener('touchmove', e => {
     if (!st) return; const t = e.touches[0], dx = t.clientX - st.x, dy = t.clientY - st.y;
     if (Math.abs(dy) > 50 && Math.abs(dy) > Math.abs(dx)) { st = null; return }
     if (st.dir === 'in' && dx < -70) { st = null; S.thread = null; go('messages'); slide('slide-in') }
-    else if (st.dir === 'back' && dx > 70) {
-      st = null;
-      if (S.tab === 'chat') go('messages');
-      else { const b = S.backTo || { tab: 'today' }, o = {}; ['profile', 'team', 'league', 'play'].forEach(k => { if (b[k] !== undefined) o[k] = b[k] }); go(b.tab || 'today', o) }
-      slide('slide-back');
-    }
+    else if (st.dir === 'back' && dx > 70) { st = null; goBack(); slide('slide-back') }
+    else if (st.dir === 'close' && dx > 70) { st = null; const sh = $('#sb .sheet'); if (sh) { sh.style.transition = 'transform .22s ease'; sh.style.transform = 'translateX(100%)' } setTimeout(closeSheet, 200) }
   }, { passive: true });
   addEventListener('touchend', () => { st = null }, { passive: true });
 })();
@@ -3254,7 +3265,7 @@ function messageTeam(tid) {
   const id = tid + '_' + S.uid;
   openChat({ kind: 'tin', id, meta: S.tinbox.find(x => x.id === id) || { teamId: tid, uid: S.uid, teamName: t.name, name: myName() } });
 }
-const bubbleBody = m => (m.image ? `<img class="bubble-img" src="${esc(m.image)}" alt="Photo" loading="lazy">` : '') + (m.video ? `<video class="bubble-img" src="${esc(m.video)}" controls playsinline preload="metadata"></video>` : '') + (m.text ? esc(m.text) : '');
+const bubbleBody = m => (m.image ? `<img class="bubble-img" src="${esc(m.image)}" alt="Photo" loading="lazy">` : '') + (m.video ? `<div class="vid-wrap bubble-vid"><video class="bubble-img auto-vid" src="${esc(m.video)}#t=0.001" muted loop playsinline preload="metadata" onclick="vidSound(this)"></video><span class="vid-snd" aria-hidden="true">🔇</span></div>` : '') + (m.text ? esc(m.text) : '');
 // "On the app now": your player record notes when you last had the app open (every minute while it's on screen).
 let presenceTimer = 0;
 function startPresence() {

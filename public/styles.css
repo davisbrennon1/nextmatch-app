@@ -1255,3 +1255,7 @@ th{white-space:nowrap}
 .form-row{display:flex;gap:6px;margin-top:6px}.form-row i{width:26px;height:26px;border-radius:7px;display:grid;place-items:center;font:800 12px var(--body);font-style:normal;color:#fff;background:#94a3b8}.form-row i.w{background:#16a34a}.form-row i.l{background:#dc2626}
 .sr-row{display:grid;grid-template-columns:60px minmax(0,1fr) auto;gap:10px;width:100%;text-align:left;padding:10px 0;border-top:1px solid var(--line);font-size:14px}.sr-row:first-of-type{margin-top:12px}
 .sr-row b.w{color:#16a34a}.sr-row b.l{color:#dc2626}
+.plan-viewer{display:flex;align-items:center;gap:12px;width:100%;margin-top:14px;padding:14px 16px;border-radius:18px;border:1.5px solid var(--line);background:var(--surface);text-align:left}
+.plan-viewer b{display:block;font:800 16px var(--body)}.plan-viewer small{font-size:13px;color:var(--muted)}
+.plan-viewer em{margin-left:auto;font:700 13px var(--body);font-style:normal;color:var(--brand);white-space:nowrap}
+.bubble-vid{display:block;margin:-4px -4px 4px}.bubble-vid video{border-radius:14px;max-height:360px;background:#000}
