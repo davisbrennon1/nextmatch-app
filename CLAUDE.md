@@ -134,6 +134,8 @@ in `inviteCodes/{code}`; a sign-up with a code counts for the inviter only once 
   original inside (`sharedCard`/`sharedOf`); "Share outside NextMatch" sends the `/#post/{id}` link. Both add 1 to
   the original's `shares`; the server tells the original poster (onPostCreated). Refresh moves the posts that were
   at the top down (`feedSeen`). Tapping the comment box scrolls to the top of the comments (`.cm-page.typing`).
+- Notifications (`openNotifs`): pills; friend requests in `.nf-rqbox` (3 visible, scrolls inside itself); the rest
+  grouped Today / Yesterday / Last 7 days / Last 30 days / Earlier (`nfGroup`).
 - Themes: Retro Handheld was removed at the owner's request; a saved look that no longer exists falls back to Winter.
 - Game ball: "Do you have a game ball?" when posting/challenging (required) and when accepting (`acceptChallenge`).
   Saved as `balls` (uids) on the game; `ballLine` on the game page shows who brings one, warns when no one does,

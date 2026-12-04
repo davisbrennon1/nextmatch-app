@@ -504,7 +504,12 @@ function seed() {
   n('n3', 'final', 'Final: 15–21', 'Marcus Williams won 15–21. You earned 15 player points (15 you scored).', 'game/lostmarcus', true, 5 * D);
   ['marcus', 'riley'].forEach(u => put(`users/you/following/${u}`, { at: ts(now - 10 * D), to: u, from: 'you' }));
   // Marcus added you back (a friend); Tyler and Sam sent you friend requests.
-  ['marcus', 'tyler', 'sam'].forEach(u => put(`users/${u}/following/you`, { at: ts(now - 9 * D), to: 'you', from: u }));
+  ['marcus', 'tyler', 'sam', 'kevin', 'jasmine', 'trey'].forEach(u => put(`users/${u}/following/you`, { at: ts(now - 9 * D), to: 'you', from: u }));
+  // Older notifications, so the page shows Yesterday / Last 7 days / Last 30 days groups.
+  n('n4', 'share', 'Sam Patel shared your post', 'Still can’t believe this one', 'notifications', true, 26 * H);
+  n('n5', 'challenge', 'Trey Robinson challenged you', '1v1 Basketball · Saturday at Givens', 'notifications', true, 30 * H);
+  n('n6', 'tag', 'Devin Carter tagged you in a post', 'Ran it back at Pan Am', 'notifications', true, 3 * D);
+  n('n7', 'reminder', 'Game in 1 hour', 'Eastside Buckets vs North Loop Ballers · Pan Am', 'notifications', true, 12 * D);
   // ── Seasons and tournaments ──
   team('swish', 'South Austin Swish', 'Basketball', 'chris', ['chris'], 620, 4, 7);
   const yteam = (id, name, sport, age, coach, members) => put('teams/' + id, { name, sport, city: 'Austin, TX', captainUid: coach, members, rp: 0, wins: 0, losses: 0, youth: true, ageGroup: age, createdAt: ts(now - 25 * D) });
