@@ -1845,11 +1845,11 @@ function playPlayers() {
   const rows = src.filter(p => ok(p.id) && roleOf(p) === 'player' && plays(p)).map(p => ({ p, s: statsFor(p, period, sport) })).filter(x => scope === 'city' || x.s.rp > 0 || x.p.id === S.uid)
     .sort((a, b) => b.s.rp - a.s.rp || a.p.name.localeCompare(b.p.name));
   const row = ({ p, s }, i) => `<button class="lb-row pill-row ${p.id === S.uid ? 'me' : ''}" onclick="openProfile('${p.id}')">${rankBadge(i, photoOf(p.id) || p.photo)}<span style="min-width:0"><strong>${esc(p.name)}${p.id === S.uid ? ' · You' : ''}</strong><small>${scope === 'world' ? esc(p.city || '') + ' · ' : ''}${tierOf(p.rp || 0, p.id).name}</small></span><span class="pts">${s.rp.toLocaleString()}<small>${s.w}–${s.l}</small></span></button>`;
-  const meIn = rows.some(x => x.p.id === S.uid), me = { p: { ...S.me, id: S.uid }, s: statsFor(S.me, period, sport) };
-  const extra = !meIn ? row(me, null) : '';
+  const myIdx = rows.findIndex(x => x.p.id === S.uid), meIn = myIdx >= 0 && myIdx < 100, me = myIdx >= 0 ? rows[myIdx] : { p: { ...S.me, id: S.uid }, s: statsFor(S.me, period, sport) };
+  const extra = !meIn ? row(me, myIdx >= 0 ? myIdx : null) : '';
   const note = period === 'season' ? `${SEASON.label} runs ${md(SEASON.start)} – ${md(new Date(SEASON.end - 864e5))}. Season points start over ${md(SEASON.end)}.` : 'All points since joining.';
   const where = (sport === 'all' ? '' : `in ${sport.toLowerCase()} `) + (scope === 'city' ? `in ${esc(myCity())}` : `worldwide${rows.length >= 100 ? ' (top 100)' : ''}`);
-  return `${filters}<div class="lb lb-pills">${rows.map(row).join('') || `<div class="empty" style="border:0">No one has ${period === 'season' ? 'earned points this season' : 'earned points'} yet. Win a confirmed game to get on the board.</div>`}${extra}</div><p class="muted" style="font-size:13px;margin-top:12px">${rows.length} player${rows.length === 1 ? '' : 's'} ${where}, ranked by player points. ${note}${!meIn && scope === 'world' ? ' You’re not in the top 100 yet.' : ''}</p>`;
+  return `${filters}<div class="lb lb-pills">${rows.slice(0, 100).map(row).join('') || `<div class="empty" style="border:0">No one has ${period === 'season' ? 'earned points this season' : 'earned points'} yet. Win a confirmed game to get on the board.</div>`}${extra}</div><p class="muted" style="font-size:13px;margin-top:12px">${rows.length} player${rows.length === 1 ? '' : 's'} ${where}, ranked by player points. ${note}${!meIn && scope === 'world' ? ' You’re not in the top 100 yet.' : ''}</p>`;
 }
 function playTours() {
   const interested = new Set(S.me.tournamentInterest || []);

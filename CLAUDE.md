@@ -101,8 +101,8 @@ in `inviteCodes/{code}`; a sign-up with a code counts for the inviter only once 
 - Suggested players (`suggestedPlayers()`) on Friends and Find players: people who added you, teammates,
   people you've played, players checked in at courts, and city players who share your sports.
 - Rounded "pill" rows (`.pill-row`, styled like the bottom bar) in search, Friends, Find players, tagging and
-  rankings. The Today rankings box (`rankChart()`) shows five pills and scrolls; your own pill sticks in the
-  5th spot until you scroll to it. Typing @ in a new post suggests names (friends first) and tags the one you tap.
+  rankings. The Today rankings box (`rankChart()`) shows five pills, Play → Rankings ten (`.lb-pills`); both scroll and your own pill sticks in the
+  last spot until you scroll to it. Typing @ in a new post suggests names (friends first) and tags the one you tap.
 - Weather on upcoming games comes from Open-Meteo (`WEATHER` in config.js; the preview uses sample weather).
 - Rematch button on finished games; share button on every game (link `/#game/{id}`).
 

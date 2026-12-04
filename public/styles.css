@@ -1407,10 +1407,10 @@ html.is-offline .topbar::after{content:"Offline · scores and messages will send
 #fr-list .pg-h{margin-top:14px}
 .np-tagrow.pill-row{padding:7px 14px 7px 7px;margin-top:8px}
 /* Play → Rankings: a stack of pills; your own pill stays pinned at the bottom of the screen until you reach it */
-.lb.lb-pills{background:none;border:0;border-radius:0;overflow:visible;display:grid;gap:8px}
-.lb-pills .lb-row.pill-row{padding:8px 18px 8px 8px}
-.lb-pills .lb-row.me{position:sticky;bottom:calc(84px + env(safe-area-inset-bottom,0px));z-index:2;box-shadow:0 10px 26px #0b2a3f26}
-@media (min-width:960px){.lb-pills .lb-row.me{bottom:12px}}
+.lb.lb-pills{--ph:58px;--pg:8px;background:none;border:0;border-radius:0;display:grid;gap:var(--pg);padding:4px;max-height:calc(10 * var(--ph) + 9 * var(--pg) + 8px);overflow-y:auto;overscroll-behavior:contain;scroll-snap-type:y mandatory;scroll-padding-top:4px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.lb.lb-pills::-webkit-scrollbar{display:none}
+.lb-pills .lb-row.pill-row{padding:0 18px 0 8px;height:var(--ph);scroll-snap-align:start}
+.lb-pills .lb-row.me{position:sticky;bottom:0;top:0;z-index:2;box-shadow:0 -6px 20px #0b2a3f1f,0 6px 18px #0b2a3f14}
 /* Today rankings box: five pills showing, scrolls smoothly one player at a time */
 .rankpills{--ph:58px;--pg:8px}
 .rk-scroll{list-style:none;margin:0;padding:4px 4px;display:grid;gap:var(--pg);max-height:calc(5 * var(--ph) + 4 * var(--pg) + 8px);overflow-y:auto;overscroll-behavior:contain;scroll-snap-type:y mandatory;scroll-padding-top:4px;scrollbar-width:none;-webkit-overflow-scrolling:touch;-webkit-mask-image:linear-gradient(#000 calc(100% - 6px),transparent)}
