@@ -761,7 +761,15 @@ function subscribeCity() {
 /* ================= Rendering ================= */
 let raf = 0;
 function renderSoon() { cancelAnimationFrame(raf); raf = requestAnimationFrame(render) }
-function sheet(html, kind = '') { $('#overlay').innerHTML = `<div class="sheet-back" id="sb" role="dialog" aria-modal="true" data-kind="${kind}"><div class="sheet"><div class="grab"></div><div id="sheetbody">${html}</div></div></div>`; $('#sb').onclick = e => { if (e.target.id === 'sb') closeSheet() }; if (kind !== 'postgame') swipeDown($('#sb .sheet'), closeSheet); if (matchMedia('(hover:hover) and (pointer:fine)').matches) setTimeout(() => $('#sb .sheet')?.querySelector('input:not([type=checkbox]):not([type=radio]),textarea')?.focus(), 30) }
+// While a sheet or full page is open, the page underneath is held still: on iPhones, tapping a text box would
+// otherwise scroll the page behind (the feed showed through above the keyboard, and you came back to a
+// different post). The open sheet also follows the part of the screen the keyboard leaves free.
+const LOCK = { on: false, y: 0 };
+function lockPage() { if (LOCK.on) return; LOCK.on = true; LOCK.y = scrollY; Object.assign(document.body.style, { position: 'fixed', top: -LOCK.y + 'px', left: '0', right: '0', width: '100%' }) }
+function unlockPage() { if (!LOCK.on) return; LOCK.on = false; Object.assign(document.body.style, { position: '', top: '', left: '', right: '', width: '' }); scrollTo(0, LOCK.y) }
+new MutationObserver(() => { if (!document.querySelector('#overlay .sheet-back:not(.out)')) unlockPage() }).observe(document.getElementById('overlay'), { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
+if (window.visualViewport) { const vv = visualViewport, fit = () => { const r = document.documentElement.style; r.setProperty('--vvh', vv.height + 'px'); r.setProperty('--vvt', vv.offsetTop + 'px') }; vv.addEventListener('resize', fit); vv.addEventListener('scroll', fit); fit() }
+function sheet(html, kind = '') { $('#overlay').innerHTML = `<div class="sheet-back" id="sb" role="dialog" aria-modal="true" data-kind="${kind}"><div class="sheet"><div class="grab"></div><div id="sheetbody">${html}</div></div></div>`; $('#sb').onclick = e => { if (e.target.id === 'sb') closeSheet() }; if (kind !== 'postgame') swipeDown($('#sb .sheet'), closeSheet); lockPage(); if (matchMedia('(hover:hover) and (pointer:fine)').matches) setTimeout(() => $('#sb .sheet')?.querySelector('input:not([type=checkbox]):not([type=radio]),textarea')?.focus(), 30) }
 // Pop-ups that slide up from the bottom can be swiped back down: drag from the handle, or from anywhere
 // in the pop-up when it's scrolled to the top. Let go past about a third (or flick down) and it closes.
 function swipeDown(el, close) {
@@ -784,7 +792,7 @@ function closeSheet() {
   commentSub?.(); commentSub = null; sheetSub?.(); sheetSub = null; S.sheetGame = null;
   // Let the sheet slide back down before removing it. The ids come off right away so the rest of the app sees it as closed.
   const back = $('#sb'); if (!back) return;
-  back.removeAttribute('id'); back.querySelector('#sheetbody')?.removeAttribute('id'); back.classList.add('out');
+  back.removeAttribute('id'); back.querySelector('#sheetbody')?.removeAttribute('id'); back.classList.add('out'); unlockPage();
   setTimeout(() => back.remove(), matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 240);
 }
 document.addEventListener('keydown', e => { if (e.key === 'Escape') { if ($('#sb')) closeSheet(); else if (document.querySelector('.rc-panel')) closeReelComments(); else if ($('.reels')) closeOverlay() } });

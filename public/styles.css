@@ -1626,3 +1626,7 @@ html.is-offline .topbar::after{content:"Offline · scores and messages will send
 .team-metal .tm-btns .btn-primary{background:var(--mi);color:var(--mbt,var(--m1));border-color:var(--mi)}
 .team-metal.m-contender,.team-metal.m-legend{--mbt:#fff}.team-metal.m-best{--mbt:#fff4c2}
 @media (max-width:420px){.team-metal .tm-name{font-size:32px}.team-metal .tm-kv b{font-size:17px}}
+/* Sheets and full pages fit the part of the screen above the phone keyboard. */
+.sheet-back{top:var(--vvt,0px);bottom:auto;height:var(--vvh,100%)}
+.sheet{max-height:min(90vh,calc(var(--vvh,100vh) * .9))}
+.sheet-back[data-kind=postgame] .sheet{max-height:none}
