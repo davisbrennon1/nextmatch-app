@@ -1088,7 +1088,7 @@ body.in-chat .wrap{padding:0;max-width:none}
 .cal-time{min-width:78px}.cal-time b{font:800 18px var(--display)}
 .cal-free{font-size:13px;color:var(--muted);padding:12px;border-radius:14px;background:var(--surface-2);margin:0}
 .cal-note{font-size:12px;line-height:1.5;color:var(--muted);margin-top:10px;padding:10px 12px;border-radius:12px;border:1px dashed var(--line)}
-.pg-clash{margin-top:10px;padding:10px 12px;border-radius:12px;font-size:13px;line-height:1.45;background:color-mix(in srgb,var(--gold) 16%,var(--surface));color:var(--ink)}
+.pg-clash{margin-top:10px;padding:10px 12px;border-radius:12px;font-size:13px;line-height:1.45;background:var(--surface-2);color:var(--ink)}
 /* Map: confirmed vs. not confirmed places */
 .pin.pin-u{background:#eef1f3;border-color:#a7b1b9;color:#8b96a0;box-shadow:0 2px 5px #0b2a3f26;opacity:.9}
 .pin.pin-c b{font-size:17px}

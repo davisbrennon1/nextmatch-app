@@ -1182,9 +1182,10 @@ function postGame(vs = '', vsTeam = '', leagueId = '', vsUid = '', preset = null
     const m = modeById($('#pgm').value);
     $('#pgm-sec').hidden = !m; $('#pgm-rules').innerHTML = m ? `<div class="label">Rules both sides agree to</div>${rulesHTML(m)}` : '';
     const d = new Date($('#pgd').value), v = $('#pgv').value.trim();
-    // Another NextMatch game booked at the same place within 90 minutes: say so (it doesn't stop you).
-    const clash = !isNaN(d) && v && [...S.games, ...S.myGames].find(g => norm(g.venue) === norm(v) && !['declined', 'final', 'confirmed'].includes(g.status) && Math.abs(toDate(g.when) - d) < 90 * 6e4);
-    $('#pg-clash').hidden = !clash; if (clash) $('#pg-clash').innerHTML = `⚠ Another NextMatch game is booked at ${esc(clash.venue)} at <b>${timeOf(toDate(clash.when))}</b> (${esc(clash.format)} ${esc(clash.sport)}). Pick another time so you don’t both show up at once.`;
+    // Another NextMatch game at the same place around then: just a friendly note. Several games can run at
+    // once (half court), and NextMatch doesn't own the courts, so nobody is ever stopped from posting.
+    const clash = !isNaN(d) && v && [...S.games, ...S.myGames].find(g => norm(g.venue) === norm(v) && !['declined', 'final', 'confirmed'].includes(g.status) && Math.abs(toDate(g.when) - d) < 60 * 6e4);
+    $('#pg-clash').hidden = !clash; if (clash) $('#pg-clash').innerHTML = `👋 There’s also a ${esc(clash.format)} ${esc(clash.sport.toLowerCase())} game here at <b>${timeOf(toDate(clash.when))}</b>. You can still post yours, or <button type="button" class="link" onclick="closeSheet();openGame('${clash.id}')">join theirs</button>.`;
     $('#pg-sum').innerHTML = `<b>${esc($('#pgf').value)} ${esc($('#pgs').value === 'Football' ? 'Tackle' : $('#pgs').value)}${m ? ' · ' + esc(m.name) : ''}</b><span>${isNaN(d) ? 'Pick a time' : dayLabel(d) + ', ' + timeOf(d)}${v ? ' · ' + esc(v) : ''}</span>`;
   }
   let lid = leagueId;
@@ -1456,7 +1457,7 @@ async function openPlace(id) {
     ${p.notes ? `<div class="pf-row"><span class="pf-ic">✎</span><span>${esc(p.notes)}</span></div>` : ''}
     ${p.osm ? '' : `<div class="here-box" id="pl-here">${hereHTML(p, (S.here || []).filter(h => h.place === p.id))}</div>`}
     ${p.osm ? `<div class="result-box unconf-box" style="margin-top:12px"><div class="label">Not confirmed yet</div><p>This spot was found on the map, but no player has confirmed it. Been here? Confirm what it is and it shows up in color for everyone.</p><div class="row" style="margin-top:10px;flex-wrap:wrap;gap:8px">${(p.sports?.length ? p.sports : ['Basketball', 'Flag football']).filter(x => SPORT_PIN[x]).map(x => `<button class="btn btn-primary btn-sm" onclick="confirmPlace('${x}')">${SPORT_PIN[x]} Yes, it’s a ${x === 'Basketball' ? 'basketball court' : 'football field'}</button>`).join('')}<button class="btn btn-ghost btn-sm" onclick="addPlace(window._venue)">＋ Add pictures and details</button></div></div>` : `<div class="pf-row"><span class="pf-ic">${ic('users')}</span><span>Added by <button class="link" onclick="closeSheet();openProfile('${p.addedBy}')">${esc(mine ? 'you' : p.addedByName)}</button></span></div>`}
-    <div class="sec" style="margin-top:16px"><h2 style="font-size:20px">NextMatch schedule</h2></div><div id="pl-sched"><p class="muted" style="font-size:13px">Looking up booked games…</p></div>
+    <div class="sec" style="margin-top:16px"><h2 style="font-size:20px">NextMatch schedule</h2></div><div id="pl-sched"><p class="muted" style="font-size:13px">Looking up games…</p></div>
     <div class="sec" style="margin-top:16px"><h2 style="font-size:20px">Players who’ve played here</h2></div><div id="pl-players"><p class="muted" style="font-size:13px">Looking up games…</p></div>
     <div class="actions">${p.osm ? '' : `<label class="btn btn-ghost" for="ph-add">${ic('camera')} Add pictures<input id="ph-add" type="file" accept="image/*" multiple hidden></label>`}<button class="btn btn-primary" onclick="postGame('','','','',{sport:'${sport}',venue:window._venue,placeId:'${p.osm ? '' : p.id}'})">＋ Post a game here</button></div>`;
   sheet(body([]), 'place'); $('#sb').dataset.place = p.id;
@@ -1478,7 +1479,8 @@ function gamesAtPlace(p) {
   PLACE_GAMES[p.id] = { at: Date.now(), p: pr }; pr.catch(() => delete PLACE_GAMES[p.id]);
   return pr;
 }
-// Calendar of the next two weeks: which times NextMatch players have booked here, so two games don't land at once.
+// Calendar of the next two weeks: games NextMatch players have posted here and when they start.
+// Any number of games can be at the same time (half court), so it never blocks a time.
 // NextMatch doesn't run the courts, so the note under it says so.
 const SCHED = { place: '', day: null };
 async function placeSchedule(p) {
@@ -1491,9 +1493,9 @@ async function placeSchedule(p) {
   if (SCHED.place !== p.id) { SCHED.place = p.id; const first = days.findIndex(d => on(d).length); SCHED.day = first < 0 ? 0 : first }
   const day = days[SCHED.day], list = on(day);
   window._schedPick = i => { SCHED.day = i; placeSchedule(p) };
-  el.innerHTML = `<div class="cal-strip" role="tablist" aria-label="Pick a day">${days.map((d, i) => { const n = on(d).length; return `<button class="cal-day ${i === SCHED.day ? 'on' : ''} ${n ? 'busy' : ''}" role="tab" aria-selected="${i === SCHED.day}" aria-label="${d.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}: ${n ? n + ' game' + (n > 1 ? 's' : '') + ' booked' : 'nothing booked'}" onclick="_schedPick(${i})"><small>${i === 0 ? 'Today' : d.toLocaleDateString('en-US', { weekday: 'short' })}</small><b>${d.getDate()}</b><i>${n ? '●'.repeat(Math.min(n, 3)) : ''}</i></button>` }).join('')}</div>
-  <div class="cal-list">${list.length ? list.map(g => { const w = toDate(g.when), end = new Date(w.getTime() + 90 * 6e4), m = modeById(g.mode); return `<button class="cal-slot ${sportCls(g.sport)}" onclick="closeSheet();openGame('${g.id}')"><span class="cal-time"><b>${timeOf(w)}</b><small>to about ${timeOf(end)}</small></span><span style="min-width:0"><b>${esc(g.format)} ${esc(g.sport)}${m ? ' · ' + esc(m.name) : ''}</b><small>${esc(gameTitle(g))}${g.status === 'open' && !started(g) ? ` · ${(g.home?.length || 0) + (g.away?.length || 0)}/${size(g) * 2} players` : ''}</small></span><span class="muted">›</span></button>` }).join('') : `<p class="cal-free">Nothing booked on NextMatch ${SCHED.day === 0 ? 'today' : 'on ' + day.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' })}. Every time is open.</p>`}</div>
-  <p class="cal-note">Only games booked on NextMatch show here. NextMatch doesn’t run this ${p.kind === 'Field' ? 'field' : 'court'}, so others may be playing too.</p>`;
+  el.innerHTML = `<div class="cal-strip" role="tablist" aria-label="Pick a day">${days.map((d, i) => { const n = on(d).length; return `<button class="cal-day ${i === SCHED.day ? 'on' : ''} ${n ? 'busy' : ''}" role="tab" aria-selected="${i === SCHED.day}" aria-label="${d.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}: ${n ? n + ' game' + (n > 1 ? 's' : '') : 'no games yet'}" onclick="_schedPick(${i})"><small>${i === 0 ? 'Today' : d.toLocaleDateString('en-US', { weekday: 'short' })}</small><b>${d.getDate()}</b><i>${n ? '●'.repeat(Math.min(n, 3)) : ''}</i></button>` }).join('')}</div>
+  <div class="cal-list">${list.length ? list.map(g => { const w = toDate(g.when), m = modeById(g.mode), lv = liveOf(g); return `<button class="cal-slot ${sportCls(g.sport)}" onclick="closeSheet();openGame('${g.id}')"><span class="cal-time"><b>${timeOf(w)}</b><small>${lv ? `<span class="live-tag">Live</span> ${lv.h}–${lv.a}` : started(g) ? 'Started' : 'Starts'}</small></span><span style="min-width:0"><b>${esc(g.format)} ${esc(g.sport)}${m ? ' · ' + esc(m.name) : ''}</b><small>${esc(gameTitle(g))}${g.status === 'open' && !started(g) ? ` · ${(g.home?.length || 0) + (g.away?.length || 0)}/${size(g) * 2} players` : ''}</small></span><span class="muted">›</span></button>` }).join('') : `<p class="cal-free">Nothing booked on NextMatch ${SCHED.day === 0 ? 'today' : 'on ' + day.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' })}. Post one for any time.</p>`}</div>
+  <p class="cal-note">Games posted on NextMatch and when they start. More than one game can be here at the same time, and others may be playing too.</p>`;
 }
 // Everyone who has been in a game here that has already started: games linked to the place, or with the same place name.
 async function playersHere(p) {
