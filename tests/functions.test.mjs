@@ -246,5 +246,21 @@ check('10th paid sign-up (a scout counts too) unlocks about 6 months free', !!te
 const rn = await waitFor(async () => (await notifs('ivy')).find(n => /6 months free/.test(n.title)));
 check('inviter is told about the reward', !!rn);
 
+console.log('— Delete account');
+await setDoc(doc(as('del'), 'users/del'), user('Del'));
+await setDoc(doc(as('del'), 'posts/dp1'), { uid: 'del', name: 'Del', city: 'Austin', kind: 'Highlight', caption: 'Bye', sport: 'Basketball', art: 'ball', mediaUrl: null, mediaType: null, likedBy: [], createdAt: serverTimestamp() });
+await setDoc(doc(as('del'), 'teams/dt1'), { name: 'Del Team', sport: 'Basketball', city: 'Austin', captainUid: 'del', members: ['del'], rp: 0, wins: 0, losses: 0, createdAt: serverTimestamp() });
+await admin(db => setDoc(doc(db, 'teams/dt2'), { name: 'Shared', sport: 'Basketball', city: 'Austin', captainUid: 'del', members: ['del', 'alice'], rp: 0, wins: 0, losses: 0, createdAt: serverTimestamp() }));
+await setDoc(doc(as('alice'), 'users/alice/following/del'), { at: serverTimestamp(), to: 'del', from: 'alice' });
+await setDoc(doc(as('del'), 'inviteCodes/DEL123'), { uid: 'del', at: serverTimestamp() });
+await lib.deleteAccountData('del');
+check('profile is gone', !(await read('users/del')));
+check('their posts are gone', !(await read('posts/dp1')));
+check('a team they were alone on is gone', !(await read('teams/dt1')));
+const shared = await read('teams/dt2');
+check('a shared team passes to the next member', shared?.captainUid === 'alice' && shared.members.join() === 'alice', JSON.stringify(shared));
+check('friend requests to them are gone', !(await read('users/alice/following/del')));
+check('their invite code is gone', !(await read('inviteCodes/DEL123')));
+
 console.log(`\n${pass} passed, ${failN} failed`);
 await env.cleanup(); process.exit(failN ? 1 : 0);

@@ -337,6 +337,8 @@ export const connectFunctionsEmulator = () => { };
 export function httpsCallable(f, name) {
   return async data => {
     await new Promise(r => setTimeout(r, 400));
+    // Mirrors deleteAccountData in functions/lib.js (profile and posts; the preview keeps the rest simple).
+    if (name === 'deleteAccount') { const uid = auth.currentUser?.uid; [...docs.keys()].filter(k => k === 'users/' + uid || k.startsWith('users/' + uid + '/') || (k.startsWith('posts/') && k.split('/').length === 2 && get(k)?.uid === uid)).forEach(k => put(k, null)); return { data: { ok: true } } }
     if (name === 'venues') return { data: { city: data.city, venues: clone(SAMPLE_VENUES[data.city] || []), source: 'sample' } };
     throw err('functions/not-found', 'Unknown function');
   };

@@ -77,7 +77,7 @@ in `inviteCodes/{code}`; a sign-up with a code counts for the inviter only once 
 ## Checks before saving to GitHub
 
 - `node --check public/app.js`
-- `npm test` runs 292 security-rule checks and 67 server-code checks (needs Java and
+- `npm test` runs 292 security-rule checks and 73 server-code checks (needs Java and
   `npm install` in the root and in `functions/`). GitHub Actions runs the same on every push.
 - Pushing to `main` publishes the live site once the owner has finished the README's
   "Automatic publishing" setup. Server code is published by hand: `firebase deploy --only functions`.

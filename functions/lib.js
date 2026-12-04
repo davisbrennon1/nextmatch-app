@@ -336,4 +336,28 @@ async function onPayment(pid, pay) {
   return notify([inviter], { type: 'friend', title: `${u.name || 'Someone you invited'} started a paid plan`, body: `${Math.min(paid, INVITE_GOAL)} of ${INVITE_GOAL}. Get to ${INVITE_GOAL} for 6 months free.`, link: 'notifications', item: `profile/${uid}` });
 }
 
-module.exports = { onUserCreated, onPayment, INVITE_GOAL, onFollowCreated, onPostCreated, onPostUpdated, onComment, onLeagueCreated, syncLeaguePlayers, onTeamUpdated, onLeagueMessage, onTeamInboxMessage, onGameCreated, onLeagueEntry, onLeagueUpdated, onKidAdded, WIN_POINTS, earnedFor, splitResult, seasonKey, awardResult, onGameUpdated, onDirectMessage, onTeamMessage, onTeamRequest, onReport, sendReminders, notify };
+// ───────── Delete account ─────────
+// Removes a player's profile and what belongs to them: their user document (with notifications, friends
+// list, tokens, watch list), cover photo, posts, invite codes, friend requests pointing at them, and
+// upcoming games they host. Teams they captain go to the next member (or are removed if they're alone);
+// on other teams they're taken off the roster. Finished games and messages stay, so other players'
+// records and chats aren't broken; their name there shows as it was.
+async function deleteAccountData(uid) {
+  const d = db(), now = Date.now();
+  const del = async q => { const r = await q.get(); await Promise.all(r.docs.map(x => d.recursiveDelete(x.ref))) };
+  await del(d.collection('posts').where('uid', '==', uid));
+  await del(d.collection('inviteCodes').where('uid', '==', uid));
+  await del(d.collectionGroup('following').where('to', '==', uid));
+  const games = await d.collection('games').where('hostUid', '==', uid).get();
+  await Promise.all(games.docs.filter(g => g.data().status === 'open' && g.data().when?.toMillis() > now && !g.data().leagueId).map(g => g.ref.delete()));
+  const teams = await d.collection('teams').where('members', 'array-contains', uid).get();
+  for (const t of teams.docs) {
+    const rest = (t.data().members || []).filter(u => u !== uid);
+    if (!rest.length) await d.recursiveDelete(t.ref);
+    else await t.ref.update({ members: rest, ...(t.data().captainUid === uid ? { captainUid: rest[0] } : {}) });
+  }
+  await d.doc(`covers/${uid}`).delete().catch(() => { });
+  await d.recursiveDelete(d.doc(`users/${uid}`));
+}
+
+module.exports = { deleteAccountData, onUserCreated, onPayment, INVITE_GOAL, onFollowCreated, onPostCreated, onPostUpdated, onComment, onLeagueCreated, syncLeaguePlayers, onTeamUpdated, onLeagueMessage, onTeamInboxMessage, onGameCreated, onLeagueEntry, onLeagueUpdated, onKidAdded, WIN_POINTS, earnedFor, splitResult, seasonKey, awardResult, onGameUpdated, onDirectMessage, onTeamMessage, onTeamRequest, onReport, sendReminders, notify };

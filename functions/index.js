@@ -43,6 +43,14 @@ exports.reportFiled = onDocumentCreated('reports/{rid}', ev => lib.onReport(ev.d
 
 exports.gameReminders = onSchedule({ schedule: 'every 15 minutes', timeZone: 'America/Chicago' }, () => lib.sendReminders());
 
+// Delete account (Settings → Delete account): removes the player's data, then their sign-in.
+exports.deleteAccount = onCall({ timeoutSeconds: 120 }, async req => {
+  if (!req.auth) throw new HttpsError('unauthenticated', 'Sign in first.');
+  await lib.deleteAccountData(req.auth.uid);
+  await require('firebase-admin/auth').getAuth().deleteUser(req.auth.uid).catch(e => { if (e.code !== 'auth/user-not-found') throw e });
+  return { ok: true };
+});
+
 // Courts, fields and parks near a city, for the "Where" box when posting a game.
 exports.venues = onCall({ timeoutSeconds: 60, memory: '512MiB' }, async req => {
   if (!req.auth) throw new HttpsError('unauthenticated', 'Sign in first.');

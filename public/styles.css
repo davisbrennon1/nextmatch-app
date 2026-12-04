@@ -1262,3 +1262,5 @@ th{white-space:nowrap}
 .role-banner{display:flex;align-items:center;gap:14px;margin-bottom:22px;padding:18px}
 .role-banner b{display:block;font:800 17px var(--body)}.role-banner small{display:block;font-size:13px;color:var(--muted);margin-top:3px}
 .role-banner .btn{flex:none;margin-left:auto}
+.danger-txt{color:var(--live)}.danger-btn{color:var(--live);border-color:color-mix(in srgb,var(--live) 40%,var(--line))}
+.btn.danger-fill{background:var(--live);border-color:var(--live);color:#fff}
