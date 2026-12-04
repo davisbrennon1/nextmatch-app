@@ -397,6 +397,10 @@ function seed() {
       tournamentInterest: { marcus: ['pg-iso', 'pg-heist'], isaiah: ['pg-classic'] }[id] || [], weekKey: weekKey(new Date(now)), weekRp: Math.round(sp * 0.18), lastWeekKey: weekKey(new Date(now - 7 * D)), lastWeekRp: id === 'devin' ? 486 : Math.round(sp * 0.3) });
     accounts.set((id === 'you' ? 'jordan' : id) + '@example.com', { uid: id, password: '' });
   }
+  // Proving Ground spots: Marcus and Isaiah have claimed spots; Iso Kings has 37 of 150 taken.
+  const claim = (eid, uid, name, ago) => put(`pgEntries/${eid}/claims/${uid}`, { uid, name, city: 'Austin, TX', at: ts(now - ago) });
+  claim('pg-iso', 'marcus', 'Marcus Williams', 3 * D); claim('pg-heist', 'marcus', 'Marcus Williams', 3 * D); claim('pg-classic', 'isaiah', 'Isaiah Moore', 2 * D);
+  for (let i = 0; i < 36; i++) claim('pg-iso', 'tx' + i, 'Texas player ' + (i + 1), (i + 1) * H);
   const team = (id, name, sport, captainUid, members, rp, wins, losses) => put('teams/' + id, { name, sport, city: 'Austin, TX', captainUid, members, rp, wins, losses, createdAt: ts(now - 30 * D) });
   team('eastside', 'Eastside Buckets', 'Basketball', 'you', ['you', 'tyler', 'sam'], 1840, 16, 6);
   team('northloop', 'North Loop Ballers', 'Basketball', 'marcus', ['marcus', 'devin'], 2210, 20, 5);

@@ -283,6 +283,23 @@ check('catch-up runs only once', (await lib.backfillSportStats()) === 0);
   check('player of the week wins +250 in each city (viewers are not ranked)', w?.['Waco, TX']?.uid === 'pw2' && q.rp === 2250 && q.potwWins === 1 && pt.rp === 1000 && sk.rp === 260, JSON.stringify([w, q.rp, pt.rp, sk.rp]));
   check('player of the week is paid only once a week', (await lib.awardPlayerOfWeek(now)) === null && (await read('users/pw2')).rp === 2250);
   check('player of the week gets a notification', (await notifs('pw2')).some(n => n.type === 'potw' && /\+250/.test(n.body))); }
+// Proving Ground spots: server keeps a claim only with enough points and while spots are left.
+{ await admin(async db => {
+    await setDoc(doc(db, 'users/pg1'), { name: 'Low', city: 'Austin', rp: 100 });
+    await setDoc(doc(db, 'users/pg2'), { name: 'High', city: 'Austin', rp: 3000 });
+    await setDoc(doc(db, 'users/pg3'), { name: 'Late', city: 'Austin', rp: 3000 });
+  });
+  await admin(db => setDoc(doc(db, 'pgEntries/pg-iso/claims/pg1'), { uid: 'pg1', name: 'Low', city: 'Austin', at: Timestamp.now() }));
+  const gone = await waitFor(async () => !(await admin(db => getDoc(doc(db, 'pgEntries/pg-iso/claims/pg1')))).exists());
+  check('spot removed when the player is short on points', !!gone);
+  check('player told why their spot was removed', !!(await waitFor(async () => (await notifs('pg1')).some(n => n.type === 'pg'))));
+  await admin(db => setDoc(doc(db, 'pgEntries/pg-heist/claims/pg2'), { uid: 'pg2', name: 'High', city: 'Austin', at: Timestamp.fromMillis(Date.now() - 6e4) }));
+  await admin(db => setDoc(doc(db, 'pgEntries/pg-heist/claims/pg3'), { uid: 'pg3', name: 'Late', city: 'Austin', at: Timestamp.now() }));
+  await sleep(3000);
+  lib.PG_EVENTS['pg-heist'].cap = 1;
+  const late = await lib.onPgClaim('pg-heist', 'pg3'), first = await lib.onPgClaim('pg-heist', 'pg2');
+  lib.PG_EVENTS['pg-heist'].cap = 0;
+  check('first come keeps the last spot; a late claim is removed when full', first === null && /taken/.test(late || '') && !(await admin(db => getDoc(doc(db, 'pgEntries/pg-heist/claims/pg3')))).exists(), JSON.stringify([first, late])); }
 // Week math (pure functions, no database)
 check('weeks start on Monday', lib.weekKey(new Date('2026-12-06T18:00:00Z')) === '2026-11-30' && lib.weekKey(new Date('2026-12-07T18:00:00Z')) === '2026-12-07');
 { const r = lib.weeklyStreak({ streak: 4, bestStreak: 4, games: 9, weekKey: '2026-11-23', weekRp: 300 }, 110, true, false, '2026-11-30');

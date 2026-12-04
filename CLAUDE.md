@@ -116,13 +116,17 @@ in `inviteCodes/{code}`; a sign-up with a code counts for the inviter only once 
   The first time a player qualifies (live or at next open), `pgWatch` plays `pgCelebrate`: a black and gold vault
   with the NM shield logo (`NM_SHIELD`) rattles and opens, screen shake, the golden ticket rises with diamonds (once per phone, `nm_pgUnlocked_{uid}`). The locked ticket's
   "See what you'll unlock" link plays a preview version. No dates or prize amounts until the owner sets them.
+- Proving Ground spots: `pgEntries/{eventId}/claims/{uid}` (claim = golden ticket; players claim and give back their
+  own). Each event in `PG.events` has city, venue, date and `cap` (Iso Kings: 150; 0 = no limit yet). The server
+  (`onPgClaim`, limits in `PG_EVENTS` in functions/lib.js, keep in step) removes a claim if the player is short on points
+  or the event is full (first come by claim time) and tells them. "Choose your tournament" sheet: `pgChoose()`.
 - Weather on upcoming games comes from Open-Meteo (`WEATHER` in config.js; the preview uses sample weather).
 - Rematch button on finished games; share button on every game (link `/#game/{id}`).
 
 ## Checks before saving to GitHub
 
 - `node --check public/app.js`
-- `npm test` runs 308 security-rule checks and 83 server-code checks (needs Java and
+- `npm test` runs 315 security-rule checks and 86 server-code checks (needs Java and
   `npm install` in the root and in `functions/`). GitHub Actions runs the same on every push.
 - Pushing to `main` publishes the live site once the owner has finished the README's
   "Automatic publishing" setup. Server code is published by hand: `firebase deploy --only functions`.

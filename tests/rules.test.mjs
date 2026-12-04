@@ -394,5 +394,15 @@ await t('paywall: paid scout can message any player', assertSucceeds(setDoc(doc(
 await t('paywall: viewer cannot message', assertFails(setDoc(doc(as('vic'), 'conversations/paul_vic'), { members: ['paul', 'vic'], names: { paul: 'Paul', vic: 'Vic' }, last: 'Hi', lastUid: 'vic', updatedAt: serverTimestamp() })));
 await admin(db => setDoc(doc(db, 'config/app'), { paywall: false }));
 
+// Proving Ground spots
+const spot = uid => ({ uid, name: 'Paul', city: 'Austin', at: serverTimestamp() });
+await t('pg: player claims own spot', assertSucceeds(setDoc(doc(as('paul'), 'pgEntries/pg-iso/claims/paul'), spot('paul'))));
+await t('pg: cannot claim a spot for someone else', assertFails(setDoc(doc(as('paul'), 'pgEntries/pg-iso/claims/fran'), spot('fran'))));
+await t('pg: unknown tournament refused', assertFails(setDoc(doc(as('paul'), 'pgEntries/pg-fake/claims/paul'), spot('paul'))));
+await t('pg: extra fields refused', assertFails(setDoc(doc(as('fran'), 'pgEntries/pg-heist/claims/fran'), { ...spot('fran'), paid: true })));
+await t('pg: anyone signed in can see who is in', assertSucceeds(getDoc(doc(as('vic'), 'pgEntries/pg-iso/claims/paul'))));
+await t('pg: cannot remove someone else', assertFails(deleteDoc(doc(as('fran'), 'pgEntries/pg-iso/claims/paul'))));
+await t('pg: player gives back own spot', assertSucceeds(deleteDoc(doc(as('paul'), 'pgEntries/pg-iso/claims/paul'))));
+
 console.log(`\n${pass} passed, ${failN} failed`);
 await env.cleanup(); process.exit(failN ? 1 : 0);

@@ -717,6 +717,7 @@ function enterApp(user, data) {
   S.me = data ? { id: user.uid, ...data } : S.me;
   $('#gate').hidden = true; $('#app').hidden = false; $('#tabbar').hidden = false;
   subs.push(onSnapshot(doc(db, 'users', S.uid), d => { if (d.exists()) { const cityChanged = S.me?.city !== d.data().city; S.me = { id: S.uid, ...d.data() }; if (cityChanged || !citySubs.length) subscribeCity(); renderSoon(); pgWatch() } }, fail('your profile')));
+  pgSubscribe();
   subs.push(onSnapshot(doc(db, 'config', 'app'), d => { const on = !!d.data()?.paywall; if (on !== S.paywall) { S.paywall = on; renderSoon() } }, () => { }));
   subs.push(onSnapshot(query(collection(db, 'posts'), orderBy('createdAt', 'desc'), limit(60)), q => { S.posts = q.docs.map(d => ({ id: d.id, ...d.data() })); S.loaded.posts = true; ensureUsers(S.posts.map(p => p.uid)); renderSoon() }, fail('posts')));
   subs.push(onSnapshot(collection(db, 'users', S.uid, 'following'), q => {
@@ -1655,16 +1656,46 @@ const feeText = l => l.entryFee > 0 ? `${money(l.entryFee)} per team` : 'Free to
 const PG = {
   name: 'Proving Ground', min: 2500,
   events: [
-    { id: 'pg-iso', name: 'Iso Kings', format: '1v1', sport: 'Basketball', min: 2500, blurb: 'Just you, one ball, one defender.' },
-    { id: 'pg-heist', name: 'Half-Court Heist', format: '3v3', sport: 'Basketball', min: 2500, blurb: 'Three on three, half court, winners stay.' },
-    { id: 'pg-classic', name: 'Full-Court Classic', format: '5v5', sport: 'Basketball', min: 2500, blurb: 'Bring your five. Full court, full refs.' },
-    { id: 'pg-seven', name: 'Gridiron Seven', format: '7v7', sport: 'Flag football', min: 2500, blurb: 'Seven on seven flag. Best squad in the state.' }
+    // city/venue/date show on the cards and tickets; cap = how many players can claim a spot (0 = not set yet).
+    // Keep min and cap in step with PG_EVENTS in functions/lib.js (the server checks them).
+    { id: 'pg-iso', name: 'Iso Kings', format: '1v1', sport: 'Basketball', min: 2500, cap: 150, city: 'Austin, TX', venue: 'Venue announced soon', date: 'Date announced soon', blurb: 'Just you, one ball, one defender. 15-minute games, single elimination.' },
+    { id: 'pg-heist', name: 'Half-Court Heist', format: '3v3', sport: 'Basketball', min: 2500, cap: 0, city: 'Austin, TX', venue: 'Venue announced soon', date: 'Date announced soon', blurb: 'Three on three, half court, winners stay.' },
+    { id: 'pg-classic', name: 'Full-Court Classic', format: '5v5', sport: 'Basketball', min: 2500, cap: 0, city: 'Austin, TX', venue: 'Venue announced soon', date: 'Date announced soon', blurb: 'Bring your five. Full court, full refs.' },
+    { id: 'pg-seven', name: 'Gridiron Seven', format: '7v7', sport: 'Flag football', min: 2500, cap: 0, city: 'Austin, TX', venue: 'Venue announced soon', date: 'Date announced soon', blurb: 'Seven on seven flag. Best squad in the state.' }
   ]
 };
 const STATES = { AL: 'Alabama', AK: 'Alaska', AZ: 'Arizona', AR: 'Arkansas', CA: 'California', CO: 'Colorado', CT: 'Connecticut', DE: 'Delaware', DC: 'D.C.', FL: 'Florida', GA: 'Georgia', HI: 'Hawaii', ID: 'Idaho', IL: 'Illinois', IN: 'Indiana', IA: 'Iowa', KS: 'Kansas', KY: 'Kentucky', LA: 'Louisiana', ME: 'Maine', MD: 'Maryland', MA: 'Massachusetts', MI: 'Michigan', MN: 'Minnesota', MS: 'Mississippi', MO: 'Missouri', MT: 'Montana', NE: 'Nebraska', NV: 'Nevada', NH: 'New Hampshire', NJ: 'New Jersey', NM: 'New Mexico', NY: 'New York', NC: 'North Carolina', ND: 'North Dakota', OH: 'Ohio', OK: 'Oklahoma', OR: 'Oregon', PA: 'Pennsylvania', RI: 'Rhode Island', SC: 'South Carolina', SD: 'South Dakota', TN: 'Tennessee', TX: 'Texas', UT: 'Utah', VT: 'Vermont', VA: 'Virginia', WA: 'Washington', WV: 'West Virginia', WI: 'Wisconsin', WY: 'Wyoming' };
 const myState = () => STATES[(myCity().split(',')[1] || '').trim().toUpperCase()] || 'Texas';
 const pgQualified = (p = S.me) => roleOf(p) === 'player' && (p.rp || 0) >= PG.min;
-const pgEntries = p => PG.events.filter(e => (p.tournamentInterest || []).includes(e.id) && (p.rp || 0) >= e.min);
+// Spots claimed: pgEntries/{eventId}/claims/{uid}, loaded for all four events into S.pgClaims (eventId → Map uid → claim).
+const pgClaimsOf = id => S.pgClaims?.[id] || new Map();
+const pgEntries = p => PG.events.filter(e => pgClaimsOf(e.id).has(p.id || p.uid));
+const pgTaken = e => pgClaimsOf(e.id).size, pgFull = e => !!e.cap && pgTaken(e) >= e.cap && !pgClaimsOf(e.id).has(S.uid);
+const pgSpots = e => e.cap ? `${pgTaken(e).toLocaleString()} of ${e.cap.toLocaleString()} spots taken` : `${pgTaken(e).toLocaleString()} in · spot limit announced soon`;
+function pgSubscribe() {
+  S.pgClaims = {};
+  PG.events.forEach(e => subs.push(onSnapshot(query(collection(db, 'pgEntries', e.id, 'claims'), limit(500)), q => { S.pgClaims[e.id] = new Map(q.docs.map(d => [d.id, d.data()])); renderSoon() }, () => { })));
+}
+async function pgClaim(id) {
+  const e = PG.events.find(x => x.id === id); if (!e) return;
+  if (roleOf() !== 'player' || (S.me.rp || 0) < e.min) return toast(`You need ${e.min.toLocaleString()} player points to claim a spot.`);
+  if (pgFull(e)) return toast(`All ${e.cap} spots in ${e.name} are taken.`);
+  try { await setDoc(doc(db, 'pgEntries', id, 'claims', S.uid), { uid: S.uid, name: myName(), city: S.me.city || '', at: serverTimestamp() }); toast(`🎟 You’re in ${e.name}! Your golden ticket is on your profile.`); if (navigator.vibrate) navigator.vibrate(15) }
+  catch (x) { console.error(x); toast('Couldn’t save your spot. Try again.') }
+}
+async function pgUnclaim(id) {
+  const e = PG.events.find(x => x.id === id); if (!e || !confirm(`Give up your spot in ${e.name}? Someone else can take it.`)) return;
+  try { await deleteDoc(doc(db, 'pgEntries', id, 'claims', S.uid)); toast('Spot given back.') } catch (x) { console.error(x); toast('Couldn’t change that. Try again.') }
+}
+// Pick a tournament: where and when each one is, how many spots are left, and a button to claim.
+function pgChoose() {
+  const row = e => { const mine = pgClaimsOf(e.id).has(S.uid), full = pgFull(e), q = (S.me.rp || 0) >= e.min, pct = e.cap ? Math.min(100, pgTaken(e) / e.cap * 100) : 0;
+    return `<div class="pgx ${sportCls(e.sport)}"><div class="pgx-top"><span class="pg-fmt">${e.format}</span><b>${e.name}</b></div>
+    <div class="pgx-info"><span>📍 ${esc(e.city)}</span><span>🏟 ${esc(e.venue)}</span><span>📅 ${esc(e.date)}</span></div>
+    <div class="pgx-spots"><span>${pgSpots(e)}</span>${e.cap ? `<span class="pg-bar spots"><i style="width:${pct.toFixed(1)}%"></i></span>` : ''}</div>
+    ${mine ? `<div class="pgx-act"><span class="pgx-in">🎟 You’re in</span><button class="link" onclick="pgUnclaim('${e.id}');closeSheet()">Give up spot</button></div>` : full ? '<button class="btn btn-ghost btn-sm" disabled>All spots taken</button>' : q ? `<button class="btn btn-primary btn-sm" onclick="pgClaim('${e.id}');closeSheet()">Claim my spot</button>` : `<button class="btn btn-ghost btn-sm" disabled>${(e.min - (S.me.rp || 0)).toLocaleString()} pts to go</button>`}</div>` };
+  sheet(`<div class="label">${PG.name} · Free entry</div><h2 style="margin-top:6px">Choose your tournament</h2><p class="muted" style="font-size:13px;margin-top:6px">Check where and when each one is before you claim. You can give your spot back any time.</p><div class="pgx-list">${PG.events.map(row).join('')}</div>`);
+}
 const tkNo = (uid, id) => String([...(uid + id)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 9973, 7)).padStart(4, '0');
 // Small gold ticket next to a name in the rankings: the tournament they're in, or "Qualified".
 const pgTicket = p => { if (!pgQualified(p)) return ''; const e = pgEntries(p); return ` <i class="mini-tk" title="${e.length ? 'In ' + e.map(x => x.name).join(', ') : 'Qualified for ' + PG.name}">${e.length ? esc(e[0].name) + (e.length > 1 ? ' +' + (e.length - 1) : '') : 'Qualified'}</i>` };
@@ -1672,7 +1703,7 @@ const pgTicket = p => { if (!pgQualified(p)) return ''; const e = pgEntries(p); 
 // locked = not there yet: shown in silver with how many points to go.
 function goldTicket(p, e, { locked = false, left = 0 } = {}) {
   const uid = p.id || S.uid;
-  return `<div class="gt ${locked ? 'locked' : ''}" role="img" aria-label="${locked ? 'Locked ticket' : 'Golden ticket'}: ${esc(PG.name)} ${esc(e.name)} ${e.format}"><div class="gt-stub"><span>Admit one</span><b>${locked ? '🔒' : 'FREE'}</b><span>${locked ? 'Locked' : 'Entry'}</span></div><div class="gt-main"><span class="gt-k">NextMatch · ${PG.name}</span><b class="gt-name">${esc(e.name)}</b><span class="gt-sub">${e.sport === 'all' ? e.format : `${e.format} ${e.sport === 'Basketball' ? 'basketball' : 'flag football'}`} · ${esc((p.city || myCity()).split(',')[0])}</span><span class="gt-foot">${locked ? `${left.toLocaleString()} pts to unlock` : `${esc(p.name || myName())} · No. ${tkNo(uid, e.id)}`}</span></div></div>`;
+  return `<div class="gt ${locked ? 'locked' : ''}" role="img" aria-label="${locked ? 'Locked ticket' : 'Golden ticket'}: ${esc(PG.name)} ${esc(e.name)} ${e.format}"><div class="gt-stub"><span>Admit one</span><b>${locked ? '🔒' : 'FREE'}</b><span>${locked ? 'Locked' : 'Entry'}</span></div><div class="gt-main"><span class="gt-k">NextMatch · ${PG.name}</span><b class="gt-name">${esc(e.name)}</b><span class="gt-sub">${e.sport === 'all' ? e.format : `${e.format} ${e.sport === 'Basketball' ? 'basketball' : 'flag football'}`} · ${esc((e.city || p.city || myCity()).split(',')[0])}</span><span class="gt-foot">${locked ? `${left.toLocaleString()} pts to unlock` : `${esc(p.name || myName())} · No. ${tkNo(uid, e.id)}`}</span></div></div>`;
 }
 // The unlock moment: the first time you have enough points (live, or the next time you open the app), the
 // black and gold vault with the NM shield rattles and swings open, the screen shakes, and your golden ticket
@@ -1707,13 +1738,14 @@ function pgCelebrate(preview = false) {
     <div class="pgc-front">${svg(150, front)}</div><div class="pgc-lid">${svg(72, lid)}</div><div class="pgc-seam"></div></div>
     <div class="pgc-fx">${motes}${gems}${stars}</div></div><div class="pgc-flash"></div>
     <div class="pgc-text"><div class="label">${preview ? 'Here’s what you’re playing for' : 'Unlocked'}</div><h2>You’re eligible!</h2><p>${preview ? `Reach ${PG.min.toLocaleString()} player points and this golden ticket is yours: free entry into ${PG.name} cash-prize tournaments.` : `You reached ${PG.min.toLocaleString()} player points. Free entry into ${PG.name} cash-prize tournaments is yours.`}</p>
-    <div class="pgc-btns">${preview ? '<button class="btn btn-primary" data-x>Let’s get it</button>' : `<button class="btn btn-primary" data-go>Claim my ticket</button><button class="btn btn-ghost" data-x>Later</button>`}</div></div>`;
+    ${(n => n ? `<div class="pgc-next"><span class="label">First up</span><b>${n.name} · ${n.format}</b><small>📍 ${esc(n.city)} · 📅 ${esc(n.date)}</small><small>${pgSpots(n)}</small></div>` : '')(PG.events.find(x => !pgFull(x)))}
+    <div class="pgc-btns">${preview ? '<button class="btn btn-primary" data-x>Let’s get it</button>' : `<button class="btn btn-primary" data-go>Choose my tournament</button><button class="btn btn-ghost" data-x>Later</button>`}</div></div>`;
   document.body.appendChild(el);
   setTimeout(() => { el.querySelector('.pgc-stage')?.classList.add('shake'); if (navigator.vibrate) navigator.vibrate([40, 30, 80]) }, 1180);
   if (navigator.vibrate) setTimeout(() => navigator.vibrate([12, 60, 12]), 700);
   const close = () => { el.classList.add('out'); setTimeout(() => el.remove(), 260) };
   el.querySelector('[data-x]')?.addEventListener('click', close);
-  el.querySelector('[data-go]')?.addEventListener('click', () => { close(); go('play', { play: 'tours' }) });
+  el.querySelector('[data-go]')?.addEventListener('click', () => { close(); pgChoose() });
 }
 function ticketsOf(p) {
   if (!pgQualified(p)) return ''; const e = pgEntries(p);
@@ -1730,15 +1762,17 @@ function pgCard() {
   const g = pgProgress(), me = { ...S.me, id: S.uid }, mine = pgEntries(me);
   const head = `<div class="sec" style="margin-top:0"><h2>Your tournament ticket</h2><button class="link" onclick="go('play',{play:'tours'})">Tournaments →</button></div>`;
   if (mine.length) return `<div class="pg-today">${head}<div class="gt-row" onclick="go('play',{play:'tours'})">${mine.map(e => goldTicket(me, e)).join('')}</div></div>`;
-  if (g.ok) return `<div class="pg-today">${head}<button class="pg-card" onclick="go('play',{play:'tours'})"><span class="pg-ic">🎟</span><span class="pg-ct"><span class="label">${PG.name} · You qualify</span><b>Claim your golden ticket: pick a tournament</b></span><em>›</em></button></div>`;
+  if (g.ok) return `<div class="pg-today">${head}<button class="pg-card" onclick="pgChoose()"><span class="pg-ic">🎟</span><span class="pg-ct"><span class="label">${PG.name} · You qualify</span><b>Claim your golden ticket: pick a tournament</b></span><em>›</em></button></div>`;
   return `<div class="pg-today">${head}<div onclick="go('play',{play:'tours'})">${goldTicket(me, PG.events[0], { locked: true, left: g.left })}<span class="pg-bar gt-bar"><i style="width:${g.pct}%"></i></span><p class="muted gt-hint">Reach ${PG.min.toLocaleString()} player points for free entry into ${PG.name} cash-prize tournaments. <button class="link" onclick="event.stopPropagation();pgCelebrate(true)">See what you’ll unlock ›</button></p></div></div>`;
 }
 function pgSection() {
   const g = pgProgress(), mine = new Set(S.me.tournamentInterest || []), player = roleOf() === 'player';
-  const ev = e => { const q = (S.me.rp || 0) >= e.min, on = mine.has(e.id);
+  const ev = e => { const q = (S.me.rp || 0) >= e.min, on = mine.has(e.id), inn = pgClaimsOf(e.id).has(S.uid), full = pgFull(e), pct = e.cap ? Math.min(100, pgTaken(e) / e.cap * 100) : 0;
     return `<div class="pg-ev ${sportCls(e.sport)}" data-k="${e.id}"><div class="pg-ev-top"><span class="pg-fmt">${e.format}</span><span class="pg-sport">${e.sport === 'Basketball' ? '🏀' : '🏈'} ${e.sport}</span></div><b class="pg-ev-name">${e.name}</b><small>${e.blurb}</small>
+    <div class="pg-ev-where">📍 ${esc(e.city.split(',')[0])} · 📅 ${esc(e.date.replace(' announced soon', ' TBA'))}</div>
+    <div class="pg-ev-spots"><span>${pgSpots(e)}</span>${e.cap ? `<span class="pg-bar spots"><i style="width:${pct.toFixed(1)}%"></i></span>` : ''}</div>
     <div class="pg-ev-req ${q ? 'ok' : ''}">${q ? '✓ You qualify · Free entry' : `Free entry at ${e.min.toLocaleString()} pts${player ? ` · ${(e.min - (S.me.rp || 0)).toLocaleString()} to go` : ''}`}</div>
-    ${player ? `<button class="btn btn-sm ${on ? 'btn-ghost' : 'btn-primary'}" onclick="interest('${e.id}')">${on ? (q ? '🎟 Ticket claimed' : '✓ You’re on the list') : q ? 'Claim my ticket' : 'Count me in'}</button>` : ''}</div>` };
+    ${!player ? '' : inn ? `<button class="btn btn-sm btn-ghost" onclick="pgUnclaim('${e.id}')">🎟 You’re in · Give up spot</button>` : q ? (full ? '<button class="btn btn-sm btn-ghost" disabled>All spots taken</button>' : `<button class="btn btn-sm btn-primary" onclick="pgClaim('${e.id}')">Claim my spot</button>`) : `<button class="btn btn-sm ${on ? 'btn-ghost' : 'btn-primary'}" onclick="interest('${e.id}')">${on ? '✓ You’re on the list' : 'Count me in'}</button>`}</div>` };
   return `<section class="pg-hero"><div class="label">NextMatch tournaments · Coming soon</div><h2>${PG.name}</h2><p>Earn your way in. <b>Free entry</b> for players who reach the points level. <b>Play for cash prizes.</b></p>
     ${player ? `<div class="pg-me"><div><b>${g.ok ? 'You’re qualified 🎟' : `${g.rp.toLocaleString()} / ${PG.min.toLocaleString()} pts`}</b><small>${g.ok ? 'You get in free when entries open.' : 'Win confirmed games and Player of the week (+250) to get there.'}</small></div><span class="pg-bar big"><i style="width:${g.pct}%"></i></span></div>` : ''}</section>
   <div class="pg-evs">${PG.events.map(ev).join('')}</div>
@@ -3877,4 +3911,4 @@ $('#citybtn').onclick = () => openCityPicker();
 let wide = window.innerWidth >= 960; window.addEventListener('resize', () => { if (wide !== (window.innerWidth >= 960)) { wide = !wide; render() } });
 
 // Inline onclick handlers in the templates call these.
-Object.assign(window, { potwInfo, pgCelebrate, autoHereSheet, setAutoHere, addFromList, rematch, shareGameLink, checkIn, checkOut, deleteAccountSheet, openPlans, subscribe, setRole, openInvite, shareInvite, toggleWatch, openWatchlist, addFriend, declineFriend, unfriend, openFriends, openThemes, applyLook, toggleReplies, closeReelComments, replyTo, voteComment, challengeFrom, makeResultCard, CARD_THEMES, vidSound, shareFromSB, shareGame, openEditor, confirmPlace, practiceSetup, practicePick, practiceStart, toggleInboxWho, switchInbox, openChat, messageTeam, sendMedia, openQuickChallenge, openCamera, changePhoto, removePhoto, setBracket, pickWinner, togglePaid, togglePrizePaid, mapFilter, openPlace, addPlace, placeMenu, photoMenu, deletePhoto, deletePlace, pfTab, closeCreate, openSettings, openCityPicker, openSearch, closeSearch, pickPlayer, pickTeam, pickPlace, pickRecent, removeRecent, clearRecents, SEARCH, acceptChallenge, declineChallenge, createLeague, openLeague, enterLeague, approveEntry, declineEntry, shareLeague, addKid, approveKid, removeKid, go, render, S, routeTo, setCity, pickScorer, cancelPick, openCreate, openGame, joinGame, leaveGame, cancelGame, postGame, respond, newPost, doWorkout, like, deletePost, share, openComments, delComment, follow, openReels, closeOverlay, editMe, doSignOut, openProfile, openThread, startGame, clockToggle, addPts, undoPts, nextPer, finish, closeSB, reopenSB, submitFromSB, closeSheet, interest, createTeam, openTeam, requestJoin, cancelRequest, approve, decline, removeMember, leaveTeam, renameTeam, shareTeam, openNotifs, clearNotifs, enablePush, moreMenu, reportSheet, blockSheet, unblock, manageBlocked });
+Object.assign(window, { potwInfo, pgCelebrate, pgClaim, pgUnclaim, pgChoose, autoHereSheet, setAutoHere, addFromList, rematch, shareGameLink, checkIn, checkOut, deleteAccountSheet, openPlans, subscribe, setRole, openInvite, shareInvite, toggleWatch, openWatchlist, addFriend, declineFriend, unfriend, openFriends, openThemes, applyLook, toggleReplies, closeReelComments, replyTo, voteComment, challengeFrom, makeResultCard, CARD_THEMES, vidSound, shareFromSB, shareGame, openEditor, confirmPlace, practiceSetup, practicePick, practiceStart, toggleInboxWho, switchInbox, openChat, messageTeam, sendMedia, openQuickChallenge, openCamera, changePhoto, removePhoto, setBracket, pickWinner, togglePaid, togglePrizePaid, mapFilter, openPlace, addPlace, placeMenu, photoMenu, deletePhoto, deletePlace, pfTab, closeCreate, openSettings, openCityPicker, openSearch, closeSearch, pickPlayer, pickTeam, pickPlace, pickRecent, removeRecent, clearRecents, SEARCH, acceptChallenge, declineChallenge, createLeague, openLeague, enterLeague, approveEntry, declineEntry, shareLeague, addKid, approveKid, removeKid, go, render, S, routeTo, setCity, pickScorer, cancelPick, openCreate, openGame, joinGame, leaveGame, cancelGame, postGame, respond, newPost, doWorkout, like, deletePost, share, openComments, delComment, follow, openReels, closeOverlay, editMe, doSignOut, openProfile, openThread, startGame, clockToggle, addPts, undoPts, nextPer, finish, closeSB, reopenSB, submitFromSB, closeSheet, interest, createTeam, openTeam, requestJoin, cancelRequest, approve, decline, removeMember, leaveTeam, renameTeam, shareTeam, openNotifs, clearNotifs, enablePush, moreMenu, reportSheet, blockSheet, unblock, manageBlocked });

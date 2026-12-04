@@ -109,6 +109,25 @@ async function awardPlayerOfWeek(now = new Date()) {
   for (const [city, w] of Object.entries(winners)) await notify([w.uid], { type: 'potw', title: `👑 You're Player of the week in ${city.split(',')[0]}!`, body: `You earned ${w.points.toLocaleString()} player points last week. +${POTW_BONUS} bonus points added.`, link: `profile/${w.uid}` });
   return winners;
 }
+// Proving Ground spots. Keep in step with PG.events in public/app.js (min points and spot limit per event).
+const PG_EVENTS = { 'pg-iso': { name: 'Iso Kings', min: 2500, cap: 150 }, 'pg-heist': { name: 'Half-Court Heist', min: 2500, cap: 0 }, 'pg-classic': { name: 'Full-Court Classic', min: 2500, cap: 0 }, 'pg-seven': { name: 'Gridiron Seven', min: 2500, cap: 0 } };
+// A player claimed a spot: keep it only if they're a player with enough points and the event isn't full
+// (first come, first served by claim time). Otherwise remove it and tell them why. cap 0 = no limit yet.
+async function onPgClaim(eid, uid) {
+  const ev = PG_EVENTS[eid], ref = db().doc(`pgEntries/${eid}/claims/${uid}`); if (!ev) return ref.delete();
+  const u = (await db().doc(`users/${uid}`).get()).data() || {};
+  let why = '';
+  if ((u.role && u.role !== 'player') || (u.rp || 0) < ev.min) why = `You need ${ev.min.toLocaleString()} player points to get into ${ev.name} free.`;
+  else if (ev.cap) {
+    const all = await db().collection(`pgEntries/${eid}/claims`).orderBy('at').get();
+    const pos = all.docs.findIndex(d => d.id === uid);
+    if (pos >= ev.cap) why = `All ${ev.cap} spots in ${ev.name} were taken just before you. We'll let you know if one opens up.`;
+  }
+  if (!why) return null;
+  await ref.delete();
+  await notify([uid], { type: 'pg', title: `Couldn't save your spot in ${ev.name}`, body: why, link: '' });
+  return why;
+}
 // Points, win streak and games played that come from one game, for a player's record.
 function weeklyStreak(d, earned, won, lost, wk) {
   const streak = won ? (d.streak || 0) + 1 : lost ? 0 : (d.streak || 0);
@@ -438,4 +457,4 @@ async function deleteAccountData(uid) {
   await d.recursiveDelete(d.doc(`users/${uid}`));
 }
 
-module.exports = { awardPlayerOfWeek, POTW_BONUS, deleteAccountData, onUserCreated, onPayment, INVITE_GOAL, onFollowCreated, onPostCreated, onPostUpdated, onComment, onLeagueCreated, syncLeaguePlayers, onTeamUpdated, onLeagueMessage, onTeamInboxMessage, onGameCreated, onLeagueEntry, onLeagueUpdated, onKidAdded, WIN_POINTS, earnedFor, splitResult, seasonKey, weekKey, weeklyStreak, sportStats, backfillSportStats, awardResult, onGameUpdated, onDirectMessage, onTeamMessage, onTeamRequest, onReport, sendReminders, notify };
+module.exports = { onPgClaim, PG_EVENTS, awardPlayerOfWeek, POTW_BONUS, deleteAccountData, onUserCreated, onPayment, INVITE_GOAL, onFollowCreated, onPostCreated, onPostUpdated, onComment, onLeagueCreated, syncLeaguePlayers, onTeamUpdated, onLeagueMessage, onTeamInboxMessage, onGameCreated, onLeagueEntry, onLeagueUpdated, onKidAdded, WIN_POINTS, earnedFor, splitResult, seasonKey, weekKey, weeklyStreak, sportStats, backfillSportStats, awardResult, onGameUpdated, onDirectMessage, onTeamMessage, onTeamRequest, onReport, sendReminders, notify };

@@ -1577,3 +1577,20 @@ html.is-offline .topbar::after{content:"Offline · scores and messages will send
 .pgc-btns .btn-primary{background:linear-gradient(135deg,#f6d77a,#d9a93a);color:#2b1e04;border:0}
 .pgc-btns .btn-ghost{color:#fff;border-color:#ffffff44;background:transparent}
 @media (prefers-reduced-motion:reduce){.pgc *,.pgc-stage.shake{animation-duration:.01s!important;animation-delay:0s!important}}
+/* Proving Ground: where/when, spots taken, choose-your-tournament sheet */
+.pg-ev-where{font-size:12px;font-weight:700;color:var(--ink)}
+.pg-ev-spots{display:grid;gap:5px;font-size:11.5px;font-weight:700;color:var(--muted)}
+.pg-bar.spots{height:6px;background:var(--surface-2)}
+.pgx-list{display:grid;gap:10px;margin-top:14px}
+.pgx{padding:14px 16px;border-radius:18px;background:var(--surface);border:1px solid var(--line);box-shadow:0 6px 18px #0b2a3f12;display:grid;gap:9px}
+.pgx-top{display:flex;align-items:baseline;gap:10px}
+.pgx-top b{font:900 22px/1 var(--display);text-transform:uppercase}
+.pgx-info{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;font-weight:600}
+.pgx-spots{display:grid;gap:5px;font-size:12px;font-weight:700;color:var(--muted)}
+.pgx .btn{justify-self:start}
+.pgx-act{display:flex;align-items:center;gap:14px}
+.pgx-in{font-weight:800;color:#14532d;background:#dcfce7;padding:6px 12px;border-radius:999px;font-size:13px}
+.pgc-next{margin:12px auto 0;padding:10px 14px;border-radius:14px;background:#ffffff10;border:1px solid #ffffff22;display:grid;gap:2px;max-width:300px}
+.pgc-next .label{color:#e9c46a}
+.pgc-next b{font:900 20px/1.1 var(--display);text-transform:uppercase;color:#fff}
+.pgc-next small{font-size:12px;color:#c9c3b4}

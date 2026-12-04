@@ -63,6 +63,16 @@ service cloud.firestore {
 
     // App settings (the paywall switch). Only the owner changes it, in the Firebase console.
     match /config/{id} { allow read: if signedIn(); }
+    // Proving Ground spots: one document per player per NextMatch tournament. A player claims their own spot
+    // (only for the four tournament ids) and can give it back. The server checks points and the spot limit.
+    match /pgEntries/{eid}/claims/{uid} {
+      allow read: if signedIn();
+      allow create: if signedIn() && uid == me() && eid in ['pg-iso', 'pg-heist', 'pg-classic', 'pg-seven']
+        && data().keys().hasOnly(['uid', 'name', 'city', 'at']) && data().uid == me()
+        && data().name is string && data().name.size() <= 60 && data().city is string && data().city.size() <= 80
+        && data().at == request.time;
+      allow delete: if signedIn() && uid == me();
+    }
     // Invite codes: each player claims one unique 6-letter code (the document id). Never changed or reused.
     match /inviteCodes/{code} {
       allow read: if signedIn();
