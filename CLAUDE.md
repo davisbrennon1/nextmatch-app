@@ -111,13 +111,13 @@ in `inviteCodes/{code}`; a sign-up with a code counts for the inviter only once 
   3v3, Full-Court Classic 5v5, Gridiron Seven 7v7, each with its own `min` points for free entry; sample 2,500).
   Ladder: Proving Ground → {state} Takeover (`myState()`) → Last One Standing. Shown at the top of Play → Tournaments
   (`pgSection`), on Today (`pgCard`: a silver locked ticket with progress, or your golden ticket(s)), on profiles
-  (`ticketsOf`), and a small gold ticket with the event name next to players in rankings (`pgTicket`). "Count me in" /
-  "Claim my ticket" saves the event id in `tournamentInterest`; qualified + signed up = golden ticket (`goldTicket`).
+  (`ticketsOf`), and a small gold ticket with the event name next to players in rankings (`pgTicket`). "Count me in"
+  (not qualified yet) saves the event id in `tournamentInterest`; a claimed spot (below) = golden ticket (`goldTicket`).
   The first time a player qualifies (live or at next open), `pgWatch` plays `pgCelebrate`: a black and gold vault
   with the NM shield logo (`NM_SHIELD`) rattles and opens, screen shake, the golden ticket rises with diamonds (once per phone, `nm_pgUnlocked_{uid}`). The locked ticket's
   "See what you'll unlock" link plays a preview version. No dates or prize amounts until the owner sets them.
 - Proving Ground spots: `pgEntries/{eventId}/claims/{uid}` (claim = golden ticket; players claim and give back their
-  own). Each event in `PG.events` has city, venue, date and `cap` (Iso Kings: 150; 0 = no limit yet). The server
+  own). Each event in `PG.events` has city (first events: Dallas, TX), venue, date and `cap` (Iso Kings: 150; 0 = no limit yet). The server
   (`onPgClaim`, limits in `PG_EVENTS` in functions/lib.js, keep in step) removes a claim if the player is short on points
   or the event is full (first come by claim time) and tells them. "Choose your tournament" sheet: `pgChoose()`.
 - Weather on upcoming games comes from Open-Meteo (`WEATHER` in config.js; the preview uses sample weather).
