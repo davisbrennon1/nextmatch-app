@@ -1,6 +1,6 @@
 // Connects the logic in lib.js to database events and a 15-minute timer.
 // Deploy with: firebase deploy --only functions
-const { onDocumentUpdated, onDocumentCreated } = require('firebase-functions/v2/firestore');
+const { onDocumentUpdated, onDocumentCreated, onDocumentDeleted } = require('firebase-functions/v2/firestore');
 const { onSchedule } = require('firebase-functions/v2/scheduler');
 const { onCall, HttpsError } = require('firebase-functions/v2/https');
 const { setGlobalOptions } = require('firebase-functions/v2');
@@ -38,6 +38,7 @@ exports.followCreated = onDocumentCreated('users/{uid}/following/{other}', ev =>
 exports.postCreated = onDocumentCreated('posts/{pid}', ev => lib.onPostCreated(ev.params.pid, ev.data.data()));
 exports.postUpdated = onDocumentUpdated('posts/{pid}', ev => lib.onPostUpdated(ev.params.pid, ev.data.before.data(), ev.data.after.data()));
 exports.commentCreated = onDocumentCreated('posts/{pid}/comments/{cid}', ev => lib.onComment(ev.params.pid, ev.data.data()));
+exports.commentDeleted = onDocumentDeleted('posts/{pid}/comments/{cid}', ev => lib.onCommentDeleted(ev.params.pid));
 exports.leagueCreated = onDocumentCreated('leagues/{lid}', ev => lib.onLeagueCreated(ev.params.lid, ev.data.data()));
 exports.pgClaim = onDocumentCreated('pgEntries/{eid}/claims/{uid}', ev => lib.onPgClaim(ev.params.eid, ev.params.uid));
 exports.reportFiled = onDocumentCreated('reports/{rid}', ev => lib.onReport(ev.data.data()));
@@ -45,6 +46,8 @@ exports.reportFiled = onDocumentCreated('reports/{rid}', ev => lib.onReport(ev.d
 exports.gameReminders = onSchedule({ schedule: 'every 15 minutes', timeZone: 'America/Chicago' }, async () => {
   // The first run after an update also sorts past games into points by sport (only once).
   await lib.backfillSportStats().catch(e => console.error('sport stats', e));
+  // Also once: comment counts for recent posts.
+  await lib.backfillCommentCounts().catch(e => console.error('comment counts', e));
   // Once a week (first run after Monday starts): 250 bonus points for each city's Player of the week.
   await lib.awardPlayerOfWeek().catch(e => console.error('player of the week', e));
   return lib.sendReminders();

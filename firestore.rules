@@ -291,7 +291,9 @@ service cloud.firestore {
 
       allow read: if signedIn();
       allow create: if canPlay() && signedIn()
-        && data().keys().hasOnly(['hostUid', 'hostName', 'sport', 'format', 'need', 'venue', 'venueLat', 'venueLng', 'city', 'when', 'home', 'away', 'players', 'status', 'homeTeamId', 'homeTeamName', 'awayTeamId', 'awayTeamName', 'leagueId', 'leagueName', 'challengedUid', 'placeId', 'mode', 'createdAt'])
+        && data().keys().hasOnly(['hostUid', 'hostName', 'sport', 'format', 'need', 'venue', 'venueLat', 'venueLng', 'city', 'when', 'home', 'away', 'players', 'status', 'homeTeamId', 'homeTeamName', 'awayTeamId', 'awayTeamName', 'leagueId', 'leagueName', 'challengedUid', 'placeId', 'mode', 'balls', 'createdAt'])
+        // Game ball: the person posting says if they'll bring one.
+        && (data().get('balls', []) == [] || data().balls == [me()])
         && (!('placeId' in data()) || str(data().placeId, 1, 40))
         // The game mode (rules both sides agree to), picked from the list in the app.
         && (!('mode' in data()) || data().mode in ['b11', 'b15', 'b21', 'b3x3', 'bq', 'bh', 'horse', 'pig', 'fh', 'fnfl', 'f7', 'f28', 'ftouch', 'f1v1', 'fcatch'])
@@ -321,8 +323,10 @@ service cloud.firestore {
       allow update: if canPlay() && signedIn() && (
         // Join one side (if that side is a team, only its members), or leave.
         (resource.data.status == 'open'
-          && changedOnly(['home', 'away', 'players'])
+          && changedOnly(['home', 'away', 'players', 'balls'])
           && toggledSelf('players')
+          // Joining can add your own game ball; leaving takes it off.
+          && (same('balls') || toggledSelf('balls'))
           && data().home.size() <= size() && data().away.size() <= size()
           && ((added('home') == [me()].toSet() && same('away') && inTeam(resource.data.get('homeTeamId', null)))
             || (added('away') == [me()].toSet() && same('home') && inTeam(resource.data.get('awayTeamId', null))
@@ -331,6 +335,9 @@ service cloud.firestore {
             || (me() != resource.data.hostUid
                 && ((removed('home') == [me()].toSet() && same('away'))
                   || (removed('away') == [me()].toSet() && same('home'))))))
+        // Game ball: a player in the game says they'll bring one (or not).
+        || (resource.data.status in ['open', 'reported', 'disputed', 'confirmed'] && me() in resource.data.players
+          && changedOnly(['balls']) && toggledSelf('balls') && data().balls.size() <= 30)
         // Live score: a player in the game keeps the scoreboard, and friends watching see it update.
         || (resource.data.status in ['open', 'disputed']
           && changedOnly(['live'])
@@ -487,7 +494,15 @@ service cloud.firestore {
         && str(data().caption, 1, 1000)
         && data().likedBy == [];
       // Likes: anyone can add or remove only their own like.
-      allow update: if canPlay() && signedIn() && changedOnly(['likedBy']) && toggledSelf('likedBy');
+      allow update: if signedIn() && (
+        // Likes: anyone can add or remove only their own like.
+        (canPlay() && changedOnly(['likedBy']) && toggledSelf('likedBy'))
+        // Shares: each share adds exactly one.
+        || (changedOnly(['shares']) && data().shares == resource.data.get('shares', 0) + 1)
+        // Edit: the person who posted can change the words and the topic.
+        || (resource.data.uid == me() && changedOnly(['caption', 'sport', 'editedAt'])
+            && str(data().caption, 1, 1000) && data().editedAt == request.time
+            && data().get('sport', 'Basketball') in ['Basketball', 'Flag football', 'Lifestyle']));
       allow delete: if signedIn() && resource.data.uid == me();
 
       match /comments/{cid} {

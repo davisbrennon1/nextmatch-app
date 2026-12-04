@@ -6,7 +6,7 @@ import {
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
 import {
   initializeFirestore, persistentLocalCache, persistentMultipleTabManager, doc, getDoc, getDocs, setDoc, updateDoc, addDoc, deleteDoc, collection, query, where,
-  orderBy, limit, onSnapshot, collectionGroup, serverTimestamp, Timestamp, arrayUnion, arrayRemove, writeBatch, connectFirestoreEmulator
+  orderBy, limit, onSnapshot, collectionGroup, serverTimestamp, Timestamp, arrayUnion, arrayRemove, writeBatch, increment, connectFirestoreEmulator
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 import { getFunctions, httpsCallable, connectFunctionsEmulator } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-functions.js';
 
@@ -164,6 +164,9 @@ const AV = ['#c2410c', '#15803d', '#1d4ed8', '#7e22ce', '#b45309', '#0f766e', '#
 const avatar = (n, cls = '', photo = '') => photo ? `<span class="avatar has-photo ${cls}"><img src="${esc(photo)}" alt="" loading="lazy" decoding="async"></span>` : `<span class="avatar ${cls}" style="--av:${AV[[...String(n || '?')].reduce((a, c) => a + c.charCodeAt(0), 0) % AV.length]}">${esc((String(n || '?').trim()[0] || '?').toUpperCase())}</span>`;
 const sportTag = s => s === 'Basketball' ? 'HOOPS' : s === 'Football' ? 'TACKLE' : 'FLAG';
 const sportCls = s => s === 'Basketball' ? 'sport-hoops' : 'sport-flag';
+// What a post can be about: the two sports, or Lifestyle (anything off the court).
+const POST_TOPICS = ['Basketball', 'Flag football', 'Lifestyle'];
+const topicCls = s => s === 'Lifestyle' ? 'topic-life' : sportCls(s);
 function startOfDay(d = new Date()) { const x = new Date(d); x.setHours(0, 0, 0, 0); return x }
 function weekKey(d = new Date()) { const x = startOfDay(d); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x.toISOString().slice(0, 10) }
 function dayLabel(d) { const diff = Math.round((startOfDay(d) - startOfDay()) / 864e5); return diff === 0 ? 'Today' : diff === 1 ? 'Tomorrow' : d.toLocaleDateString('en-US', { weekday: diff < 7 ? 'long' : 'short', month: 'short', day: 'numeric' }) }
@@ -719,7 +722,7 @@ function enterApp(user, data) {
   subs.push(onSnapshot(doc(db, 'users', S.uid), d => { if (d.exists()) { const cityChanged = S.me?.city !== d.data().city; S.me = { id: S.uid, ...d.data() }; if (cityChanged || !citySubs.length) subscribeCity(); renderSoon(); pgWatch() } }, fail('your profile')));
   pgSubscribe();
   subs.push(onSnapshot(doc(db, 'config', 'app'), d => { const on = !!d.data()?.paywall, adm = (d.data()?.admins || []).map(x => String(x).toLowerCase()), isAdm = adm.includes(S.uid.toLowerCase()) || adm.includes((auth.currentUser?.email || '').toLowerCase()); if (on !== S.paywall || isAdm !== !!S.admin) { S.paywall = on; S.admin = isAdm; renderSoon() } }, () => { }));
-  subs.push(onSnapshot(query(collection(db, 'posts'), orderBy('createdAt', 'desc'), limit(60)), q => { S.posts = q.docs.map(d => ({ id: d.id, ...d.data() })); S.loaded.posts = true; ensureUsers(S.posts.map(p => p.uid)); renderSoon() }, fail('posts')));
+  subs.push(onSnapshot(query(collection(db, 'posts'), orderBy('createdAt', 'desc'), limit(120)), q => { S.posts = q.docs.map(d => ({ id: d.id, ...d.data() })); S.loaded.posts = true; ensureUsers(S.posts.map(p => p.uid)); renderSoon() }, fail('posts')));
   subs.push(onSnapshot(collection(db, 'users', S.uid, 'following'), q => {
     S.following = new Set(q.docs.map(d => d.id));
     // Older adds were saved without who they were to; fill that in so the other player sees the request.
@@ -948,7 +951,25 @@ function canJoin(g, s) {
 const challengeForMe = g => g.status === 'open' && !started(g) && !(g.away || []).length && !g.leagueId && g.hostUid !== S.uid && ok(g.hostUid)
   && (g.challengedUid === S.uid || (!!g.awayTeamId && S.myTeams.some(t => t.id === g.awayTeamId && t.captainUid === S.uid)));
 function myChallenges() { const seen = new Set(); return [...S.challenges, ...S.games].filter(g => !seen.has(g.id) && seen.add(g.id) && challengeForMe(g)).sort((a, b) => toDate(a.when) - toDate(b.when)) }
-async function acceptChallenge(id) { if (needPlan()) return; const g = getGame(id); if (!g || !challengeForMe(g)) return toast('That challenge is no longer open.'); await joinGame(id, 'away') }
+// Accepting a challenge asks the same question: do you have a game ball? Both can bring one.
+function acceptChallenge(id) {
+  if (needPlan()) return; const g = getGame(id); if (!g || !challengeForMe(g)) return toast('That challenge is no longer open.');
+  const theirs = (g.balls || []).length;
+  sheet(`<h2>${ballIcon('')} Do you have a game ball?</h2><p class="muted" style="margin-top:6px">${theirs ? `${esc(g.hostName.split(' ')[0])} is bringing a ball. You can bring yours too and pick which one to use when you get there.` : `${esc(g.hostName.split(' ')[0])} doesn’t have a ball. Someone needs to bring one.`}</p><div class="actions" style="flex-direction:column;align-items:stretch"><button class="btn btn-primary" onclick="acceptWithBall('${id}',true)">Yes, I’ll bring a ball</button><button class="btn btn-ghost" onclick="acceptWithBall('${id}',false)">No, I don’t have one</button></div>`);
+}
+async function acceptWithBall(id, ball) {
+  const g = getGame(id); if (!g) return closeSheet();
+  if (!ball && !(g.balls || []).length && !confirm('Nobody has a ball for this game yet. Accept anyway? Sort it out with them in Messages before game time.')) return;
+  closeSheet(); await joinGame(id, 'away', ball);
+}
+// Who's bringing a game ball: shown on the game, with a button to say you'll bring one (or won't after all).
+const ballIcon = sport => `<span class="ball-ic" aria-hidden="true">${sport === 'Flag football' || sport === 'Football' ? '🏈' : '🏀'}</span>`;
+function ballLine(g) {
+  if (g.status === 'final' || !sideOf(g)) return '';
+  const b = (g.balls || []).filter(u => (g.players || []).includes(u)), mine = b.includes(S.uid);
+  return `<div class="ball-line ${b.length ? '' : 'none'}">${ballIcon(g.sport)}<span>${b.length ? `<b>Game ball:</b> ${b.length === 1 && mine ? 'You’re bringing one' : `${b.map(u => u === S.uid ? 'you' : esc(nameOf(u).split(' ')[0])).join(' and ')} ${b.length > 1 ? 'are each bringing one · pick one when you get there' : 'is bringing one'}`}` : '<b>No one has a ball yet.</b> Someone needs to bring one.'}</span><button class="btn btn-ghost btn-sm" onclick="toggleBall('${g.id}')">${mine ? 'I can’t bring it' : 'I’ll bring one'}</button></div>`;
+}
+async function toggleBall(id) { const g = getGame(id); if (!g) return; const mine = (g.balls || []).includes(S.uid); try { await updateDoc(doc(db, 'games', id), { balls: mine ? arrayRemove(S.uid) : arrayUnion(S.uid) }); toast(mine ? 'Got it. Someone else needs to bring a ball.' : 'Thanks! You’re bringing the ball.') } catch (e) { console.error(e); toast('Couldn’t save. Try again.') } }
 async function declineChallenge(id) {
   const g = getGame(id); if (!g || !challengeForMe(g)) return toast('That challenge is no longer open.');
   try { await updateDoc(doc(db, 'games', id), { status: 'declined', responseBy: S.uid }); closeSheet(); toast('Challenge declined. ' + nameOf(g.hostUid).split(' ')[0] + ' will be told.') } catch (e) { console.error(e); toast('Couldn’t decline. Try again.') }
@@ -1005,7 +1026,7 @@ function drawGameSheet() {
     const ready = g.home.length && g.away.length;
     result = `<div class="result-box ${g.status === 'disputed' ? 'bad' : ''}">${g.status === 'disputed' ? `<div class="label">Score disputed</div><p style="margin-bottom:10px">The last report (${g.report.home}–${g.report.away}) was disputed. Agree on the score, then report it again.</p>` : '<div class="label">Report the final score</div>'}${ready && youth ? `<form id="rfy" class="rf"><div class="score-form"><label for="rh"><span>${esc(sideName(g, 'home'))}</span><input id="rh" type="number" inputmode="numeric" min="0" max="999" required></label><span class="dash">–</span><label for="ra"><span>${esc(sideName(g, 'away'))}</span><input id="ra" type="number" inputmode="numeric" min="0" max="999" required></label></div>${kidInputs('rk', 'Your players’ points')}<button class="btn btn-primary btn-sm" style="margin-top:12px">Submit final score</button></form><p class="muted" style="font-size:12px;margin-top:8px">The other coach confirms the score and adds their players’ points.</p>` : ready ? `<form id="rf" class="rf"><div class="rf-sides">${['home', 'away'].map(s => `<fieldset class="rf-side"><legend><span>${esc(sideName(g, s))}</span><b id="rt-${s}">0</b></legend>${g[s].map(u => `<label class="rf-p" for="rp-${u}"><span>${esc(nameOf(u))}${u === S.uid ? ' (you)' : ''}</span><input id="rp-${u}" data-side="${s}" data-uid="${u}" type="number" inputmode="numeric" min="0" max="999" placeholder="0" aria-label="Points scored by ${esc(nameOf(u))}"></label>`).join('')}</fieldset>`).join('')}</div><button class="btn btn-primary btn-sm" style="margin-top:12px">Submit final score</button></form><p class="muted" style="font-size:12px;margin-top:8px">Enter the points each player scored. Team totals add up for you. The other side confirms before anyone gets points.</p>` : '<p class="muted">Both sides need at least one player before a score can be reported.</p>'}</div>`;
   }
-  $('#sheetbody').innerHTML = `<div style="display:flex;justify-content:space-between;gap:10px;align-items:start"><span class="sportbar ${sportCls(g.sport)}"><span class="dot"></span>${esc(g.sport)} · ${esc(g.format)}${modeById(g.mode) ? ' · ' + esc(modeById(g.mode).name) : ''}</span><span style="display:flex;gap:4px"><button class="more" aria-label="Share a link to this game" onclick="shareGameLink('${g.id}')">${ic('share')}</button><button class="more" aria-label="More options" onclick="moreMenu('game','${g.id}','${g.hostUid}')">⋯</button></span></div>${g.leagueId ? `<button class="league-link" onclick="closeSheet();openLeague('${g.leagueId}')">${ic(L?.type === 'tournament' ? 'trophy' : 'today')} ${esc(g.leagueName || 'Season game')} ›</button>` : ''}<h2 style="margin-top:8px">${esc(gameTitle(g))}</h2><div style="display:grid;gap:4px;font-size:14px;margin-top:10px"><span>◷ ${dayLabel(w)}, ${timeOf(w)}</span><span>⌖ ${esc(g.venue)}, ${esc(g.city)} · <a class="link" href="${mapsLink(g)}" target="_blank" rel="noopener">Directions ↗</a></span>${wxLine(g)}<span style="color:var(--gold);font-weight:700">Win: +${WIN_POINTS} player points, plus 1 for every point you score</span></div>${liveBox(g)}${result}<div class="sides-grid">${col('home')}${col('away')}</div>${modeById(g.mode) ? `<details class="mode-rules" open><summary class="label">Rules · ${esc(modeById(g.mode).name)}</summary>${rulesHTML(modeById(g.mode))}</details>` : `<p class="muted" style="font-size:13px;margin-top:12px">${OLD_RULES[g.sport] || ''}</p>`}<div class="actions">${challengeForMe(g) ? `<button class="btn btn-ghost" onclick="declineChallenge('${g.id}')">Decline</button><button class="btn btn-primary" onclick="closeSheet();acceptChallenge('${g.id}')">Accept challenge</button>` : ''}${host && g.status === 'open' ? `<button class="btn btn-ghost" onclick="cancelGame('${g.id}')">Cancel game</button>` : ''}${sd && !host && g.status === 'open' ? `<button class="btn btn-ghost" onclick="leaveGame('${g.id}')">Leave game</button>` : ''}${sd && !['final', 'confirmed'].includes(g.status) ? `<button class="btn btn-primary" onclick="startGame('${g.id}')">Open scoreboard</button>` : sd && g.status === 'final' && !g.leagueId ? `<button class="btn btn-ghost" onclick="closeSheet()">Close</button><button class="btn btn-primary" onclick="rematch('${g.id}')">↻ Rematch</button>` : `<button class="btn btn-ghost" onclick="closeSheet()">Close</button>`}</div>`;
+  $('#sheetbody').innerHTML = `<div style="display:flex;justify-content:space-between;gap:10px;align-items:start"><span class="sportbar ${sportCls(g.sport)}"><span class="dot"></span>${esc(g.sport)} · ${esc(g.format)}${modeById(g.mode) ? ' · ' + esc(modeById(g.mode).name) : ''}</span><span style="display:flex;gap:4px"><button class="more" aria-label="Share a link to this game" onclick="shareGameLink('${g.id}')">${ic('share')}</button><button class="more" aria-label="More options" onclick="moreMenu('game','${g.id}','${g.hostUid}')">⋯</button></span></div>${g.leagueId ? `<button class="league-link" onclick="closeSheet();openLeague('${g.leagueId}')">${ic(L?.type === 'tournament' ? 'trophy' : 'today')} ${esc(g.leagueName || 'Season game')} ›</button>` : ''}<h2 style="margin-top:8px">${esc(gameTitle(g))}</h2><div style="display:grid;gap:4px;font-size:14px;margin-top:10px"><span>◷ ${dayLabel(w)}, ${timeOf(w)}</span><span>⌖ ${esc(g.venue)}, ${esc(g.city)} · <a class="link" href="${mapsLink(g)}" target="_blank" rel="noopener">Directions ↗</a></span>${wxLine(g)}<span style="color:var(--gold);font-weight:700">Win: +${WIN_POINTS} player points, plus 1 for every point you score</span></div>${liveBox(g)}${result}${ballLine(g)}<div class="sides-grid">${col('home')}${col('away')}</div>${modeById(g.mode) ? `<details class="mode-rules" open><summary class="label">Rules · ${esc(modeById(g.mode).name)}</summary>${rulesHTML(modeById(g.mode))}</details>` : `<p class="muted" style="font-size:13px;margin-top:12px">${OLD_RULES[g.sport] || ''}</p>`}<div class="actions">${challengeForMe(g) ? `<button class="btn btn-ghost" onclick="declineChallenge('${g.id}')">Decline</button><button class="btn btn-primary" onclick="closeSheet();acceptChallenge('${g.id}')">Accept challenge</button>` : ''}${host && g.status === 'open' ? `<button class="btn btn-ghost" onclick="cancelGame('${g.id}')">Cancel game</button>` : ''}${sd && !host && g.status === 'open' ? `<button class="btn btn-ghost" onclick="leaveGame('${g.id}')">Leave game</button>` : ''}${sd && !['final', 'confirmed'].includes(g.status) ? `<button class="btn btn-primary" onclick="startGame('${g.id}')">Open scoreboard</button>` : sd && g.status === 'final' && !g.leagueId ? `<button class="btn btn-ghost" onclick="closeSheet()">Close</button><button class="btn btn-primary" onclick="rematch('${g.id}')">↻ Rematch</button>` : `<button class="btn btn-ghost" onclick="closeSheet()">Close</button>`}</div>`;
   // Youth forms: keep typed values, show totals, check they add up.
   const kidsOf = (form, prefix) => { const m = {}; let sum = 0, bad = false; form.querySelectorAll('input[data-kid]').forEach(i => { const v = i.value.trim() === '' ? 0 : Number(i.value); if (!Number.isInteger(v) || v < 0 || v > 999) bad = true; m[i.dataset.kid] = v; sum += v }); const t = document.getElementById(prefix + '-total'); if (t) t.textContent = sum; return { m, sum, bad } };
   const fy = $('#rfy');
@@ -1044,15 +1065,15 @@ function drawGameSheet() {
     };
   }
 }
-async function joinGame(id, side) {
+async function joinGame(id, side, ball = false) {
   if (needPlan()) return;
   const g = getGame(id); if (!g || !canJoin(g, side)) return toast('You can’t join that side.');
-  try { await updateDoc(doc(db, 'games', id), { [side]: arrayUnion(S.uid), players: arrayUnion(S.uid) }); toast('You’re in. See you there.') }
+  try { await updateDoc(doc(db, 'games', id), { [side]: arrayUnion(S.uid), players: arrayUnion(S.uid), ...(ball ? { balls: arrayUnion(S.uid) } : {}) }); toast('You’re in. See you there.') }
   catch (e) { console.error(e); toast('Couldn’t join. The game may be full.') }
 }
 async function leaveGame(id) {
   const g = getGame(id), sd = sideOf(g); if (!sd) return;
-  try { await updateDoc(doc(db, 'games', id), { [sd]: arrayRemove(S.uid), players: arrayRemove(S.uid) }); toast('You left the game.') }
+  try { await updateDoc(doc(db, 'games', id), { [sd]: arrayRemove(S.uid), players: arrayRemove(S.uid), ...((g.balls || []).includes(S.uid) ? { balls: arrayRemove(S.uid) } : {}) }); toast('You left the game.') }
   catch (e) { console.error(e); toast('Couldn’t update the game. Try again.') }
 }
 function cancelGame(id) {
@@ -1166,6 +1187,7 @@ function postGame(vs = '', vsTeam = '', leagueId = '', vsUid = '', preset = null
   ${sec('pgs', 'Sport')}${sec('pgl', 'Season or tournament')}${sec('pgf', 'Game size')}<div class="pg-sec" id="pgm-sec"><div class="pg-h">Game mode</div><div class="bubs" id="pgm-b" role="radiogroup" aria-label="Game mode"></div><div class="mode-rules" id="pgm-rules"></div></div>${sec('pgn', 'Type of game')}${sec('pgt', 'Play as')}${sec('pgo', 'Opponent team')}
   <div class="pg-sec"><label class="pg-h" for="pgv">Where</label><div class="cityfield venuefield"><input id="pgv" required minlength="2" maxlength="100" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="pgv-list" placeholder="Search courts, fields and parks"><div class="city-sug" id="pgv-list" role="listbox" hidden></div></div><div class="venue-quick" id="pgv-quick" aria-label="Quick picks"></div><p class="muted venue-hint" id="pgv-hint">Looking up courts and fields in ${esc(myCity())}…</p></div>
   <div class="pg-sec"><div class="pg-h">When</div><div class="bubs" id="pgday-b" role="radiogroup" aria-label="Day"></div><div class="bubs" id="pgtime-b" role="radiogroup" aria-label="Time" style="margin-top:8px"></div><div id="pgd-wrap" hidden style="margin-top:10px"><input id="pgd" type="datetime-local" required value="${local}" aria-label="Exact day and time"></div><p class="pg-clash" id="pg-clash" role="status" hidden></p></div>
+  <div class="pg-sec ball-q"><div class="pg-h">${ballIcon('')} Do you have a game ball?</div><div class="bubs" id="pgball" role="radiogroup" aria-label="Do you have a game ball?"><button type="button" class="bub" data-b="1" aria-pressed="false">Yes, I’ll bring one</button><button type="button" class="bub" data-b="0" aria-pressed="false">No</button></div><p class="muted ball-note">Someone needs to bring a ball${vs ? ` · ${esc(vs.split(' ')[0])} will be asked too` : ''}. If you both bring one, pick which to use when you get there.</p></div>
   <p id="pgerr" class="auth-err" hidden></p>
   <div class="pg-foot"><div class="pg-sum" id="pg-sum"></div><button class="btn btn-primary" id="pggo">${vs ? 'Send challenge' : 'Post game'}</button></div></form>`, 'postgame');
   // Day and time bubbles write the hidden date field.
@@ -1233,6 +1255,7 @@ function postGame(vs = '', vsTeam = '', leagueId = '', vsUid = '', preset = null
   if (preset?.venue) $('#pgv').value = preset.venue.name;
   $('#pgv').addEventListener('input', () => syncAll()); $('#pgv-quick').addEventListener('click', () => setTimeout(syncAll, 0)); $('#pgv-list').addEventListener('click', () => setTimeout(syncAll, 0));
   syncAll();
+  $('#pgball').onclick = e => { const b = e.target.closest('[data-b]'); if (!b) return; $('#pgball').querySelectorAll('.bub').forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b) }); $('#pgerr').hidden = true };
   $('#pg').onsubmit = async e => {
     e.preventDefault(); const when = new Date($('#pgd').value), venue = $('#pgv').value.trim(), err = $('#pgerr');
     if (venue.length < 2) { err.hidden = false; err.textContent = 'Add where you’re playing.'; return }
@@ -1240,9 +1263,10 @@ function postGame(vs = '', vsTeam = '', leagueId = '', vsUid = '', preset = null
     const ht = $('#pgt').value, at = $('#pgo').value, L = lid && S.leagueCache[lid];
     if ($('#pgs').value === 'Football' && !L) { err.hidden = false; err.textContent = 'Tackle football games are played in a youth season. Enter your team in one first.'; return }
     if (L && (!ht || !at)) { err.hidden = false; err.textContent = `Pick your team and an opponent from ${L.name}.`; return }
+    const ballAns = $('#pgball .on')?.dataset.b; if (ballAns === undefined) { err.hidden = false; err.textContent = 'Answer: do you have a game ball?'; $('#pgball').scrollIntoView({ block: 'center', behavior: 'smooth' }); return }
     $('#pggo').disabled = true;
     try {
-      const g = { hostUid: S.uid, hostName: myName(), sport: $('#pgs').value, format: $('#pgf').value, ...($('#pgm').value ? { mode: $('#pgm').value } : {}), need: $('#pgn').value, venue, city: myCity(), when: Timestamp.fromDate(when), home: [S.uid], away: [], players: [S.uid], status: 'open', createdAt: serverTimestamp() };
+      const g = { hostUid: S.uid, hostName: myName(), sport: $('#pgs').value, format: $('#pgf').value, ...($('#pgm').value ? { mode: $('#pgm').value } : {}), need: $('#pgn').value, venue, city: myCity(), when: Timestamp.fromDate(when), home: [S.uid], away: [], players: [S.uid], balls: ballAns === '1' ? [S.uid] : [], status: 'open', createdAt: serverTimestamp() };
       const spot = venueBox.picked() || (preset?.venue && venue === preset.venue.name && Number.isFinite(preset.venue.lat) ? preset.venue : null); if (spot) Object.assign(g, { venueLat: spot.lat, venueLng: spot.lng });
       if (ht) Object.assign(g, { homeTeamId: ht, homeTeamName: S.teamCache[ht].name });
       if (at) Object.assign(g, { awayTeamId: at, awayTeamName: L ? L.teamNames?.[at] || 'Team' : S.teamCache[at].name });
@@ -2422,7 +2446,7 @@ function newPost(kind = 'Highlight', prefill = '', file0 = null, result = null) 
   <textarea id="npc" class="np-text" maxlength="1000" placeholder="${kind === 'Training' ? 'What did you work on today?' : `What’s happening on the court, ${esc(first())}?`}">${esc(prefill)}</textarea>
   <div class="np-mention" id="np-mention" hidden></div>
   <div id="np-media"></div><div class="np-tags" id="np-tags"></div>
-  <div class="pg-sec"><div class="pg-h">Sport</div><div class="bubs" id="npsp">${SPORTS.map(s => `<button type="button" class="bub big ${sportCls(s)} ${s === sport0 ? 'on' : ''}" aria-pressed="${s === sport0}" data-s="${s}">${s}</button>`).join('')}</div></div>
+  <div class="pg-sec"><div class="pg-h">Topic</div><div class="bubs" id="npsp">${POST_TOPICS.map(s => `<button type="button" class="bub big ${topicCls(s)} ${s === sport0 ? 'on' : ''}" aria-pressed="${s === sport0}" data-s="${s}">${s}</button>`).join('')}</div></div>
   <p id="nperr" class="auth-err" hidden></p>
   <div class="np-add"><span>Add to your post</span><button type="button" class="np-tool" id="np-cam" aria-label="Open the camera">${ic('camera')}<small>Camera</small></button><button type="button" class="np-tool" id="np-lib" aria-label="Choose a photo or video">${ic('feed')}<small>Photo/video</small></button><button type="button" class="np-tool" id="np-tag" aria-label="Tag friends">${ic('users')}<small>Tag</small></button></div>
   </form>`, 'postgame');
@@ -2896,7 +2920,7 @@ function doWorkout(id) {
 /* ================= Feed ================= */
 function postCard(p) {
   const l = (p.likedBy || []).includes(S.uid), when = toDate(p.createdAt);
-  return `<article class="post" data-k="p${p.id}"><div class="post-head"><button onclick="openProfile('${p.uid}')">${avatar(p.name, '', photoOf(p.uid))}</button><div><button onclick="openProfile('${p.uid}')"><strong>${esc(p.name)}</strong></button>${(p.tags || []).length ? ` <span class="post-with">with ${p.tags.slice(0, 3).map(u => `<button onclick="openProfile('${u}')">${esc(nameOf(u))}</button>`).join(', ')}${p.tags.length > 3 ? ` and ${p.tags.length - 3} more` : ''}</span>` : ''}<small>${ago(when)} · ${esc(p.city || '')}</small></div>${p.kind === 'Training' ? '<span class="kind">Training</span>' : ''}<button class="more" aria-label="More options" onclick="moreMenu('post','${p.id}','${p.uid}')">⋯</button></div><p class="cap ${p.mediaUrl ? '' : 'solo'}">${captionHTML(p)}</p>${p.mediaUrl ? `<div class="media natural">${(p.mediaType?.startsWith('video/') ? `<div class="vid-wrap"><video class="auto-vid" src="${esc(p.mediaUrl)}#t=0.001" muted loop playsinline preload="metadata" onclick="vidSound(this)"></video><span class="vid-snd" aria-hidden="true">🔇</span></div>` : `<img src="${esc(p.mediaUrl)}" alt="Photo from ${esc(p.name)}" loading="lazy" decoding="async">`)}</div>` : ''}<div class="acts"><button class="${l ? 'on' : ''}" aria-pressed="${l}" data-like="${p.id}" onclick="like('${p.id}')">${ic('heart', l)} ${(p.likedBy || []).length}</button><button onclick="openComments('${p.id}','${p.uid}')">${ic('chat')} Comment</button>${p.uid !== S.uid ? `<button onclick="challengeFrom('${p.id}')">${ic('swords')} Challenge</button>` : ''}<button onclick="share()">${ic('share')} Share</button></div></article>`;
+  return `<article class="post" data-k="p${p.id}"><div class="post-head"><button onclick="openProfile('${p.uid}')">${avatar(p.name, '', photoOf(p.uid))}</button><div><button onclick="openProfile('${p.uid}')"><strong>${esc(p.name)}</strong></button>${(p.tags || []).length ? ` <span class="post-with">with ${p.tags.slice(0, 3).map(u => `<button onclick="openProfile('${u}')">${esc(nameOf(u))}</button>`).join(', ')}${p.tags.length > 3 ? ` and ${p.tags.length - 3} more` : ''}</span>` : ''}<small>${ago(when)} · ${esc(p.city || '')}${p.editedAt ? ' · Edited' : ''}</small></div>${p.kind === 'Training' ? '<span class="kind">Training</span>' : p.sport === 'Lifestyle' ? '<span class="kind life">Lifestyle</span>' : ''}<button class="more" aria-label="More options" onclick="moreMenu('post','${p.id}','${p.uid}')">⋯</button></div><p class="cap ${p.mediaUrl ? '' : 'solo'}">${captionHTML(p)}</p>${p.mediaUrl ? `<div class="media natural">${(p.mediaType?.startsWith('video/') ? `<div class="vid-wrap"><video class="auto-vid" src="${esc(p.mediaUrl)}#t=0.001" muted loop playsinline preload="metadata" onclick="vidSound(this)"></video><span class="vid-snd" aria-hidden="true">🔇</span></div>` : `<img src="${esc(p.mediaUrl)}" alt="Photo from ${esc(p.name)}" loading="lazy" decoding="async">`)}</div>` : ''}<div class="acts"><button class="${l ? 'on' : ''}" aria-pressed="${l}" data-like="${p.id}" onclick="like('${p.id}')">${ic('heart', l)} ${(p.likedBy || []).length}</button><button onclick="openComments('${p.id}','${p.uid}')" aria-label="Comments">${ic('chat')} <span data-ccount="${p.id}">${p.comments || 0}</span></button>${p.uid !== S.uid ? `<button onclick="challengeFrom('${p.id}')">${ic('swords')} Challenge</button>` : ''}<button onclick="sharePost('${p.id}')" aria-label="Share">${ic('share')} <span data-scount="${p.id}">${p.shares || 0}</span></button></div></article>`;
 }
 // A player's profile posts: what they posted and what they were tagged in, newest first, no repeats.
 // Copies from the feed win, since they have the latest likes.
@@ -2928,6 +2952,26 @@ function challengeFrom(pid) {
   if (needPlan()) return;
   const p = S.posts.find(x => x.id === pid) || Object.values(S.profilePosts || {}).flat().find(x => x.id === pid); if (!p || p.uid === S.uid) return;
   postGame(p.name, '', '', p.uid, { sport: SPORTS.includes(p.sport) ? p.sport : undefined, format: '1v1' });
+}
+// Share a post: the phone's share menu (or copy the link), then the post's share count goes up by one.
+async function sharePost(id) {
+  const p = findPost(id), url = location.origin + '/#post/' + id;
+  try { if (navigator.share) await navigator.share({ title: 'NextMatch', text: p ? `${p.name} on NextMatch` : 'On NextMatch', url }); else { await navigator.clipboard.writeText(url); toast('Link copied.') } } catch { return }
+  const copies = [...S.posts, ...Object.values(S.profilePosts || {}).flat(), S.postCache?.[id]].filter(x => x && x.id === id), n = (copies[0]?.shares || 0) + 1;
+  copies.forEach(x => x.shares = n); document.querySelectorAll(`[data-scount="${id}"]`).forEach(e => e.textContent = n);
+  try { await updateDoc(doc(db, 'posts', id), { shares: increment(1) }) } catch (e) { console.error(e) }
+}
+// Edit your own post: change the words or the topic (Basketball, Flag football, Lifestyle).
+function editPost(id) {
+  const p = findPost(id); if (!p || p.uid !== S.uid) return;
+  let sport = POST_TOPICS.includes(p.sport) ? p.sport : 'Basketball';
+  sheet(`<h2>Edit post</h2><form id="ep"><label class="field" for="epc"><span>What’s happening?</span><textarea id="epc" maxlength="1000" required rows="5">${esc(p.caption || '')}</textarea></label><div class="field"><span>Topic</span><div class="bubs" id="epsp">${POST_TOPICS.map(s => `<button type="button" class="bub ${topicCls(s)} ${s === sport ? 'on' : ''}" aria-pressed="${s === sport}" data-s="${s}">${s}</button>`).join('')}</div></div><div class="actions"><button type="button" class="btn btn-ghost" onclick="closeSheet()">Cancel</button><button class="btn btn-primary">Save</button></div></form>`);
+  $('#epsp').onclick = e => { const b = e.target.closest('[data-s]'); if (!b) return; sport = b.dataset.s; $('#epsp').querySelectorAll('.bub').forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b) }) };
+  $('#ep').onsubmit = async e => {
+    e.preventDefault(); const caption = $('#epc').value.trim(); if (!caption) return toast('Write something first.');
+    try { await updateDoc(doc(db, 'posts', id), { caption, sport, editedAt: serverTimestamp() }); [...S.posts, ...Object.values(S.profilePosts || {}).flat()].filter(x => x.id === id).forEach(x => Object.assign(x, { caption, sport, editedAt: new Date() })); closeSheet(); render(); toast('Post updated.') }
+    catch (x) { console.error(x); toast('Couldn’t save. Try again.') }
+  };
 }
 function share() { const url = location.origin; (navigator.share ? navigator.share({ title: 'NextMatch', text: 'Find a pickup game with me on NextMatch', url }) : navigator.clipboard.writeText(url).then(() => toast('Link copied.'))).catch(() => { }) }
 // Comments (posts and reels): a full page like Facebook's. The post sits on top, then the comments with
@@ -2961,7 +3005,7 @@ function openComments(pid, owner, reel = false) {
     grab.addEventListener('pointerup', end); grab.addEventListener('pointercancel', end); swipeDown(sh, closeReelComments);
   } else sheet(html, 'postgame');
   CM.open = true;
-  commentSub = onSnapshot(query(collection(db, 'posts', pid, 'comments'), orderBy('at'), limit(300)), q => { CM.list = q.docs.map(d => ({ id: d.id, ...d.data() })).filter(c => ok(c.uid)); ensureUsers(CM.list.map(c => c.uid)); drawComments() }, e => { console.error(e); const el = $('#clist'); if (el) el.innerHTML = '<p class="muted">Couldn’t load comments.</p>' });
+  commentSub = onSnapshot(query(collection(db, 'posts', pid, 'comments'), orderBy('at'), limit(300)), q => { CM.list = q.docs.map(d => ({ id: d.id, ...d.data() })).filter(c => ok(c.uid)); ensureUsers(CM.list.map(c => c.uid)); drawComments(); const n = q.size; [...S.posts, ...Object.values(S.profilePosts || {}).flat(), S.postCache?.[pid]].forEach(x => { if (x && x.id === pid) x.comments = n }); document.querySelectorAll(`[data-ccount="${pid}"]`).forEach(e => e.textContent = n) }, e => { console.error(e); const el = $('#clist'); if (el) el.innerHTML = '<p class="muted">Couldn’t load comments.</p>' });
   // Sort menu
   $('#cm-sort').onclick = e => { e.stopPropagation(); const m = $('#cm-menu'); m.hidden = !m.hidden; drawSortMenu() };
   $('#cm-menu').onclick = e => { const b = e.target.closest('[data-sort]'); if (!b) return; CM.sort = b.dataset.sort; $('#cm-menu').hidden = true; drawComments() };
@@ -3018,11 +3062,42 @@ async function voteComment(cid, kind) {
 }
 async function delComment(pid, cid) { if (!confirmTwice('delc-' + cid, 'Tap Delete again to remove your comment.')) return; try { await deleteDoc(doc(db, 'posts', pid, 'comments', cid)) } catch (e) { console.error(e) } }
 // The Feed lives as a tab inside Play (inPlay), so it has no big heading of its own there.
+// "For you": a mix of popular posts, people near you and your friends, newest weighted most. The order is
+// worked out once and then stays put (new posts wait behind a "new posts" button) until you swipe down at the
+// top of the feed or tap ↻. It also reshuffles on its own each new day.
+function rankFeed(posts) {
+  const seed = S.feedSeed ?? new Date().toDateString(), rnd = id => { let h = 2166136261; for (const c of seed + id) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return (h >>> 0) / 4294967296 };
+  const score = p => {
+    const ageH = Math.max(0, (Date.now() - toDate(p.createdAt)) / 36e5), eng = (p.likedBy || []).length + 2 * (p.comments || 0) + 3 * (p.shares || 0);
+    const who = p.uid === S.uid ? 1.3 : isFriend(p.uid) ? 2.2 : S.following.has(p.uid) ? 1.7 : (p.tags || []).includes(S.uid) ? 1.8 : p.city === myCity() ? 1.35 : 1;
+    return (1 + Math.log2(1 + eng)) * who * Math.pow(.5, ageH / 30) * (.8 + .4 * rnd(p.id));
+  };
+  return posts.map(p => [p.id, score(p)]).sort((a, b) => b[1] - a[1]).map(x => x[0]);
+}
+function forYou(list) {
+  const day = new Date().toDateString();
+  if (!S.feedOrder || (S.feedSeed === undefined && S.feedDay !== day)) { S.feedOrder = rankFeed(list); S.feedDay = day }
+  const at = new Map(S.feedOrder.map((id, i) => [id, i])), mine = [], fresh = [];
+  list.forEach(p => { if (!at.has(p.id)) (p.uid === S.uid ? mine : fresh).push(p) });
+  return { list: [...mine, ...list.filter(p => at.has(p.id)).sort((a, b) => at.get(a.id) - at.get(b.id))], fresh: fresh.length };
+}
+function refreshFeed() {
+  S.feedSeed = String(Math.random()); S.feedOrder = null; S.feedN = 12; S.feed = 'all';
+  scrollTo({ top: 0, behavior: 'smooth' }); render(); toast('Feed updated.');
+}
+// Swipe down at the top of the feed to refresh it.
+(() => {
+  let y0 = null, dy = 0;
+  addEventListener('touchstart', e => { y0 = S.tab === 'feed' && scrollY <= 0 && !$('#sb') && e.touches.length === 1 ? e.touches[0].clientY : null; dy = 0 }, { passive: true });
+  addEventListener('touchmove', e => { if (y0 === null) return; dy = Math.max(0, e.touches[0].clientY - y0); const el = $('#ptr'); if (el) { el.style.height = Math.min(70, dy * .5) + 'px'; el.classList.toggle('go', dy > 110) } }, { passive: true });
+  addEventListener('touchend', () => { if (y0 === null) return; const el = $('#ptr'); if (el) { el.style.height = ''; el.classList.remove('go') } if (dy > 110) refreshFeed(); y0 = null }, { passive: true });
+})();
 function feed(inPlay = false) {
   const segs = [['all', 'For you'], ['following', 'Friends'], ...(FEATURES.workouts ? [['training', 'Training']] : [])];
-  const list = visiblePosts(S.posts).filter(p => S.feed === 'all' || (S.feed === 'training' ? p.kind === 'Training' : S.following.has(p.uid) || p.uid === S.uid));
+  let list = visiblePosts(S.posts).filter(p => S.feed === 'all' || (S.feed === 'training' ? p.kind === 'Training' : S.following.has(p.uid) || p.uid === S.uid)), fresh = 0;
+  if (S.feed === 'all' && S.loaded.posts) { const r = forYou(list); list = r.list; fresh = r.fresh }
   const suggest = S.players.filter(p => p.id !== S.uid && !S.following.has(p.id) && ok(p.id)).slice(0, 5);
-  return `<div class="cols two"><div style="min-width:0"><div class="greet" ${inPlay ? 'style="margin:14px 0 10px"' : ''}>${inPlay ? '<span></span>' : '<h1>Feed</h1>'}<button class="btn btn-ghost btn-sm" onclick="openReels()">▶ Reels</button></div><div class="seg">${segs.map(([k, l]) => `<button class="${S.feed === k ? 'on' : ''}" onclick="S.feed='${k}';render()">${l}</button>`).join('')}</div><div class="composer">${avatar(myName(), '', photoOf(S.uid))}<button onclick="newPost('Highlight')">Share a highlight, ${esc(first())}…</button></div>${!S.loaded.posts ? '<div class="loading">Loading posts…</div>' : (list.slice(0, S.feedN || 12).map(postCard).join('') + (list.length > (S.feedN || 12) ? '<div class="more-sentinel" data-more="feedN"><div class="loading">Loading more…</div></div>' : '')) || `<div class="empty">${S.feed === 'following' ? 'Follow players to fill this feed.' : 'Nothing here yet. Post the first one.'}</div>`}</div><aside class="rail"><section class="card"><div class="label">Players in ${esc(myCity())}</div>${suggest.map(p => `<div class="team-row">${avatar(p.name, '', photoOf(p.id) || p.photo)}<div style="min-width:0"><button onclick="openProfile('${p.id}')"><strong>${esc(p.name)}</strong></button><small>${esc((p.sports || []).join(' · '))}</small></div><button class="btn btn-sm btn-primary" onclick="follow('${p.id}')">Follow</button></div>`).join('') || '<p class="muted" style="font-size:13px;margin-top:8px">You’re following everyone here. Invite more friends.</p>'}<button class="btn btn-ghost btn-sm" style="margin-top:12px;width:100%" onclick="share()">Invite friends</button></section></aside></div>`;
+  return `<div class="cols two"><div style="min-width:0"><div class="greet" ${inPlay ? 'style="margin:14px 0 10px"' : ''}>${inPlay ? '<span></span>' : '<h1>Feed</h1>'}<span style="display:flex;gap:8px"><button class="btn btn-ghost btn-sm" onclick="refreshFeed()" aria-label="Refresh the feed">↻</button><button class="btn btn-ghost btn-sm" onclick="openReels()">▶ Reels</button></span></div><div class="seg">${segs.map(([k, l]) => `<button class="${S.feed === k ? 'on' : ''}" onclick="S.feed='${k}';render()">${l}</button>`).join('')}</div><div class="ptr" id="ptr" aria-hidden="true"><i></i></div>${fresh ? `<button class="feed-new" onclick="refreshFeed()">↑ ${fresh} new post${fresh === 1 ? '' : 's'} · tap to see</button>` : ''}<div class="composer">${avatar(myName(), '', photoOf(S.uid))}<button onclick="newPost('Highlight')">Share a highlight, ${esc(first())}…</button></div>${!S.loaded.posts ? '<div class="loading">Loading posts…</div>' : (list.slice(0, S.feedN || 12).map(postCard).join('') + (list.length > (S.feedN || 12) ? '<div class="more-sentinel" data-more="feedN"><div class="loading">Loading more…</div></div>' : '')) || `<div class="empty">${S.feed === 'following' ? 'Follow players to fill this feed.' : 'Nothing here yet. Post the first one.'}</div>`}</div><aside class="rail"><section class="card"><div class="label">Players in ${esc(myCity())}</div>${suggest.map(p => `<div class="team-row">${avatar(p.name, '', photoOf(p.id) || p.photo)}<div style="min-width:0"><button onclick="openProfile('${p.id}')"><strong>${esc(p.name)}</strong></button><small>${esc((p.sports || []).join(' · '))}</small></div><button class="btn btn-sm btn-primary" onclick="follow('${p.id}')">Follow</button></div>`).join('') || '<p class="muted" style="font-size:13px;margin-top:8px">You’re following everyone here. Invite more friends.</p>'}<button class="btn btn-ghost btn-sm" style="margin-top:12px;width:100%" onclick="share()">Invite friends</button></section></aside></div>`;
 }
 // Friends: "Add friend" saves your side; the other player accepts by adding you back.
 // friendState: 'friends' (both), 'requested' (you asked), 'incoming' (they asked you), or ''.
@@ -3382,6 +3457,7 @@ async function enablePush(quiet = false) {
 function moreMenu(type, id, uid) {
   const mineItem = uid === S.uid, label = { post: 'post', game: 'game', team: 'team', user: 'player' }[type];
   const items = [];
+  if (type === 'post' && mineItem) items.push(`<button class="create-opt" onclick="editPost('${id}')"><span class="ic">✎</span><span><b>Edit post</b><small>Change the words or the topic</small></span></button>`);
   if (type === 'post' && mineItem) items.push(`<button class="create-opt" onclick="deletePost('${id}')"><span class="ic">✕</span><span><b>Delete post</b><small>Removes it for everyone</small></span></button>`);
   if (!mineItem) {
     items.push(`<button class="create-opt" onclick="reportSheet('${type}','${id}','${uid}','this ${label}')"><span class="ic">⚑</span><span><b>Report ${label}</b><small>Only the NextMatch team sees reports</small></span></button>`);
@@ -3965,4 +4041,4 @@ $('#citybtn').onclick = () => openCityPicker();
 let wide = window.innerWidth >= 960; window.addEventListener('resize', () => { if (wide !== (window.innerWidth >= 960)) { wide = !wide; render() } });
 
 // Inline onclick handlers in the templates call these.
-Object.assign(window, { potwInfo, pgCelebrate, pgClaim, pgUnclaim, pgChoose, pgAdmin, pgAdminCopy, autoHereSheet, setAutoHere, addFromList, rematch, shareGameLink, checkIn, checkOut, deleteAccountSheet, openPlans, subscribe, setRole, openInvite, shareInvite, toggleWatch, openWatchlist, addFriend, declineFriend, unfriend, openFriends, openThemes, applyLook, toggleReplies, closeReelComments, replyTo, voteComment, challengeFrom, makeResultCard, CARD_THEMES, vidSound, shareFromSB, shareGame, openEditor, confirmPlace, practiceSetup, practicePick, practiceStart, toggleInboxWho, switchInbox, openChat, messageTeam, sendMedia, openQuickChallenge, openCamera, changePhoto, removePhoto, setBracket, pickWinner, togglePaid, togglePrizePaid, mapFilter, openPlace, addPlace, placeMenu, photoMenu, deletePhoto, deletePlace, pfTab, closeCreate, openSettings, openCityPicker, openSearch, closeSearch, pickPlayer, pickTeam, pickPlace, pickRecent, removeRecent, clearRecents, SEARCH, acceptChallenge, declineChallenge, createLeague, openLeague, enterLeague, approveEntry, declineEntry, shareLeague, addKid, approveKid, removeKid, go, render, S, routeTo, setCity, pickScorer, cancelPick, openCreate, openGame, joinGame, leaveGame, cancelGame, postGame, respond, newPost, doWorkout, like, deletePost, share, openComments, delComment, follow, openReels, closeOverlay, editMe, doSignOut, openProfile, openThread, startGame, clockToggle, addPts, undoPts, nextPer, finish, closeSB, reopenSB, submitFromSB, closeSheet, interest, createTeam, openTeam, requestJoin, cancelRequest, approve, decline, removeMember, leaveTeam, renameTeam, shareTeam, openNotifs, clearNotifs, enablePush, moreMenu, reportSheet, blockSheet, unblock, manageBlocked });
+Object.assign(window, { potwInfo, pgCelebrate, pgClaim, pgUnclaim, pgChoose, pgAdmin, pgAdminCopy, refreshFeed, sharePost, editPost, acceptWithBall, toggleBall, autoHereSheet, setAutoHere, addFromList, rematch, shareGameLink, checkIn, checkOut, deleteAccountSheet, openPlans, subscribe, setRole, openInvite, shareInvite, toggleWatch, openWatchlist, addFriend, declineFriend, unfriend, openFriends, openThemes, applyLook, toggleReplies, closeReelComments, replyTo, voteComment, challengeFrom, makeResultCard, CARD_THEMES, vidSound, shareFromSB, shareGame, openEditor, confirmPlace, practiceSetup, practicePick, practiceStart, toggleInboxWho, switchInbox, openChat, messageTeam, sendMedia, openQuickChallenge, openCamera, changePhoto, removePhoto, setBracket, pickWinner, togglePaid, togglePrizePaid, mapFilter, openPlace, addPlace, placeMenu, photoMenu, deletePhoto, deletePlace, pfTab, closeCreate, openSettings, openCityPicker, openSearch, closeSearch, pickPlayer, pickTeam, pickPlace, pickRecent, removeRecent, clearRecents, SEARCH, acceptChallenge, declineChallenge, createLeague, openLeague, enterLeague, approveEntry, declineEntry, shareLeague, addKid, approveKid, removeKid, go, render, S, routeTo, setCity, pickScorer, cancelPick, openCreate, openGame, joinGame, leaveGame, cancelGame, postGame, respond, newPost, doWorkout, like, deletePost, share, openComments, delComment, follow, openReels, closeOverlay, editMe, doSignOut, openProfile, openThread, startGame, clockToggle, addPts, undoPts, nextPer, finish, closeSB, reopenSB, submitFromSB, closeSheet, interest, createTeam, openTeam, requestJoin, cancelRequest, approve, decline, removeMember, leaveTeam, renameTeam, shareTeam, openNotifs, clearNotifs, enablePush, moreMenu, reportSheet, blockSheet, unblock, manageBlocked });

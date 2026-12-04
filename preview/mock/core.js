@@ -234,6 +234,8 @@ function trigger(path, before, after) {
   if (seg[0] === 'leagues' && seg.length === 2 && after && JSON.stringify(before?.teamIds || []) !== JSON.stringify(after.teamIds || [])) syncLeaguePlayers(seg[1]);
   if (seg[0] === 'teams' && seg.length === 2 && before && after && JSON.stringify(before.members || []) !== JSON.stringify(after.members || [])) leaguePaths().forEach(k => { if ((get(k).teamIds || []).includes(seg[1])) syncLeaguePlayers(k.split('/')[1]) });
   if (seg[0] === 'games' && seg.length === 2 && !before && after) gameCreated(path, after);
+  // Comment counts on posts (functions/lib.js onComment / onCommentDeleted).
+  if (seg[0] === 'posts' && seg[2] === 'comments' && seg.length === 4 && !!before !== !!after) setTimeout(() => { const p = get('posts/' + seg[1]); if (p) put('posts/' + seg[1], { ...p, comments: Math.max(0, (p.comments || 0) + (after ? 1 : -1)) }) }, 200);
   if (seg[0] === 'users' && seg[2] === 'following' && seg.length === 4 && !before && after && !after.at?.seconds) setTimeout(() => mockFollow(seg[1], seg[3]), 300);
   if (seg[0] === 'games' && seg.length === 2 && before && after) gameChanged(path, before, after);
   if (seg[0] === 'teams' && seg[2] === 'requests' && seg.length === 4 && !before && after) joinRequested(seg[1], seg[3], after);
@@ -458,6 +460,14 @@ function seed() {
   post('p5', 'chris', 'Highlight', 'Flag pull of the year at Zilker. Still thinking about it.', 'football', [], 2 * D);
   post('p6', 'devin', 'Highlight', 'Ran it back with @Tyler Brooks at Pan Am. He hit three straight from the logo.', 'court', ['you'], 3 * H, ['tyler']);
   put('posts/p1/comments/c1', { uid: 'devin', name: 'Devin Carter', text: 'Saturday. You and me.', at: ts(now - H) });
+  // Comment and share counts (kept by the server), and a few more posts so the For you mix has something to sort:
+  // Lifestyle posts, popular older posts, and posts from people you don't follow.
+  [['p1', 1, 3], ['p2', 0, 1], ['p5', 0, 6], ['p6', 0, 2]].forEach(([id, c, sh]) => put('posts/' + id, { ...get('posts/' + id), comments: c, shares: sh }));
+  const life = (id, uid, caption, likedBy, ago, extra = {}) => put('posts/' + id, { uid, name: users[uid][0], city: 'Austin, TX', kind: 'Highlight', caption, sport: 'Lifestyle', art: 'court', mediaUrl: null, mediaType: null, likedBy, createdAt: ts(now - ago), ...extra });
+  life('p7', 'tyler', 'Sunday reset: meal prep, stretch, and a long walk on the trail. Recovery is part of the game.', ['marcus', 'devin', 'sam'], 7 * H, { comments: 2, shares: 1 });
+  life('p8', 'kevin', 'New kicks came in. Breaking them in at the park tonight.', ['trey', 'jasmine', 'cam', 'josh', 'ben', 'devin', 'marcus', 'riley'], 30 * H, { comments: 5, shares: 4 });
+  life('p9', 'jasmine', 'Coffee, film study, then the gym. That’s the morning.', ['kevin'], 4 * H);
+  put('posts/p10', { uid: 'trey', name: users.trey[0], city: 'Austin, TX', kind: 'Highlight', caption: 'Game winner at Givens. Whole court went quiet.', sport: 'Basketball', art: 'ball', mediaUrl: null, mediaType: null, likedBy: ['kevin', 'jasmine', 'cam', 'josh', 'ben', 'devin', 'marcus', 'riley', 'andre', 'chris', 'sam', 'tyler'], createdAt: ts(now - 40 * H), comments: 9, shares: 7 });
   const convo = (other, msgs) => {
     const cid = ['you', other].sort().join('_');
     msgs.forEach(([uid, text, ago], i) => put(`conversations/${cid}/messages/m${i}`, { uid, text, at: ts(now - ago) }));

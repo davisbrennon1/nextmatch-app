@@ -1,6 +1,6 @@
 // Security-rule checks. Run with: npm run test:rules (needs Java for the Firebase emulator).
 import { initializeTestEnvironment, assertSucceeds, assertFails } from '@firebase/rules-unit-testing';
-import { doc, setDoc, getDoc, updateDoc, addDoc, deleteDoc, collection, collectionGroup, query, where, orderBy, limit, getDocs, serverTimestamp, Timestamp, arrayUnion, arrayRemove, writeBatch } from 'firebase/firestore';
+import { doc, setDoc, getDoc, updateDoc, addDoc, deleteDoc, collection, collectionGroup, query, where, orderBy, limit, getDocs, serverTimestamp, Timestamp, arrayUnion, arrayRemove, writeBatch, increment } from 'firebase/firestore';
 import fs from 'fs';
 
 const env = await initializeTestEnvironment({ projectId: 'demo-nextmatch', firestore: { rules: fs.readFileSync(new URL('../firestore.rules', import.meta.url), 'utf8'), host: '127.0.0.1', port: 8080 } });
@@ -131,6 +131,11 @@ await t('host cannot mark own challenge declined', assertFails(updateDoc(doc(A, 
 await t('bob accepts by joining', assertSucceeds(updateDoc(doc(B, 'games/c1'), { away: arrayUnion('bob'), players: arrayUnion('bob') })));
 await t('cannot decline after accepting', assertFails(updateDoc(doc(B, 'games/c1'), { status: 'declined', responseBy: 'bob' })));
 await t('alice challenges bob again', assertSucceeds(setDoc(doc(A, 'games/c2'), game('alice', { challengedUid: 'bob' }))));
+await t('challenger brings a ball', assertSucceeds(setDoc(doc(A, 'games/cb'), game('alice', { challengedUid: 'bob', balls: ['alice'] }))));
+await t('cannot say someone else brings the ball', assertFails(setDoc(doc(A, 'games/cb2'), game('alice', { challengedUid: 'bob', balls: ['bob'] }))));
+await t('bob accepts and brings a ball too', assertSucceeds(updateDoc(doc(B, 'games/cb'), { away: arrayUnion('bob'), players: arrayUnion('bob'), balls: arrayUnion('bob') })));
+await t('bob says he can’t bring it after all', assertSucceeds(updateDoc(doc(B, 'games/cb'), { balls: arrayRemove('bob') })));
+await t('bob cannot take alice’s ball off', assertFails(updateDoc(doc(B, 'games/cb'), { balls: arrayRemove('alice') })));
 await t('bob declines', assertSucceeds(updateDoc(doc(B, 'games/c2'), { status: 'declined', responseBy: 'bob' })));
 await t('nobody joins a declined challenge', assertFails(updateDoc(doc(D, 'games/c2'), { home: arrayUnion('dave'), players: arrayUnion('dave') })));
 await t('team challenge to North Loop', assertSucceeds(setDoc(doc(A, 'games/c3'), game('alice', { format: '3v3', homeTeamId: 't1', homeTeamName: 'Eastside', awayTeamId: 't2', awayTeamName: 'North Loop' }))));
@@ -244,6 +249,14 @@ await t('bob likes', assertSucceeds(updateDoc(doc(B, 'posts/p1'), { likedBy: arr
 await t('bob cannot add fake likes', assertFails(updateDoc(doc(B, 'posts/p1'), { likedBy: ['bob', 'x', 'y'] })));
 await t('bob cannot edit caption', assertFails(updateDoc(doc(B, 'posts/p1'), { caption: 'pwned' })));
 await t('bob cannot un-hide a post', assertFails(updateDoc(doc(B, 'posts/p1'), { hidden: false })));
+await t('alice edits her post', assertSucceeds(updateDoc(doc(A, 'posts/p1'), { caption: 'Hello court (edited)', sport: 'Lifestyle', editedAt: serverTimestamp() })));
+await t('edit with an unknown topic refused', assertFails(updateDoc(doc(A, 'posts/p1'), { caption: 'x', sport: 'Golf', editedAt: serverTimestamp() })));
+await t('edit cannot change likes', assertFails(updateDoc(doc(A, 'posts/p1'), { caption: 'x', likedBy: ['x'], editedAt: serverTimestamp() })));
+await t('bob cannot edit alice’s post', assertFails(updateDoc(doc(B, 'posts/p1'), { caption: 'pwned', editedAt: serverTimestamp() })));
+await t('bob shares a post (+1)', assertSucceeds(updateDoc(doc(B, 'posts/p1'), { shares: increment(1) })));
+await t('share count cannot jump', assertFails(updateDoc(doc(B, 'posts/p1'), { shares: 50 })));
+await t('comment count not set by players', assertFails(updateDoc(doc(B, 'posts/p1'), { comments: 99 })));
+await t('lifestyle post', assertSucceeds(setDoc(doc(A, 'posts/plife'), { ...post, sport: 'Lifestyle' })));
 await t('bob comments', assertSucceeds(addDoc(collection(B, 'posts/p1/comments'), { uid: 'bob', name: 'Bob', text: 'Nice', at: serverTimestamp() })));
 await t('comment as alice by bob refused', assertFails(addDoc(collection(B, 'posts/p1/comments'), { uid: 'alice', name: 'Alice', text: 'fake', at: serverTimestamp() })));
 await t('bob replies to a comment with a photo', assertSucceeds(addDoc(collection(B, 'posts/p1/comments'), { uid: 'bob', name: 'Bob', text: '', parentId: 'c1', image: 'data:image/jpeg;base64,AAAA', up: [], down: [], at: serverTimestamp() })));

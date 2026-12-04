@@ -372,12 +372,29 @@ async function onPostUpdated(pid, before, after) {
 }
 async function onComment(pid, c) {
   const post = (await db().doc(`posts/${pid}`).get()).data(); if (!post) return;
+  // The comment count shown next to Comment on the post.
+  await db().doc(`posts/${pid}`).update({ comments: FieldValue.increment(1) }).catch(() => { });
   const body = c.text ? c.text.slice(0, 140) : '📷 Photo', item = `comments/${pid}`;
   if (post.uid !== c.uid) await notify([post.uid], { type: 'comment', title: `${c.name} commented on your post`, body, link: 'notifications', item });
   if (c.parentId) {
     const parent = (await db().doc(`posts/${pid}/comments/${c.parentId}`).get()).data();
     if (parent && parent.uid !== c.uid && parent.uid !== post.uid) await notify([parent.uid], { type: 'comment', title: `${c.name} replied to your comment`, body, link: 'notifications', item });
   }
+}
+// A comment was deleted: one less on the post's count (never below 0).
+async function onCommentDeleted(pid) {
+  const ref = db().doc(`posts/${pid}`);
+  await db().runTransaction(async tx => { const p = await tx.get(ref); if (p.exists) tx.update(ref, { comments: Math.max(0, (p.data().comments || 1) - 1) }) }).catch(() => { });
+}
+// One time, after this update: counts the comments already on recent posts (the last 90 days).
+async function backfillCommentCounts() {
+  const flag = db().doc('config/migrations');
+  if ((await flag.get()).data()?.commentCounts) return 0;
+  const since = new Date(Date.now() - 90 * 864e5), posts = await db().collection('posts').where('createdAt', '>=', since).get();
+  let n = 0;
+  for (const p of posts.docs) { const c = (await p.ref.collection('comments').count().get()).data().count; await p.ref.update({ comments: c }); n++ }
+  await flag.set({ commentCounts: true }, { merge: true });
+  return n;
 }
 // A new tournament: everyone in that city hears about it (up to 500 players).
 async function onLeagueCreated(lid, l) {
@@ -457,4 +474,4 @@ async function deleteAccountData(uid) {
   await d.recursiveDelete(d.doc(`users/${uid}`));
 }
 
-module.exports = { onPgClaim, PG_EVENTS, awardPlayerOfWeek, POTW_BONUS, deleteAccountData, onUserCreated, onPayment, INVITE_GOAL, onFollowCreated, onPostCreated, onPostUpdated, onComment, onLeagueCreated, syncLeaguePlayers, onTeamUpdated, onLeagueMessage, onTeamInboxMessage, onGameCreated, onLeagueEntry, onLeagueUpdated, onKidAdded, WIN_POINTS, earnedFor, splitResult, seasonKey, weekKey, weeklyStreak, sportStats, backfillSportStats, awardResult, onGameUpdated, onDirectMessage, onTeamMessage, onTeamRequest, onReport, sendReminders, notify };
+module.exports = { onPgClaim, PG_EVENTS, awardPlayerOfWeek, POTW_BONUS, deleteAccountData, onUserCreated, onPayment, INVITE_GOAL, onFollowCreated, onPostCreated, onPostUpdated, onComment, onCommentDeleted, backfillCommentCounts, onLeagueCreated, syncLeaguePlayers, onTeamUpdated, onLeagueMessage, onTeamInboxMessage, onGameCreated, onLeagueEntry, onLeagueUpdated, onKidAdded, WIN_POINTS, earnedFor, splitResult, seasonKey, weekKey, weeklyStreak, sportStats, backfillSportStats, awardResult, onGameUpdated, onDirectMessage, onTeamMessage, onTeamRequest, onReport, sendReminders, notify };

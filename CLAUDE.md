@@ -125,13 +125,23 @@ in `inviteCodes/{code}`; a sign-up with a code counts for the inviter only once 
 - Owner's tournament lists (Settings → Tournament lists, `pgAdmin()`): shown only to accounts listed in `config/app`
   `admins` (emails or user ids, added by the owner in the console). Per event: claimed spots and players who tapped
   "Count me in" (`tournamentInterest`), closest to qualifying first, with Copy list (spreadsheet format).
+- Feed "For you" (`rankFeed`/`forYou`): likes, comments (x2), shares (x3), friends/following/tagged/same city, newest
+  weighted most, with a daily shuffle. The order holds until swipe-down at the top or ↻ (`refreshFeed`); new posts wait
+  behind a "N new posts" button. Posts show like, comment (`comments`, kept by the server: onComment/onCommentDeleted,
+  backfilled once by `backfillCommentCounts`) and share (`shares`, +1 per share) counts. Owners can edit caption/topic
+  (`editPost`, `editedAt`). Post topics: `POST_TOPICS` = Basketball, Flag football, Lifestyle.
+- Game ball: "Do you have a game ball?" when posting/challenging (required) and when accepting (`acceptChallenge`).
+  Saved as `balls` (uids) on the game; `ballLine` on the game page shows who brings one, warns when no one does,
+  and lets players toggle (`toggleBall`).
+- Sheets lock the page behind them (`lockPage`/`unlockPage`) and follow the keyboard (`--vvh`/`--vvt`), so iPhone
+  keyboards don't scroll the feed.
 - Weather on upcoming games comes from Open-Meteo (`WEATHER` in config.js; the preview uses sample weather).
 - Rematch button on finished games; share button on every game (link `/#game/{id}`).
 
 ## Checks before saving to GitHub
 
 - `node --check public/app.js`
-- `npm test` runs 315 security-rule checks and 86 server-code checks (needs Java and
+- `npm test` runs 328 security-rule checks and 86 server-code checks (needs Java and
   `npm install` in the root and in `functions/`). GitHub Actions runs the same on every push.
 - Pushing to `main` publishes the live site once the owner has finished the README's
   "Automatic publishing" setup. Server code is published by hand: `firebase deploy --only functions`.
