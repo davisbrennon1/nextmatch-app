@@ -78,6 +78,37 @@ async function backfillSportStats() {
   await flag.set({ sportStats: true }, { merge: true });
   return ids.length;
 }
+// Player of the week: in each city, the player who earned the most player points Monday–Sunday (Texas time)
+// gets a 250-point bonus. Runs from the 15-minute job; the week's potw/{week} record makes sure it pays once.
+// A tie goes to the player with more points overall, then by name.
+const POTW_BONUS = 250, POTW_START = '2026-11-30'; // the first week that pays the bonus
+async function awardPlayerOfWeek(now = new Date()) {
+  const wk = weekKey(new Date(now.getTime() - 7 * 864e5)), rec = db().doc(`potw/${wk}`);
+  if (wk < POTW_START || (await rec.get()).exists) return null;
+  const [a, b] = await Promise.all([db().collection('users').where('weekKey', '==', wk).get(), db().collection('users').where('lastWeekKey', '==', wk).get()]);
+  const best = {};
+  for (const snap of [...a.docs, ...b.docs]) {
+    const d = snap.data(), n = d.weekKey === wk ? d.weekRp || 0 : d.lastWeekRp || 0;
+    if (n <= 0 || !d.city || (d.role && d.role !== 'player')) continue;
+    const cur = best[d.city], better = !cur || n > cur.n || (n === cur.n && ((d.rp || 0) > cur.rp || ((d.rp || 0) === cur.rp && (d.name || '') < cur.name)));
+    if (better) best[d.city] = { uid: snap.id, n, rp: d.rp || 0, name: d.name || '' };
+  }
+  const season = seasonKey(now), winners = {};
+  const paid = await db().runTransaction(async tx => {
+    if ((await tx.get(rec)).exists) return false;
+    const refs = Object.values(best).map(w => db().doc(`users/${w.uid}`)), snaps = await Promise.all(refs.map(r => tx.get(r)));
+    snaps.forEach((u, i) => {
+      if (!u.exists) return; const d = u.data(), w = Object.values(best)[i];
+      winners[d.city] = { uid: w.uid, name: w.name, points: w.n };
+      tx.update(refs[i], { rp: FieldValue.increment(POTW_BONUS), potwWins: FieldValue.increment(1), potwLast: wk, ...(d.seasonKey === season ? { seasonRp: FieldValue.increment(POTW_BONUS) } : {}) });
+    });
+    tx.set(rec, { week: wk, bonus: POTW_BONUS, winners, at: FieldValue.serverTimestamp() });
+    return true;
+  });
+  if (!paid) return null;
+  for (const [city, w] of Object.entries(winners)) await notify([w.uid], { type: 'potw', title: `👑 You're Player of the week in ${city.split(',')[0]}!`, body: `You earned ${w.points.toLocaleString()} player points last week. +${POTW_BONUS} bonus points added.`, link: `profile/${w.uid}` });
+  return winners;
+}
 // Points, win streak and games played that come from one game, for a player's record.
 function weeklyStreak(d, earned, won, lost, wk) {
   const streak = won ? (d.streak || 0) + 1 : lost ? 0 : (d.streak || 0);
@@ -407,4 +438,4 @@ async function deleteAccountData(uid) {
   await d.recursiveDelete(d.doc(`users/${uid}`));
 }
 
-module.exports = { deleteAccountData, onUserCreated, onPayment, INVITE_GOAL, onFollowCreated, onPostCreated, onPostUpdated, onComment, onLeagueCreated, syncLeaguePlayers, onTeamUpdated, onLeagueMessage, onTeamInboxMessage, onGameCreated, onLeagueEntry, onLeagueUpdated, onKidAdded, WIN_POINTS, earnedFor, splitResult, seasonKey, weekKey, weeklyStreak, sportStats, backfillSportStats, awardResult, onGameUpdated, onDirectMessage, onTeamMessage, onTeamRequest, onReport, sendReminders, notify };
+module.exports = { awardPlayerOfWeek, POTW_BONUS, deleteAccountData, onUserCreated, onPayment, INVITE_GOAL, onFollowCreated, onPostCreated, onPostUpdated, onComment, onLeagueCreated, syncLeaguePlayers, onTeamUpdated, onLeagueMessage, onTeamInboxMessage, onGameCreated, onLeagueEntry, onLeagueUpdated, onKidAdded, WIN_POINTS, earnedFor, splitResult, seasonKey, weekKey, weeklyStreak, sportStats, backfillSportStats, awardResult, onGameUpdated, onDirectMessage, onTeamMessage, onTeamRequest, onReport, sendReminders, notify };

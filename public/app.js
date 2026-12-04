@@ -2970,22 +2970,39 @@ function hereCard() {
 /* ================= Player of the week, streaks and badges ================= */
 // Weeks start Monday. Points come from confirmed games (the server keeps weekRp / lastWeekRp).
 function weekKeyOf(date) { const d = new Date(date); d.setDate(d.getDate() - (d.getDay() + 6) % 7); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
+// Player of the week: the player in your city who earned the most player points Monday–Sunday. The server
+// adds a 250-point bonus to the winner each Monday (awardPlayerOfWeek). Ties go to more points overall, then name.
+const POTW_BONUS = 250;
+const ordinal = n => n + ([, 'st', 'nd', 'rd'][(n % 100 - 20) % 10] || [, 'st', 'nd', 'rd'][n % 100] || 'th');
+function weekBoard(k) {
+  const pts = p => p.weekKey === k ? p.weekRp || 0 : p.lastWeekKey === k ? p.lastWeekRp || 0 : 0;
+  return S.players.filter(p => ok(p.id) && roleOf(p) === 'player').map(p => ({ p, n: pts(p) })).filter(x => x.n > 0)
+    .sort((a, b) => b.n - a.n || (b.p.rp || 0) - (a.p.rp || 0) || a.p.name.localeCompare(b.p.name));
+}
 function weekLeader() {
-  const now = new Date(), wk = weekKeyOf(now), last = weekKeyOf(new Date(now - 7 * 864e5));
-  const pts = (p, k) => p.weekKey === k ? p.weekRp || 0 : p.lastWeekKey === k ? p.lastWeekRp || 0 : 0;
-  const pool = S.players.filter(p => ok(p.id) && roleOf(p) === 'player');
-  const top = k => pool.map(p => ({ p, n: pts(p, k) })).filter(x => x.n > 0).sort((a, b) => b.n - a.n)[0];
-  const l = top(last); if (l) return { ...l, last: true };
-  const t = top(wk); return t ? { ...t, last: false } : null;
+  const now = new Date(), l = weekBoard(weekKeyOf(new Date(now - 7 * 864e5)))[0]; if (l) return { ...l, last: true };
+  const t = weekBoard(weekKeyOf(now))[0]; return t ? { ...t, last: false } : null;
 }
 function potwCard() {
-  const w = weekLeader(); if (!w) return ''; const p = w.p;
-  return `<button class="potw" onclick="openProfile('${p.id}')"><span class="potw-av">${avatar(p.name, '', photoOf(p.id))}<i>👑</i></span><span class="potw-txt"><span class="label">${w.last ? 'Player of the week' : 'Leading this week'} · ${esc(myCity().split(',')[0])}</span><b>${esc(p.name)}</b><small>${w.last ? 'Last week' : 'This week so far'}${(p.streak || 0) >= 3 ? ` · 🔥 ${p.streak} wins in a row` : ''}</small></span><span class="potw-n"><b>${w.n.toLocaleString()}</b><small>pts</small></span></button>`;
+  const now = new Date(), w = weekLeader(), race = weekBoard(weekKeyOf(now)), lead = race[0], city = esc(myCity().split(',')[0]);
+  const end = new Date(now); end.setHours(24, 0, 0, 0); end.setDate(end.getDate() + (7 - (now.getDay() + 6) % 7) - 1);
+  const days = Math.max(0, Math.ceil((end - now) / 864e5)), left = days <= 1 ? 'Ends tonight' : `${days} days left`;
+  const mine = race.findIndex(x => x.p.id === S.uid), you = roleOf() !== 'player' ? '' : mine >= 0 ? `You’re <b>${ordinal(mine + 1)}</b> with ${race[mine].n.toLocaleString()} pts` : 'Win a game to get on the board';
+  const top = w ? `<button class="potw" onclick="openProfile('${w.p.id}')"><span class="potw-av">${avatar(w.p.name, '', photoOf(w.p.id))}<i>👑</i></span><span class="potw-txt"><span class="label">${w.last ? 'Player of the week' : 'Leading this week'} · ${city}</span><b>${esc(w.p.name)}</b><small>${w.last ? `Last week · won <b>+${POTW_BONUS} pts</b>` : 'This week so far'}${(w.p.streak || 0) >= 3 ? ` · 🔥 ${w.p.streak} in a row` : ''}</small></span><span class="potw-n"><b>${w.n.toLocaleString()}</b><small>pts</small></span></button>` : '';
+  return `<div class="potw-wrap ${w ? '' : 'solo'}">${top}<button class="potw-race" onclick="potwInfo()"><span class="potw-prize">+${POTW_BONUS}<small>pts</small></span><span class="potw-rt"><b>${w?.last || !w ? 'This week’s Player of the week wins +' + POTW_BONUS + ' player points' : 'Winner gets +' + POTW_BONUS + ' player points'}</b><small>${lead && w?.last ? `${esc(lead.p.id === S.uid ? 'You' : lead.p.name)} lead${lead.p.id === S.uid ? '' : 's'} with ${lead.n.toLocaleString()} · ` : ''}${you ? you + ' · ' : ''}${left}</small></span><em>›</em></button></div>`;
+}
+function potwInfo() {
+  sheet(`<div class="label">Every week · ${esc(myCity())}</div><h2 style="margin-top:6px">👑 Player of the week</h2>
+  <div class="potw-big"><b>+${POTW_BONUS}</b><span>bonus player points</span></div>
+  <ol class="potw-rules"><li><b>Earn the most player points</b> in ${esc(myCity().split(',')[0])} from Monday to Sunday.</li><li>Every confirmed game counts: <b>100 points for a win</b> plus 1 for every point you score.</li><li>On Monday the winner gets <b>+${POTW_BONUS} player points</b>, a 👑 on their profile and the top spot on Today.</li><li>A new race starts every Monday. Ties go to the player with more points overall.</li></ol>
+  <div class="potw-board">${weekBoard(weekKeyOf(new Date())).slice(0, 5).map((x, i) => `<button class="pill-row potw-brow ${x.p.id === S.uid ? 'me' : ''}" onclick="closeSheet();openProfile('${x.p.id}')"><span class="potw-pos">${i + 1}</span>${avatar(x.p.name, 'sm', photoOf(x.p.id))}<span><b>${esc(x.p.name)}</b></span><em>${x.n.toLocaleString()} pts</em></button>`).join('') || '<p class="muted">No games confirmed yet this week. Win one and you’re in the lead.</p>'}</div>
+  ${roleOf() === 'player' ? '<button class="btn btn-primary" style="width:100%;margin-top:16px" onclick="closeSheet();postGame()">Post a game</button>' : ''}`);
 }
 function badgesOf(p) {
   if (roleOf(p) !== 'player') return '';
   const b = [], games = p.games || (p.wins || 0) + (p.losses || 0), wl = weekLeader();
   if (wl?.last && wl.p.id === p.id) b.push(['👑', 'Player of the week', 'gold']);
+  if ((p.potwWins || 0) >= 1 && !(wl?.last && wl.p.id === p.id)) b.push(['👑', p.potwWins > 1 ? `${p.potwWins}× Player of the week` : 'Was Player of the week', 'gold']);
   if ((p.streak || 0) >= 3) b.push(['🔥', `${p.streak} wins in a row`, 'hot']);
   for (const n of [100, 50, 25, 10]) if (games >= n) { b.push(['🏅', `${n} games played`]); break }
   for (const n of [100, 50, 25, 10]) if ((p.wins || 0) >= n) { b.push(['🏆', `${n} wins`]); break }
@@ -3761,4 +3778,4 @@ $('#citybtn').onclick = () => openCityPicker();
 let wide = window.innerWidth >= 960; window.addEventListener('resize', () => { if (wide !== (window.innerWidth >= 960)) { wide = !wide; render() } });
 
 // Inline onclick handlers in the templates call these.
-Object.assign(window, { autoHereSheet, setAutoHere, addFromList, rematch, shareGameLink, checkIn, checkOut, deleteAccountSheet, openPlans, subscribe, setRole, openInvite, shareInvite, toggleWatch, openWatchlist, addFriend, declineFriend, unfriend, openFriends, openThemes, applyLook, toggleReplies, closeReelComments, replyTo, voteComment, challengeFrom, makeResultCard, CARD_THEMES, vidSound, shareFromSB, shareGame, openEditor, confirmPlace, practiceSetup, practicePick, practiceStart, toggleInboxWho, switchInbox, openChat, messageTeam, sendMedia, openQuickChallenge, openCamera, changePhoto, removePhoto, setBracket, pickWinner, togglePaid, togglePrizePaid, mapFilter, openPlace, addPlace, placeMenu, photoMenu, deletePhoto, deletePlace, pfTab, closeCreate, openSettings, openCityPicker, openSearch, closeSearch, pickPlayer, pickTeam, pickPlace, pickRecent, removeRecent, clearRecents, SEARCH, acceptChallenge, declineChallenge, createLeague, openLeague, enterLeague, approveEntry, declineEntry, shareLeague, addKid, approveKid, removeKid, go, render, S, routeTo, setCity, pickScorer, cancelPick, openCreate, openGame, joinGame, leaveGame, cancelGame, postGame, respond, newPost, doWorkout, like, deletePost, share, openComments, delComment, follow, openReels, closeOverlay, editMe, doSignOut, openProfile, openThread, startGame, clockToggle, addPts, undoPts, nextPer, finish, closeSB, reopenSB, submitFromSB, closeSheet, interest, createTeam, openTeam, requestJoin, cancelRequest, approve, decline, removeMember, leaveTeam, renameTeam, shareTeam, openNotifs, clearNotifs, enablePush, moreMenu, reportSheet, blockSheet, unblock, manageBlocked });
+Object.assign(window, { potwInfo, autoHereSheet, setAutoHere, addFromList, rematch, shareGameLink, checkIn, checkOut, deleteAccountSheet, openPlans, subscribe, setRole, openInvite, shareInvite, toggleWatch, openWatchlist, addFriend, declineFriend, unfriend, openFriends, openThemes, applyLook, toggleReplies, closeReelComments, replyTo, voteComment, challengeFrom, makeResultCard, CARD_THEMES, vidSound, shareFromSB, shareGame, openEditor, confirmPlace, practiceSetup, practicePick, practiceStart, toggleInboxWho, switchInbox, openChat, messageTeam, sendMedia, openQuickChallenge, openCamera, changePhoto, removePhoto, setBracket, pickWinner, togglePaid, togglePrizePaid, mapFilter, openPlace, addPlace, placeMenu, photoMenu, deletePhoto, deletePlace, pfTab, closeCreate, openSettings, openCityPicker, openSearch, closeSearch, pickPlayer, pickTeam, pickPlace, pickRecent, removeRecent, clearRecents, SEARCH, acceptChallenge, declineChallenge, createLeague, openLeague, enterLeague, approveEntry, declineEntry, shareLeague, addKid, approveKid, removeKid, go, render, S, routeTo, setCity, pickScorer, cancelPick, openCreate, openGame, joinGame, leaveGame, cancelGame, postGame, respond, newPost, doWorkout, like, deletePost, share, openComments, delComment, follow, openReels, closeOverlay, editMe, doSignOut, openProfile, openThread, startGame, clockToggle, addPts, undoPts, nextPer, finish, closeSB, reopenSB, submitFromSB, closeSheet, interest, createTeam, openTeam, requestJoin, cancelRequest, approve, decline, removeMember, leaveTeam, renameTeam, shareTeam, openNotifs, clearNotifs, enablePush, moreMenu, reportSheet, blockSheet, unblock, manageBlocked });

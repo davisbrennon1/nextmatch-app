@@ -270,6 +270,19 @@ const fixed = await lib.backfillSportStats();
 const al = await read('users/alice');
 check('catch-up rebuilds points by sport from finished games', fixed > 0 && al.sp?.b?.rp >= 114 && al.sp.b.w >= 1 && al.ssp?.b?.rp >= 114, JSON.stringify([fixed, al.sp, al.ssp]));
 check('catch-up runs only once', (await lib.backfillSportStats()) === 0);
+// Player of the week: most points last week in each city wins +250, paid once.
+{ const now = new Date('2026-12-09T18:00:00Z'), last = lib.weekKey(new Date(now - 7 * 864e5)), cur = lib.weekKey(now);
+  await admin(async db => {
+    await setDoc(doc(db, 'users/pw1'), { name: 'Pat', city: 'Waco, TX', role: 'player', rp: 1000, weekKey: last, weekRp: 300 });
+    await setDoc(doc(db, 'users/pw2'), { name: 'Quinn', city: 'Waco, TX', rp: 2000, weekKey: cur, weekRp: 50, lastWeekKey: last, lastWeekRp: 410 });
+    await setDoc(doc(db, 'users/pw3'), { name: 'Rae', city: 'Waco, TX', role: 'viewer', rp: 0, weekKey: last, weekRp: 900 });
+    await setDoc(doc(db, 'users/pw4'), { name: 'Sky', city: 'Tyler, TX', rp: 10, weekKey: last, weekRp: 120 });
+  });
+  const w = await lib.awardPlayerOfWeek(now);
+  const q = await read('users/pw2'), pt = await read('users/pw1'), sk = await read('users/pw4');
+  check('player of the week wins +250 in each city (viewers are not ranked)', w?.['Waco, TX']?.uid === 'pw2' && q.rp === 2250 && q.potwWins === 1 && pt.rp === 1000 && sk.rp === 260, JSON.stringify([w, q.rp, pt.rp, sk.rp]));
+  check('player of the week is paid only once a week', (await lib.awardPlayerOfWeek(now)) === null && (await read('users/pw2')).rp === 2250);
+  check('player of the week gets a notification', (await notifs('pw2')).some(n => n.type === 'potw' && /\+250/.test(n.body))); }
 // Week math (pure functions, no database)
 check('weeks start on Monday', lib.weekKey(new Date('2026-12-06T18:00:00Z')) === '2026-11-30' && lib.weekKey(new Date('2026-12-07T18:00:00Z')) === '2026-12-07');
 { const r = lib.weeklyStreak({ streak: 4, bestStreak: 4, games: 9, weekKey: '2026-11-23', weekRp: 300 }, 110, true, false, '2026-11-30');

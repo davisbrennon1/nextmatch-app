@@ -103,13 +103,17 @@ in `inviteCodes/{code}`; a sign-up with a code counts for the inviter only once 
 - Rounded "pill" rows (`.pill-row`, styled like the bottom bar) in search, Friends, Find players, tagging and
   rankings. The Today rankings box (`rankChart()`) shows five pills, Play → Rankings ten (`.lb-pills`); both scroll and your own pill sticks in the
   last spot until you scroll to it. Typing @ in a new post suggests names (friends first) and tags the one you tap.
+- Player of the week (most points Mon–Sun in a city) gets +250 player points: `awardPlayerOfWeek` in
+  functions/lib.js, run by the 15-minute job, paid once per week (record in `potw/{week}`), first week 2026-11-30.
+  Sets `potwWins`/`potwLast` on the winner. Today shows the winner plus this week's race (`potwCard`, `potwInfo`).
+  The preview doesn't run the weekly job; its sample data already has a last-week winner.
 - Weather on upcoming games comes from Open-Meteo (`WEATHER` in config.js; the preview uses sample weather).
 - Rematch button on finished games; share button on every game (link `/#game/{id}`).
 
 ## Checks before saving to GitHub
 
 - `node --check public/app.js`
-- `npm test` runs 308 security-rule checks and 80 server-code checks (needs Java and
+- `npm test` runs 308 security-rule checks and 83 server-code checks (needs Java and
   `npm install` in the root and in `functions/`). GitHub Actions runs the same on every push.
 - Pushing to `main` publishes the live site once the owner has finished the README's
   "Automatic publishing" setup. Server code is published by hand: `firebase deploy --only functions`.

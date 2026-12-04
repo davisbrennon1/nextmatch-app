@@ -44,6 +44,8 @@ exports.reportFiled = onDocumentCreated('reports/{rid}', ev => lib.onReport(ev.d
 exports.gameReminders = onSchedule({ schedule: 'every 15 minutes', timeZone: 'America/Chicago' }, async () => {
   // The first run after an update also sorts past games into points by sport (only once).
   await lib.backfillSportStats().catch(e => console.error('sport stats', e));
+  // Once a week (first run after Monday starts): 250 bonus points for each city's Player of the week.
+  await lib.awardPlayerOfWeek().catch(e => console.error('player of the week', e));
   return lib.sendReminders();
 });
 
