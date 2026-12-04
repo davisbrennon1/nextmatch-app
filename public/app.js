@@ -3000,8 +3000,7 @@ if (navigator.onLine === false) document.documentElement.classList.add('is-offli
 // On a phone, Today, Play, Feed, Map and Profile are the main pages. Everything else (Reels, a profile,
 // a game, a team, Messages, a chat, comments, Friends, Settings, any pop-up) is a page on top, and a
 // swipe from left to right, starting anywhere, slides it away and takes you back where you were.
-// Like Facebook and Instagram, the page you're going back to is already there underneath, sliding in
-// from the left as you drag (a copy of how you left it, kept when you opened the page on top).
+// Like Facebook, the page you're going back to sits right next to it, sliding in from the left as you drag (a copy of how you left it, kept when you opened the page on top).
 // On the main pages, pulling in from the right edge slides Messages in next to the page you're on.
 const SNAP = {};
 function snapView() { const v = $('#view'); return v?.firstChild ? { node: v.cloneNode(true), y: scrollY, top: v.getBoundingClientRect().top + scrollY } : null }
@@ -3046,8 +3045,9 @@ function swipeLayer(snap, cls) {
   // p = how far along the swipe is, from 0 (just started) to 1 (done).
   const paint = (s, px) => {
     const W = innerWidth, p = Math.min(1, px / W), el = s.top.el;
-    if (s.dir === 'in') { el.style.transform = `translateX(${-px * 0.3}px)`; s.layer.style.transform = `translateX(${W - px}px)`; el.style.setProperty('--dim', (0.25 * p).toFixed(3)) }
-    else if (s.layer) { el.style.transform = `translateX(${px}px)`; s.layer.style.transform = `translateX(${-30 * (1 - p)}%)`; s.layer.style.setProperty('--dim', (0.25 * (1 - p)).toFixed(3)) }
+    // Like Facebook: the two pages sit side by side and move together with your finger.
+    if (s.dir === 'in') { el.style.transform = `translateX(${-px}px)`; s.layer.style.transform = `translateX(${W - px}px)` }
+    else if (s.layer) { el.style.transform = `translateX(${px}px)`; s.layer.style.transform = `translateX(${px - W}px)` }
     else { el.style.transform = `translateX(${px}px)`; const back = el.closest('.sheet-back'); if (back) back.style.background = `rgba(0,0,0,${0.4 * (1 - p)})` }
   };
   addEventListener('touchmove', e => {
@@ -3069,7 +3069,7 @@ function swipeLayer(snap, cls) {
     const s = st; st = null; if (!s || !s.drag) return;
     const el = s.top.el, fast = s.dx / Math.max(1, Date.now() - s.t0) > 0.5, done = s.dx > innerWidth * 0.33 || (fast && s.dx > 50);
     const ease = 'transform .2s cubic-bezier(.2,.7,.3,1)';
-    el.style.transition = ease; if (s.layer) s.layer.style.transition = ease + ',--dim .2s';
+    el.style.transition = ease; if (s.layer) s.layer.style.transition = ease;
     paint(s, done ? innerWidth : 0);
     setTimeout(() => {
       const clean = () => { el.style.transition = 'none'; el.style.transform = ''; el.style.willChange = ''; el.style.removeProperty('--dim'); el.classList.remove('swiping') };

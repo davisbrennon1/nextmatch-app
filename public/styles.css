@@ -1394,7 +1394,5 @@ html.is-offline .topbar::after{content:"Offline · scores and messages will send
 /* Swipes: the page underneath (going back) or coming in (Messages) */
 .swipe-layer{position:fixed;inset:0;overflow:hidden;pointer-events:none;background:var(--bg);will-change:transform}
 .swipe-layer.under{z-index:5}
-.swipe-layer.over{z-index:7;box-shadow:-10px 0 30px -8px rgba(0,0,0,.25)}
-.swipe-layer.under::after,#view.swiping::after{content:"";position:fixed;inset:0;background:#000;opacity:var(--dim,0);pointer-events:none}
+.swipe-layer.over{z-index:7}
 #view.swiping{position:relative;z-index:6;background:var(--bg);min-height:100vh}
-.swipe-layer.under~#view,#view.swiping{box-shadow:-10px 0 30px -8px rgba(0,0,0,.25)}
