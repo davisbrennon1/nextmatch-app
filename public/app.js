@@ -292,7 +292,7 @@ if (FEATURES.winter) { addSnow(document.body, innerWidth < 700 ? 34 : 60); addSn
 /* ================= State ================= */
 const S = {
   uid: null, me: null, tab: 'today', play: 'games', feed: 'all', sport: 'All', fmt: 'All',
-  games: [], posts: [], players: [], convos: [], following: new Set(), followers: new Set(), friendCount: {}, postCache: {}, workouts: [],
+  games: [], posts: [], players: [], convos: [], paywall: false, myCode: '', following: new Set(), followers: new Set(), friendCount: {}, postCache: {}, workouts: [],
   thread: null, msgs: [], profile: null, users: {}, profilePosts: {}, loaded: {},
   myGames: [], challenges: [], tinbox: [], teamInbox: {}, inboxAs: null, chat: null, places: [], placeCache: {}, covers: {}, coverPreview: null, mePhotoPreview: null, world: {}, leagues: [], staffLeagues: [], leagueCache: {}, leagueStats: {}, leagueStand: {}, leagueGames: {}, leagueEntries: {}, kidsByTeam: {}, myKids: [], seasonsFilter: 'all', rankScope: 'city', rankPeriod: 'season', teams: [], myTeams: [], notifs: [], blocked: new Set(), team: null, teamMsgs: [], teamReqs: [], myReq: {}, gameCache: {}, teamCache: {}
 };
@@ -473,12 +473,101 @@ async function sso(kind, btn) {
   } catch (err) { renderGate(authMsg(err)) }
 }
 
+/* ================= Account types, plans and invite codes ================= */
+// Player ($3.49 a week) plays: games, challenges, teams, posts, comments, likes, messages.
+// Scout ($10.99 a month): scout reports on every player, a private watch list, messages to any player,
+// and a Scout badge. Viewer (free): looks around. A player who hasn't paid is view-only too.
+// The paywall only applies when the owner turns it on (config/app { paywall: true }); until then everyone
+// can do everything. Payments go through the App Store once the app is there; invites give free time now.
+const PLANS = { player: { name: 'Player', price: '$3.49', per: 'week' }, scout: { name: 'Scout', price: '$10.99', per: 'month' }, viewer: { name: 'Viewer', price: 'Free', per: '' } };
+const INVITE_GOAL = 10;
+const roleOf = (p = S.me) => p?.role || 'player';
+const paidUntil = () => S.me?.paidUntil ? toDate(S.me.paidUntil) : null;
+const isPaid = () => { const d = paidUntil(); return !!d && d > new Date() };
+const canPlay = () => !S.paywall || (roleOf() === 'player' && isPaid());
+const canMessage = () => !S.paywall || (['player', 'scout'].includes(roleOf()) && isPaid());
+const isScout = (p = S.me) => roleOf(p) === 'scout';
+// Call at the start of anything a paid player does. Returns true (and shows the plan screen) when locked.
+function needPlan(kind = 'play') { if (kind === 'message' ? canMessage() : canPlay()) return false; openPlans(kind); return true }
+function openPlans(kind = 'play') {
+  const r = roleOf(), want = r === 'scout' && kind === 'message' ? 'scout' : r === 'scout' ? 'player' : r === 'viewer' && kind === 'message' ? 'player' : 'player';
+  const why = kind === 'message' ? 'Messaging is for players and scouts.' : r === 'scout' ? 'Playing games is for player accounts.' : r === 'viewer' ? 'Viewers can look around. To play, switch to a player account.' : 'Your player plan isn’t active yet.';
+  const card = k => `<div class="plan-card ${k === want ? 'best' : ''}"><div class="plan-top"><b>${PLANS[k].name}</b><span><strong>${PLANS[k].price}</strong>${PLANS[k].per ? ' / ' + PLANS[k].per : ''}</span></div><ul>${(k === 'player' ? ['Post and join games', 'Challenge anyone', 'Earn player points and titles', 'Teams, posts, comments and messages'] : ['Scout reports on every player', 'Private watch list', 'Message any player', 'Scout badge on your profile']).map(x => `<li>✓ ${x}</li>`).join('')}</ul>${roleOf() === k ? '' : `<button class="link" onclick="setRole('${k}')">Switch to ${PLANS[k].name.toLowerCase()} account</button>`}</div>`;
+  sheet(`<div class="label">NextMatch plans</div><h2 style="margin-top:6px">Unlock ${want === 'scout' ? 'scouting' : 'playing'}</h2><p class="muted" style="margin-top:6px">${why}</p>
+    ${card('player')}${card('scout')}
+    <button class="btn btn-primary" style="width:100%;margin-top:14px" onclick="subscribe('${roleOf() === 'viewer' ? want : roleOf()}')">Subscribe</button>
+    <div class="plan-free"><b>Get 6 months free</b><p>Invite ${INVITE_GOAL} players with your code. When ${INVITE_GOAL} sign up, your plan is free for 6 months.</p><button class="btn btn-ghost btn-sm" onclick="openInvite()">Get my invite code</button></div>`);
+}
+// Payments: through the App Store once NextMatch is there. Until then, say so.
+function subscribe(k) { toast(`${PLANS[k].name} plans open when NextMatch is in the App Store. Invite ${INVITE_GOAL} players to get 6 months free now.`) }
+async function setRole(k) {
+  if (!PLANS[k] || roleOf() === k) return;
+  try { await updateDoc(doc(db, 'users', S.uid), { role: k }); S.me.role = k; toast(`You’re now a ${PLANS[k].name.toLowerCase()}.`); closeSheet(); render() } catch (e) { console.error(e); toast('Couldn’t switch. Try again.') }
+}
+// Your invite code: 6 letters and numbers, claimed once and kept forever.
+async function myInviteCode() {
+  if (S.myCode) return S.myCode;
+  try { const q = await getDocs(query(collection(db, 'inviteCodes'), where('uid', '==', S.uid), limit(1))); if (q.docs[0]) return S.myCode = q.docs[0].id } catch (e) { console.error(e) }
+  const abc = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  for (let i = 0; i < 5; i++) {
+    const code = [...Array(6)].map(() => abc[Math.floor(Math.random() * abc.length)]).join('');
+    try { await setDoc(doc(db, 'inviteCodes', code), { uid: S.uid, at: serverTimestamp() }); return S.myCode = code } catch { }
+  }
+  return null;
+}
+async function openInvite() {
+  sheet(`<div class="label">Invite friends</div><h2 style="margin-top:6px">Get 6 months free</h2><p class="muted" style="margin-top:6px">When ${INVITE_GOAL} players sign up with your code, your plan is free for 6 months.</p><div id="inv-box"><div class="loading">Getting your code…</div></div>`);
+  const code = await myInviteCode(), n = Math.min(S.me?.invites || 0, INVITE_GOAL), box = $('#inv-box'); if (!box) return;
+  if (!code) { box.innerHTML = '<p class="muted">Couldn’t get your code. Check your connection.</p>'; return }
+  const link = `${location.origin}/?invite=${code}`;
+  box.innerHTML = `<div class="inv-code" aria-label="Your invite code">${code}</div>
+    <div class="inv-prog"><div class="tt-bar"><i style="width:${n / INVITE_GOAL * 100}%"></i></div><p><b>${n} of ${INVITE_GOAL}</b> players joined${S.me?.inviteRewarded ? ' · <b>6 months unlocked</b>' : ''}</p></div>
+    <button class="btn btn-primary" style="width:100%" onclick="shareInvite('${code}')">${ic('share')} Share invite link</button>
+    <p class="muted" style="font-size:12px;margin-top:10px;text-align:center">They can also type your code when they sign up. Only players count, not viewers.</p>`;
+  window._invLink = link;
+}
+function shareInvite(code) { const url = window._invLink || location.origin, text = `Play pickup basketball and flag football with me on NextMatch. Use my code ${code} when you sign up.`; (navigator.share ? navigator.share({ title: 'NextMatch', text, url }) : navigator.clipboard.writeText(text + ' ' + url).then(() => toast('Invite link copied.'))).catch(() => { }) }
+// Invite links (…/?invite=CODE) are remembered until sign-up.
+(() => { const c = new URLSearchParams(location.search).get('invite'); if (c && /^[A-Z0-9]{6}$/i.test(c)) ls.set('invite', c.toUpperCase()) })();
+
+/* ---------- Scouts ---------- */
+const WATCH = { ids: null };
+async function watchIds() { if (WATCH.ids) return WATCH.ids; try { WATCH.ids = new Set((await getDocs(collection(db, 'users', S.uid, 'watchlist'))).docs.map(d => d.id)) } catch { WATCH.ids = new Set() } return WATCH.ids }
+async function toggleWatch(uid) {
+  if (needPlan('message')) return;
+  const ids = await watchIds(), on = ids.has(uid), r = doc(db, 'users', S.uid, 'watchlist', uid);
+  try { on ? await deleteDoc(r) : await setDoc(r, { at: serverTimestamp() }); on ? ids.delete(uid) : ids.add(uid); toast(on ? 'Removed from your watch list.' : 'Added to your watch list.'); render() } catch (e) { console.error(e); toast('Couldn’t update your watch list.') }
+}
+async function openWatchlist() {
+  const ids = [...await watchIds()]; await ensureUsers(ids);
+  sheet(`<div class="label">Scouting</div><h2 style="margin-top:6px">Watch list</h2>${ids.length ? ids.map(u => `<div class="fr-row"><button class="fr-who" onclick="closeSheet();openProfile('${u}')">${avatar(nameOf(u), '', photoOf(u))}<span><b>${esc(nameOf(u))}</b><small>${esc((S.users[u]?.city || '').split(',')[0])} · ${(S.users[u]?.rp || 0).toLocaleString()} pts · ${S.users[u]?.wins || 0}–${S.users[u]?.losses || 0}</small></span></button><button class="icon-btn" aria-label="Message" onclick="closeSheet();openThread('${u}')">${ic('msg')}</button></div>`).join('') : '<p class="muted" style="margin-top:10px">No one yet. Tap “☆ Watch” on a player’s profile to track them here.</p>'}`);
+}
+// Scout report: the full picture of a player, from their confirmed games. Scouts only.
+async function scoutReport(uid) {
+  const box = $('#scout-rep'); if (!box) return;
+  if (!isScout()) { box.innerHTML = `<div class="scout-lock">${ic('trophy')}<div><b>Full stats are for scouts</b><small>Points per game, win rate, recent form and every result.</small></div><button class="btn btn-ghost btn-sm" onclick="openPlans('scout')">See Scout</button></div>`; return }
+  try {
+    const q = await getDocs(query(collection(db, 'games'), where('players', 'array-contains', uid), limit(100)));
+    const games = q.docs.map(d => ({ id: d.id, ...d.data() })).filter(g => g.status === 'final' && g.final).sort((a, b) => toDate(b.when) - toDate(a.when));
+    const side = g => (g.home || []).includes(uid) ? 'home' : 'away', won = g => g.final.winner === side(g);
+    const pts = games.map(g => g.final.players?.[uid]?.scored).filter(x => typeof x === 'number'), w = games.filter(won).length;
+    const form = games.slice(0, 10).map(g => `<i class="${won(g) ? 'w' : 'l'}">${won(g) ? 'W' : 'L'}</i>`).join('');
+    const el = $('#scout-rep'); if (!el) return;
+    el.innerHTML = `<section class="card pf-card"><h2>Scout report</h2><div class="pf-grid"><div><b>${games.length}</b><span>Games</span></div><div><b>${games.length ? Math.round(w / games.length * 100) : 0}%</b><span>Win rate</span></div><div><b>${pts.length ? (pts.reduce((a, b) => a + b, 0) / pts.length).toFixed(1) : '—'}</b><span>Points / game</span></div></div>
+      ${form ? `<div class="label" style="margin-top:14px">Last ${Math.min(10, games.length)}</div><div class="form-row">${form}</div>` : ''}
+      ${games.slice(0, 8).map(g => `<button class="sr-row" onclick="openGame('${g.id}')"><span>${toDate(g.when).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</span><span>${esc(g.format)} ${esc(g.sport)}</span><b class="${won(g) ? 'w' : 'l'}">${won(g) ? 'W' : 'L'} ${g.final[side(g)]}–${g.final[side(g) === 'home' ? 'away' : 'home']}</b></button>`).join('') || '<p class="muted" style="font-size:13px;margin-top:10px">No confirmed games yet.</p>'}</section>`;
+  } catch (e) { console.error(e) }
+}
+
 /* ================= Welcome, account, and step-by-step setup ================= */
 // Signed out: a welcome screen (Create account / I already have an account), then the account screen.
 // Signed in without a player card: 6 short steps with a progress bar, one thing per screen:
 // name + picture, city, sports + positions, height (optional), app theme, alerts. Then "You're in".
-const OB = { step: 1, name: '', photo: '', city: '', sports: new Set(['Basketball']), pos: new Set(), ft: '', inch: '', lb: '', saved: false };
-const OB_STEPS = 6;
+const OB = { step: 0, role: '', invite: ls.get('invite', ''), name: '', photo: '', city: '', sports: new Set(['Basketball']), pos: new Set(), ft: '', inch: '', lb: '', saved: false };
+// Steps: 0 account type, 1 name, 2 city, 3 sports, 4 about you, 5 look, 6 alerts (7 = done).
+// Scouts and viewers skip sports and about you.
+const obOrder = () => OB.role && OB.role !== 'player' ? [0, 1, 2, 5, 6] : [0, 1, 2, 3, 4, 5, 6];
+const obMove = d => { const o = obOrder(), i = o.indexOf(OB.step); OB.step = i < 0 ? 7 : (o[i + d] ?? (d > 0 ? 7 : 0)) };
 function welcomeScreen() {
   showGate(`<div class="ob-welcome">
     <div class="wordmark">NextMatch<small>Sports &amp; Fitness</small></div>
@@ -492,13 +581,17 @@ function welcomeScreen() {
     <p class="fine">Free · Adults 18+ · Points have no cash value.</p></div>`);
   $('#gatebody').querySelectorAll('[data-mode]').forEach(b => b.onclick = () => { gateMode = b.dataset.mode; renderGate() });
 }
-const obBar = n => `<div class="ob-top"><button type="button" class="ob-back" ${n > 1 ? '' : 'hidden'} aria-label="Back" data-ob="back">‹</button><div class="ob-bar" role="progressbar" aria-valuemin="1" aria-valuemax="${OB_STEPS}" aria-valuenow="${n}" aria-label="Step ${n} of ${OB_STEPS}"><i style="width:${n / OB_STEPS * 100}%"></i></div><span class="ob-count">${n}/${OB_STEPS}</span></div>`;
+const obBar = step => { const o = obOrder(), n = o.indexOf(step) + 1, t = o.length; return `<div class="ob-top"><button type="button" class="ob-back" ${n > 1 ? '' : 'hidden'} aria-label="Back" data-ob="back">‹</button><div class="ob-bar" role="progressbar" aria-valuemin="1" aria-valuemax="${t}" aria-valuenow="${n}" aria-label="Step ${n} of ${t}"><i style="width:${n / t * 100}%"></i></div><span class="ob-count">${n}/${t}</span></div>` };
 function renderSetup(user, msg = '') {
   if (!OB.name && user.displayName) OB.name = user.displayName.slice(0, 40);
   const n = OB.step, err = msg ? `<div class="auth-err" role="alert">${esc(msg)}</div>` : '';
   const next = (label = 'Next') => `<button class="btn btn-primary ob-next" data-ob="next">${label}</button>`;
   let body = '';
-  if (n === 1) body = `<h2 class="ob-h">What should we call you?</h2><p class="ob-sub">This is the name other players see.</p>
+  if (n === 0) body = `<h2 class="ob-h">How will you use NextMatch?</h2><p class="ob-sub">You can switch later in Settings.</p>
+    <div class="ob-roles">${[['player', 'Player', 'Play games, challenge anyone, earn points and titles.'], ['scout', 'Scout', 'Scout reports on every player, a watch list, and message any player.'], ['viewer', 'Viewer', 'Follow the action: games, rankings, highlights and courts.']].map(([k, t, d]) => `<button type="button" class="ob-role ${OB.role === k ? 'on' : ''}" aria-pressed="${OB.role === k}" data-role="${k}"><span><b>${t}</b><small>${d}</small></span><em>${PLANS[k].price}${PLANS[k].per ? '<small>/' + PLANS[k].per + '</small>' : ''}</em></button>`).join('')}</div>
+    <p class="ob-label">Invite code <span>(optional)</span></p><input id="ob-invite" class="ob-input ob-code" maxlength="6" autocapitalize="characters" placeholder="ABC123" value="${esc(OB.invite)}">
+    ${err}${next()}`;
+  else if (n === 1) body = `<h2 class="ob-h">What should we call you?</h2><p class="ob-sub">This is the name other players see.</p>
     <button type="button" class="ob-photo" data-ob="photo" aria-label="Add a profile picture">${OB.photo ? `<img src="${OB.photo}" alt="">` : `${ic('camera')}<small>Add photo</small>`}</button>
     <input id="ob-name" class="ob-input" maxlength="40" autocomplete="nickname" placeholder="Your name" value="${esc(OB.name)}">
     ${err}${next()}`;
@@ -520,28 +613,31 @@ function renderSetup(user, msg = '') {
     <div class="ob-alert-art">${ic('bell')}</div>${err}
     <button class="btn btn-primary ob-next" data-ob="push">Turn on alerts</button><button type="button" class="ob-skip" data-ob="done">Not now</button>`;
   else return youreIn(user);
-  showGate(`<div class="ob">${obBar(Math.min(n, OB_STEPS))}<div class="ob-body">${body}</div></div>`);
+  showGate(`<div class="ob">${obBar(n)}<div class="ob-body">${body}</div></div>`);
   const g = $('#gatebody');
   if (n === 2) bindCityField('ob-city');
   g.querySelector('#ob-name')?.focus();
   g.onclick = async e => {
+    const rl = e.target.closest('[data-role]'); if (rl) { OB.invite = $('#ob-invite')?.value || OB.invite; OB.role = rl.dataset.role; return renderSetup(user) }
     const sp = e.target.closest('[data-sport]'), po = e.target.closest('[data-pos]'), lk = e.target.closest('button[data-look]'), a = e.target.closest('[data-ob]')?.dataset.ob;
     if (sp) { const s = sp.dataset.sport; OB.sports.has(s) ? OB.sports.delete(s) : OB.sports.add(s); return renderSetup(user) }
     if (po) { const x = po.dataset.pos; OB.pos.has(x) ? OB.pos.delete(x) : OB.pos.add(x); po.classList.toggle('on'); return }
     if (lk) { applyLook(lk.dataset.look); return renderSetup(user) }
     if (!a) return;
-    if (a === 'back') { OB.step = Math.max(1, n - 1); return renderSetup(user) }
+    if (a === 'back') { obMove(-1); return renderSetup(user) }
     if (a === 'photo') { OB.name = $('#ob-name').value; return pickPhoto() }
-    if (a === 'skip') { OB.step++; return renderSetup(user) }
+    if (a === 'skip') { obMove(1); return renderSetup(user) }
     if (a === 'next') {
+      if (n === 0) { OB.invite = $('#ob-invite').value.trim().toUpperCase(); if (!OB.role) return renderSetup(user, 'Pick how you’ll use NextMatch.'); if (OB.invite && !/^[A-Z0-9]{6}$/.test(OB.invite)) return renderSetup(user, 'Invite codes are 6 letters and numbers. Leave it empty if you don’t have one.'); if (OB.invite) { const c = await getDoc(doc(db, 'inviteCodes', OB.invite)).catch(() => null); if (!c?.exists()) return renderSetup(user, 'That invite code wasn’t found. Check it, or leave it empty.') } }
       if (n === 1) { OB.name = $('#ob-name').value.trim().replace(/\s+/g, ' '); if (OB.name.length < 2) return renderSetup(user, 'Enter a name with at least 2 letters.') }
       if (n === 2) { const c = await cityName($('#ob-city').value).catch(() => null); if (!c) { OB.city = $('#ob-city').value; return renderSetup(user, 'Pick your city from the list. Add the state if needed, like “Springfield, IL”.') } OB.city = c }
       if (n === 3 && !OB.sports.size) return renderSetup(user, 'Pick at least one sport.');
       if (n === 4) { OB.ft = $('#ob-ft').value; OB.inch = $('#ob-in').value; OB.lb = $('#ob-lb').value }
-      OB.step++; return renderSetup(user);
+      obMove(1); return renderSetup(user);
     }
     if (a === 'save') return saveSetup(user, e.target.closest('button'));
     if (a === 'push') { await enablePush(true); OB.step = 7; return renderSetup(user) }
+
     if (a === 'done') { OB.step = 7; return renderSetup(user) }
   };
   async function pickPhoto() {
@@ -557,10 +653,11 @@ async function saveSetup(user, btn) {
   btn.disabled = true; btn.textContent = 'Saving…';
   const heightIn = OB.ft ? (+OB.ft * 12 + (+OB.inch || 0)) : 0, weightLb = Math.round(+OB.lb) || 0;
   try {
-    await setDoc(doc(db, 'users', user.uid), { name: OB.name, city: OB.city, sports: [...SPORTS].filter(s => OB.sports.has(s)), rp: 0, wins: 0, losses: 0, adult: true, createdAt: serverTimestamp() });
+    await setDoc(doc(db, 'users', user.uid), { name: OB.name, city: OB.city, sports: OB.role === 'player' ? [...SPORTS].filter(s => OB.sports.has(s)) : [], role: OB.role || 'player', ...(OB.invite ? { invitedBy: OB.invite } : {}), rp: 0, wins: 0, losses: 0, adult: true, createdAt: serverTimestamp() });
+    ls.set('invite', '');
     const extra = {};
     if (OB.photo) extra.photo = OB.photo;
-    if (OB.pos.size) extra.position = [...OB.pos].join(', ');
+    if (OB.role === 'player' && OB.pos.size) extra.position = [...OB.pos].join(', ');
     if (heightIn >= 48 && heightIn <= 95) extra.heightIn = heightIn;
     if (weightLb >= 60 && weightLb <= 400) extra.weightLb = weightLb;
     if (Object.keys(extra).length) await updateDoc(doc(db, 'users', user.uid), extra).catch(e => console.error(e));
@@ -571,7 +668,8 @@ async function saveSetup(user, btn) {
 function youreIn(user) {
   showGate(`<div class="ob ob-done"><div class="ob-body">
     <p class="ob-kicker">You’re in</p><h2 class="ob-h">Welcome to NextMatch, ${esc(OB.name.split(' ')[0])}.</h2>
-    <section class="card season metal m-rookie ob-card"><div class="season-top"><div style="min-width:0"><div class="label">${esc(OB.city)}</div><div class="big" style="margin-top:8px">0<small>player points</small></div></div><span class="tier">★ Rookie</span></div>
+    ${OB.role && OB.role !== 'player' ? `<p class="ob-sub">${OB.role === 'scout' ? 'Your Scout account is ready. Open any player’s profile to see their scout report and add them to your watch list.' : 'You’re set up as a viewer. Follow games, rankings and highlights. Switch to a player account any time to play.'}</p>` : ''}
+    <section class="card season metal m-rookie ob-card" ${OB.role && OB.role !== 'player' ? 'hidden' : ''}><div class="season-top"><div style="min-width:0"><div class="label">${esc(OB.city)}</div><div class="big" style="margin-top:8px">0<small>player points</small></div></div><span class="tier">★ Rookie</span></div>
       <div class="ob-card-who">${OB.photo ? `<img src="${OB.photo}" alt="">` : `<span class="avatar">${esc(OB.name[0] || '?')}</span>`}<span><b>${esc(OB.name)}</b><small>${esc([...OB.sports].join(' · '))}${OB.pos.size ? ' · ' + esc([...OB.pos].slice(0, 2).join(', ')) : ''}</small></span></div>
       <p class="ob-card-next">1,000 points to Contender. Win your first game to get started.</p></section>
     <button class="btn btn-primary ob-next" data-go="play">Find a game</button><button type="button" class="ob-skip" data-go="friends">Add friends</button></div></div>`);
@@ -592,6 +690,7 @@ function enterApp(user, data) {
   S.me = data ? { id: user.uid, ...data } : S.me;
   $('#gate').hidden = true; $('#app').hidden = false; $('#tabbar').hidden = false;
   subs.push(onSnapshot(doc(db, 'users', S.uid), d => { if (d.exists()) { const cityChanged = S.me?.city !== d.data().city; S.me = { id: S.uid, ...d.data() }; if (cityChanged || !citySubs.length) subscribeCity(); renderSoon() } }, fail('your profile')));
+  subs.push(onSnapshot(doc(db, 'config', 'app'), d => { const on = !!d.data()?.paywall; if (on !== S.paywall) { S.paywall = on; renderSoon() } }, () => { }));
   subs.push(onSnapshot(query(collection(db, 'posts'), orderBy('createdAt', 'desc'), limit(60)), q => { S.posts = q.docs.map(d => ({ id: d.id, ...d.data() })); S.loaded.posts = true; ensureUsers(S.posts.map(p => p.uid)); renderSoon() }, fail('posts')));
   subs.push(onSnapshot(collection(db, 'users', S.uid, 'following'), q => {
     S.following = new Set(q.docs.map(d => d.id));
@@ -763,7 +862,7 @@ function canJoin(g, s) {
 const challengeForMe = g => g.status === 'open' && !started(g) && !(g.away || []).length && !g.leagueId && g.hostUid !== S.uid && ok(g.hostUid)
   && (g.challengedUid === S.uid || (!!g.awayTeamId && S.myTeams.some(t => t.id === g.awayTeamId && t.captainUid === S.uid)));
 function myChallenges() { const seen = new Set(); return [...S.challenges, ...S.games].filter(g => !seen.has(g.id) && seen.add(g.id) && challengeForMe(g)).sort((a, b) => toDate(a.when) - toDate(b.when)) }
-async function acceptChallenge(id) { const g = getGame(id); if (!g || !challengeForMe(g)) return toast('That challenge is no longer open.'); await joinGame(id, 'away') }
+async function acceptChallenge(id) { if (needPlan()) return; const g = getGame(id); if (!g || !challengeForMe(g)) return toast('That challenge is no longer open.'); await joinGame(id, 'away') }
 async function declineChallenge(id) {
   const g = getGame(id); if (!g || !challengeForMe(g)) return toast('That challenge is no longer open.');
   try { await updateDoc(doc(db, 'games', id), { status: 'declined', responseBy: S.uid }); closeSheet(); toast('Challenge declined. ' + nameOf(g.hostUid).split(' ')[0] + ' will be told.') } catch (e) { console.error(e); toast('Couldn’t decline. Try again.') }
@@ -859,6 +958,7 @@ function drawGameSheet() {
   }
 }
 async function joinGame(id, side) {
+  if (needPlan()) return;
   const g = getGame(id); if (!g || !canJoin(g, side)) return toast('You can’t join that side.');
   try { await updateDoc(doc(db, 'games', id), { [side]: arrayUnion(S.uid), players: arrayUnion(S.uid) }); toast('You’re in. See you there.') }
   catch (e) { console.error(e); toast('Couldn’t join. The game may be full.') }
@@ -963,6 +1063,7 @@ function bindVenueField(id, city, sportOf) {
   return { picked: () => chosen && input.value === chosen.name ? chosen : null, refresh: () => { if (chosen && !chosen.sports.includes(sportOf())) chosen = null; drawQuick(); show() } };
 }
 function postGame(vs = '', vsTeam = '', leagueId = '', vsUid = '', preset = null) {
+  if (needPlan()) return;
   const L0 = leagueId && S.leagueCache[leagueId], sports0 = [...SPORTS, ...(S.myTeams.some(t => t.sport === 'Football') ? ['Football'] : [])], sport0 = preset?.sport || L0?.sport || S.teamCache[vsTeam]?.sport || (S.me.sports || [])[0], fmt0 = preset?.format || '3v3';
   // Default time: the next evening-friendly slot at least an hour away (today, or tomorrow at 6 PM).
   const def = startOfDay(); def.setHours([9, 12, 15, 17, 18, 19, 20, 21].find(h => def.getTime() + h * 36e5 > Date.now() + 36e5) ?? 42, 0, 0, 0);
@@ -1392,6 +1493,7 @@ function confirmTwice(key, msg) { if (window._confirm === key) { window._confirm
 // One tap to confirm a place found on the map: it's saved as a player-added place (public and free until
 // someone edits it), so its pin turns into a basketball court or football field for everyone.
 async function confirmPlace(sport) {
+  if (needPlan()) return;
   const v = window._venue; if (!v || !Number.isFinite(v.lat)) return;
   const d = { name: (v.name || '').slice(0, 80), kind: sport === 'Basketball' ? 'Basketball court' : 'Field', sports: [sport], access: 'Public', cost: 'Free', price: 0, priceUnit: '', address: (v.address || (v.park ? v.park + ', ' : '') + myCity()).slice(0, 140), notes: '', lat: +v.lat.toFixed(6), lng: +v.lng.toFixed(6) };
   if (d.name.length < 2) d.name = d.kind;
@@ -1403,6 +1505,7 @@ async function confirmPlace(sport) {
   if (S.tab === 'map') render(); openPlace(ref.id);
 }
 async function addPlace(prefill = null, editId = '') {
+  if (needPlan()) return;
   const e = editId ? placeById(editId) : null, v = e || prefill || {};
   const seg = (name, opts, cur) => `<div class="choice" role="radiogroup">${opts.map(o => `<label><input type="radio" name="${name}" value="${o}" ${cur === o ? 'checked' : ''}><span>${o === 'Paid' ? 'Costs money' : o}</span></label>`).join('')}</div>`;
   const sp = new Set(v.sports || [(S.me.sports || ['Basketball'])[0]].filter(s => s !== 'Football'));
@@ -1600,7 +1703,7 @@ function rankBadge(i, photo) {
 /* Front-page ranking chart: top players in your city by player points, with your spot. */
 function rankChart() {
   if (!S.loaded.players) return `<div class="sec"><h2>${esc(myCity())} rankings</h2></div><div class="loading">Loading rankings…</div>`;
-  const all = S.players.filter(p => ok(p.id)).sort((a, b) => (b.rp || 0) - (a.rp || 0) || a.name.localeCompare(b.name));
+  const all = S.players.filter(p => ok(p.id) && roleOf(p) === 'player').sort((a, b) => (b.rp || 0) - (a.rp || 0) || a.name.localeCompare(b.name));
   if (!all.length) return '';
   const top = all.slice(0, 8), myRank = all.findIndex(p => p.id === S.uid), max = Math.max(1, all[0].rp || 0);
   // With a profile picture, the rank number sits on its top-left corner, half outside the photo.
@@ -1695,6 +1798,7 @@ function playLeagues() {
   return `<div class="toolbar"><div class="chips">${chips}</div></div>${mine.filter(pass).length ? `<div class="label" style="margin:4px 0 8px">Yours</div><div class="league-grid">${mine.filter(pass).map(leagueCard).join('')}</div>` : ''}<div class="label" style="margin:18px 0 8px">In ${esc(myCity())}</div><div class="league-grid">${others.map(leagueCard).join('') || `<div class="empty">No ${f === 'tournament' ? 'tournaments' : f === 'youth' ? 'youth seasons' : 'seasons'} here yet. Start one: tap <b>＋ Create a season</b>.</div>`}</div>`;
 }
 function createLeague(preset = 'season') {
+  if (needPlan()) return;
   const day = n => { const d = new Date(Date.now() + n * 864e5); return d.toISOString().slice(0, 10) };
   sheet(`<h2>${preset === 'tournament' ? 'Create a tournament' : 'Create a season or tournament'}</h2><p class="muted">You’ll be the organizer. Team captains ask to enter and you approve them.</p><form id="cl"><div class="seg seg-sm" role="radiogroup" aria-label="Type" style="margin-top:12px"><button type="button" class="${preset === 'season' ? 'on' : ''}" data-type="season" aria-pressed="${preset === 'season'}">${ic('today')} Season</button><button type="button" class="${preset === 'tournament' ? 'on' : ''}" data-type="tournament" aria-pressed="${preset === 'tournament'}">${ic('trophy')} Tournament</button></div><label class="field" for="cld"><span>Division</span><select id="cld">${DIVISIONS.map(d => `<option value="${d.id}">${d.label}</option>`).join('')}</select></label><label class="field" for="clf"><span>Game size</span><select id="clf"></select></label><label class="field" for="cla" id="cla-wrap" hidden><span>Age group</span><select id="cla">${AGE_GROUPS.map(a => `<option>${a}</option>`).join('')}</select></label><div id="cl-money" hidden><div class="two-up"><label class="field" for="clfee"><span>Entry fee per team ($)</span><input id="clfee" type="number" inputmode="decimal" min="0" max="1000" step="1" placeholder="0 = free"></label><label class="field" for="clmax"><span>Most teams</span><select id="clmax"><option>4</option><option selected>8</option><option>16</option><option>32</option></select></label></div><label class="field" for="clprize"><span>Prize (optional)</span><input id="clprize" maxlength="80" placeholder="Like “$200 to the winning team” or “Trophy”"></label><p class="muted" style="font-size:12px;margin-top:6px">Teams pay you the fee in person or by Cash App or Venmo. You tick off who paid in the app. Youth tournaments can’t charge a fee.</p></div><label class="field" for="cln"><span>Name</span><input id="cln" required minlength="3" maxlength="60" placeholder="e.g. ATX Fall Hoops League"></label><div class="two-up"><label class="field" for="cls"><span>Starts</span><input id="cls" type="date" required value="${day(7)}"></label><label class="field" for="cle"><span>Ends</span><input id="cle" type="date" required value="${day(70)}"></label></div><label class="field" for="clx"><span>About (optional)</span><textarea id="clx" maxlength="500" placeholder="Rules, game days, fees, where games are played…"></textarea></label><p id="clerr" class="auth-err" hidden></p><p class="muted" style="font-size:12px;margin-top:10px" id="clnote"></p><div class="actions"><button type="button" class="btn btn-ghost" onclick="closeSheet()">Cancel</button><button class="btn btn-primary" id="clgo">Create</button></div></form>`);
   let type = preset;
@@ -1786,6 +1890,7 @@ function leagueSide(l) {
   return `<section class="card"><div class="label">About</div><p style="font-size:14px;margin-top:8px;white-space:pre-wrap">${esc(l.description || 'No details yet.')}</p><p class="muted" style="font-size:13px;margin-top:10px">Organized by ${esc(l.organizerName)}</p></section><section class="card"><div class="label">Teams · ${(l.teamIds || []).length}</div>${(l.teamIds || []).map(t => `<div class="team-row">${avatar(l.teamNames?.[t] || 'T')}<div style="min-width:0"><strong>${esc(l.teamNames?.[t] || 'Team')}</strong><small>${myTeamIds().has(t) ? 'Your team' : ''}</small></div><button class="btn btn-ghost btn-sm" onclick="openTeam('${t}')">View</button></div>`).join('') || '<p class="muted" style="font-size:13px;margin-top:8px">No teams yet.</p>'}</section>`;
 }
 function enterLeague(id) {
+  if (needPlan()) return;
   const l = S.leagueCache[id], eligible = S.myTeams.filter(t => t.captainUid === S.uid && t.sport === l.sport && !!t.youth === (l.division === 'youth') && !(l.teamIds || []).includes(t.id) && !S.myEntries?.[id + '/' + t.id]);
   sheet(`<h2>Enter ${esc(l.name)}</h2><p class="muted">The organizer, ${esc(l.organizerName)}, approves teams.</p><form id="el"><label class="field" for="elt"><span>Team</span><select id="elt">${eligible.map(t => `<option value="${t.id}">${esc(t.name)}</option>`).join('')}</select></label><div class="actions"><button type="button" class="btn btn-ghost" onclick="closeSheet()">Cancel</button><button class="btn btn-primary">Ask to enter</button></div></form>`);
   $('#el').onsubmit = async e => {
@@ -1833,6 +1938,7 @@ async function approveKid(tid, kid) { try { await updateDoc(doc(db, 'teams', tid
 async function removeKid(tid, kid) { try { await deleteDoc(doc(db, 'teams', tid, 'kids', kid)); toast('Removed.') } catch (x) { console.error(x); toast('Couldn’t remove.') } }
 
 function createTeam() {
+  if (needPlan()) return;
   sheet(`<h2>Create a team</h2><p class="muted">You’ll be the captain. Players ask to join and you approve them.</p><form id="ct"><label class="field" for="ctn"><span>Team name</span><input id="ctn" required minlength="2" maxlength="40" placeholder="e.g. Eastside Buckets"></label><label class="check-row" for="cty"><input id="cty" type="checkbox"> Youth team (little league): I’m the coach</label><label class="field" for="cts"><span>Sport</span><select id="cts"></select></label><label class="field" for="ctg" id="ctg-wrap" hidden><span>Age group</span><select id="ctg">${AGE_GROUPS.map(a => `<option ${a === '12U' ? 'selected' : ''}>${a}</option>`).join('')}</select></label><p class="muted" style="font-size:12px;margin-top:10px" id="ctnote">Based in ${esc(myCity())}. Up to 15 players.</p><div class="actions"><button type="button" class="btn btn-ghost" onclick="closeSheet()">Cancel</button><button class="btn btn-primary" id="ctgo">Create team</button></div></form>`);
   const fillTeam = () => { const y = $('#cty').checked; $('#cts').innerHTML = (y ? ['Football', ...SPORTS] : SPORTS).map(x => `<option value="${x}">${x === 'Football' ? 'Tackle football' : x}</option>`).join(''); $('#ctg-wrap').hidden = !y; $('#ctnote').textContent = y ? `Based in ${myCity()}. You and other adult coaches are the team; parents add their kids and you approve them.` : `Based in ${myCity()}. Up to 15 players.` };
   $('#cty').onchange = fillTeam; fillTeam();
@@ -1880,7 +1986,7 @@ function teamSide(t, games) {
   const cap = t.captainUid === S.uid;
   return `${t.youth ? kidsHTML(t) : ''}<section class="card"><div class="label">${t.youth ? 'Coaches' : 'Roster'} · ${t.members.length}/15</div>${t.members.map(u => `<div class="team-row">${avatar(nameOf(u), '', photoOf(u))}<div style="min-width:0"><button onclick="openProfile('${u}')"><strong>${esc(nameOf(u))}</strong></button><small>${u === t.captainUid ? 'Captain' : 'Player'}</small></div>${cap && u !== S.uid ? `<button class="btn btn-sm btn-ghost" onclick="removeMember('${u}')">Remove</button>` : '<span></span>'}</div>`).join('')}</section><section class="card"><div class="label">Team games</div>${games.map(g => `<div class="team-row ${sportCls(g.sport)}"><span class="fmt" style="font-size:20px">${esc(g.format)}</span><div style="min-width:0"><strong>${esc(gameTitle(g))}</strong><small>${dayLabel(toDate(g.when))} · ${g.status === 'final' ? 'Final ' + g.final.home + '–' + g.final.away : esc(g.venue)}</small></div><button class="btn btn-ghost btn-sm" onclick="openGame('${g.id}')">View</button></div>`).join('') || '<p class="muted" style="font-size:13px;margin-top:8px">No team games yet.</p>'}</section>`;
 }
-async function requestJoin() { const t = S.teamCache[S.team]; try { await setDoc(doc(db, 'teams', t.id, 'requests', S.uid), { name: myName(), at: serverTimestamp() }); S.myReq[t.id] = true; render(); toast('Request sent to the captain.') } catch (e) { console.error(e); toast('Couldn’t send the request.') } }
+async function requestJoin() { if (needPlan()) return; const t = S.teamCache[S.team]; try { await setDoc(doc(db, 'teams', t.id, 'requests', S.uid), { name: myName(), at: serverTimestamp() }); S.myReq[t.id] = true; render(); toast('Request sent to the captain.') } catch (e) { console.error(e); toast('Couldn’t send the request.') } }
 async function cancelRequest() { const t = S.teamCache[S.team]; try { await deleteDoc(doc(db, 'teams', t.id, 'requests', S.uid)); S.myReq[t.id] = false; render() } catch (e) { console.error(e) } }
 async function approve(uid) {
   const t = S.teamCache[S.team]; if (t.members.length >= 15) return toast('Teams can have up to 15 players.');
@@ -1907,10 +2013,11 @@ function shareTeam() { const url = location.origin + '/#team/' + S.team; (naviga
 /* ================= Create menu, posts, workouts ================= */
 const createOpts = () => [['play', 'Quick challenge', 'Challenge a player or post an open match', 'openQuickChallenge()'], ['heart', 'Friends', 'Your friends: challenge or message them', 'openFriends()'], ['camera', 'Create a post', FEATURES.uploads ? 'Photo or video from your game' : 'Photos and highlights from your game', "newPost('Highlight')"], ['users', 'Create a team', 'Roster and team chat', 'createTeam()'], ['trophy', 'Create a tournament', 'Bracket, entry fee and prize', "createLeague('tournament')"], ['today', 'Create a season', 'Standings and a schedule', "createLeague('season')"], ...(FEATURES.workouts ? [['dumbbell', 'Log a workout', 'Training and fitness points', "newPost('Training')"]] : []), ['whistle', 'Practice scoreboard', 'Run the clock and score', 'startGame()']];
 // Quick challenge from the ＋ menu: the same two choices as on the Today page.
-function openQuickChallenge() { sheet(`<h2>Quick challenge</h2><p class="muted" style="margin-bottom:14px">Who are you playing?</p><div class="qc-grid">${qcOptions()}</div>`) }
+function openQuickChallenge() { if (needPlan()) return; sheet(`<h2>Quick challenge</h2><p class="muted" style="margin-bottom:14px">Who are you playing?</p><div class="qc-grid">${qcOptions()}</div>`) }
 // Phones: the choices pop up above the ＋ button, each in its own rounded box, and ＋ turns into ✕.
 // Computers: the same choices in a panel.
 function openCreate() {
+  if (!canPlay() && !$('#fab')) return openPlans(isScout() && isPaid() ? 'play' : 'play');
   if (innerWidth >= 960) return sheet(`<h2>What’s the play?</h2>${createOpts().map(o => `<button class="create-opt" onclick="closeSheet();${o[3]}"><span class="ic">${ic(o[0])}</span><span><b>${o[1]}</b><small>${o[2]}</small></span><span class="muted">›</span></button>`).join('')}`);
   if ($('#fab')) return closeCreate();
   const menu = document.createElement('div'); menu.id = 'fab'; menu.className = 'fab'; menu.setAttribute('role', 'menu');
@@ -2031,6 +2138,7 @@ function shareGame(id) {
   shareResult({ sport: g.sport, format: g.format, mode: modeById(g.mode)?.name || '', home: sideName(g, 'home'), away: sideName(g, 'away'), hs: g.final.home, as: g.final.away, homeIds: g.homeTeamId ? [] : g.home || [], awayIds: g.awayTeamId ? [] : g.away || [], venue: g.venue, when: toDate(g.when) });
 }
 function newPost(kind = 'Highlight', prefill = '', file0 = null, result = null) {
+  if (needPlan()) return;
   let media = null; // { file, url, type }
   const sport0 = (S.me.sports || ['Basketball'])[0] === 'Flag football' ? 'Flag football' : 'Basketball';
   sheet(`<form id="np" class="np"><div class="pg-top np-top"><button type="button" class="sp-back" aria-label="Back" onclick="closeSheet()">‹</button><h2>${kind === 'Training' ? 'Log a workout' : 'Create post'}</h2><button class="btn btn-primary btn-sm" id="npgo">Post</button></div>
@@ -2491,10 +2599,11 @@ function postCard(p) {
   return `<article class="post"><div class="post-head"><button onclick="openProfile('${p.uid}')">${avatar(p.name, '', photoOf(p.uid))}</button><div><button onclick="openProfile('${p.uid}')"><strong>${esc(p.name)}</strong></button>${(p.tags || []).length ? ` <span class="post-with">with ${p.tags.slice(0, 3).map(u => `<button onclick="openProfile('${u}')">${esc(nameOf(u))}</button>`).join(', ')}${p.tags.length > 3 ? ` and ${p.tags.length - 3} more` : ''}</span>` : ''}<small>${ago(when)} · ${esc(p.city || '')}</small></div>${p.kind === 'Training' ? '<span class="kind">Training</span>' : ''}<button class="more" aria-label="More options" onclick="moreMenu('post','${p.id}','${p.uid}')">⋯</button></div><p class="cap ${p.mediaUrl ? '' : 'solo'}">${esc(p.caption)}</p>${p.mediaUrl ? `<div class="media natural">${(p.mediaType?.startsWith('video/') ? `<div class="vid-wrap"><video class="auto-vid" src="${esc(p.mediaUrl)}#t=0.001" muted loop playsinline preload="metadata" onclick="vidSound(this)"></video><span class="vid-snd" aria-hidden="true">🔇</span></div>` : `<img src="${esc(p.mediaUrl)}" alt="Photo from ${esc(p.name)}" loading="lazy">`)}</div>` : ''}<div class="acts"><button class="${l ? 'on' : ''}" aria-pressed="${l}" onclick="like('${p.id}')">${ic('heart', l)} ${(p.likedBy || []).length}</button><button onclick="openComments('${p.id}','${p.uid}')">${ic('chat')} Comment</button>${p.uid !== S.uid ? `<button onclick="challengeFrom('${p.id}')">${ic('swords')} Challenge</button>` : ''}<button onclick="share()">${ic('share')} Share</button></div></article>`;
 }
 const visiblePosts = list => list.filter(p => ok(p.uid) && (!p.hidden || p.uid === S.uid) && (FEATURES.workouts || p.kind !== 'Training'));
-async function like(id) { const p = S.posts.find(x => x.id === id) || Object.values(S.profilePosts).flat().find(x => x.id === id); if (!p) return; const l = (p.likedBy || []).includes(S.uid); try { await updateDoc(doc(db, 'posts', id), { likedBy: l ? arrayRemove(S.uid) : arrayUnion(S.uid) }) } catch (e) { console.error(e); toast('Couldn’t save your like.') } }
+async function like(id) { if (needPlan()) return; const p = S.posts.find(x => x.id === id) || Object.values(S.profilePosts).flat().find(x => x.id === id); if (!p) return; const l = (p.likedBy || []).includes(S.uid); try { await updateDoc(doc(db, 'posts', id), { likedBy: l ? arrayRemove(S.uid) : arrayUnion(S.uid) }) } catch (e) { console.error(e); toast('Couldn’t save your like.') } }
 function deletePost(id) { sheet(`<h2>Delete this post?</h2><p class="muted">It will be removed for everyone.</p><div class="actions"><button class="btn btn-ghost" onclick="closeSheet()">Keep it</button><button class="btn btn-primary" id="dp">Delete</button></div>`); $('#dp').onclick = async () => { try { await deleteDoc(doc(db, 'posts', id)); closeSheet(); toast('Post deleted.') } catch (e) { console.error(e); toast('Couldn’t delete. Try again.') } } }
 // Challenge the player who posted (from a post or a reel): opens the challenge page set to the post's sport.
 function challengeFrom(pid) {
+  if (needPlan()) return;
   const p = S.posts.find(x => x.id === pid) || Object.values(S.profilePosts || {}).flat().find(x => x.id === pid); if (!p || p.uid === S.uid) return;
   postGame(p.name, '', '', p.uid, { sport: SPORTS.includes(p.sport) ? p.sport : undefined, format: '1v1' });
 }
@@ -2544,7 +2653,7 @@ function openComments(pid, owner, reel = false) {
     $('#cm-att').hidden = false; $('#cm-att').innerHTML = `<img src="${CM.image}" alt=""><button type="button" aria-label="Remove photo">✕</button>`; $('#cm-att button').onclick = () => { CM.image = ''; $('#cm-att').hidden = true; sync() }; sync();
   }, { action: 'Add', photoOnly: true });
   f.onsubmit = async e => {
-    e.preventDefault(); const text = $('#cfi').value.trim(), image = CM.image; if (!text && !image) return;
+    e.preventDefault(); if (needPlan()) return; const text = $('#cfi').value.trim(), image = CM.image; if (!text && !image) return;
     const c = { uid: S.uid, name: myName(), text, up: [], down: [], at: serverTimestamp(), ...(image ? { image } : {}), ...(CM.reply ? { parentId: CM.reply.id } : {}) };
     if (CM.reply) CM.expanded.add(CM.reply.id);
     $('#cfi').value = ''; CM.image = ''; $('#cm-att').hidden = true; setReply(null); sync();
@@ -2770,7 +2879,7 @@ const heightText = h => h ? `${Math.floor(h / 12)}′${h % 12}″` : '';
 const COURT_ART = '<svg viewBox="0 0 400 160" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><g fill="none" stroke="#fff" stroke-width="2" opacity=".22"><circle cx="200" cy="80" r="42"/><line x1="200" y1="0" x2="200" y2="160"/><rect x="0" y="40" width="70" height="80"/><rect x="330" y="40" width="70" height="80"/><path d="M0 18h40a90 90 0 0 1 0 124H0M400 18h-40a90 90 0 0 0 0 124h40"/></g></svg>';
 function pfHeader(p, me, buttons) {
   const rp = p.rp || 0, rank = pfRank(p), teams = pfTeams(p, me), cover = coverOf(p.id), photo = photoOf(p.id);
-  return `<section class="pf-head"><div class="pf-cover ${sportCls((p.sports || [])[0])} ${cover ? 'has-img' : ''}">${cover ? `<img src="${esc(cover)}" alt="${esc(p.name)}’s cover photo">` : COURT_ART}<span class="pf-tier">★ ${tierOf(rp, p.id).name}</span>${me ? `<button class="pf-edit-cover" onclick="changePhoto('cover')">${ic('camera')}<span>${cover ? 'Edit cover photo' : 'Add cover photo'}</span></button>` : ''}</div>
+  return `<section class="pf-head"><div class="pf-cover ${sportCls((p.sports || [])[0])} ${cover ? 'has-img' : ''}">${cover ? `<img src="${esc(cover)}" alt="${esc(p.name)}’s cover photo">` : COURT_ART}<span class="pf-tier">${isScout(p) ? '◎ Scout' : roleOf(p) === 'viewer' ? 'Fan' : '★ ' + tierOf(rp, p.id).name}</span>${me ? `<button class="pf-edit-cover" onclick="changePhoto('cover')">${ic('camera')}<span>${cover ? 'Edit cover photo' : 'Add cover photo'}</span></button>` : ''}</div>
   <div class="pf-id"><div class="pf-pic-wrap">${avatar(p.name, 'pf-pic', photo)}${me ? `<button class="pf-pic-btn" aria-label="${photo ? 'Change' : 'Add'} profile picture" onclick="changePhoto('photo')">${ic('camera')}</button>` : ''}</div><h1>${esc(p.name)}</h1>
   ${p.bio ? `<p class="pf-bio">${esc(p.bio)}</p>` : me ? `<button class="link pf-bio-add" onclick="editMe()">＋ Add a bio</button>` : ''}
   <p class="pf-stats"><b>${rp.toLocaleString()}</b> player pts · <b>${p.wins || 0}–${p.losses || 0}</b> record${rank ? ` · <b>${rank}</b> in ${esc((p.city || '').split(',')[0])}` : ''}${(fc => fc == null ? '' : ` · ${me ? '<button class="link pf-fc" onclick="openFriends()">' : ''}<b>${fc}</b> friend${fc === 1 ? '' : 's'}${me ? '</button>' : ''}`)((me || loadFriendCount(p.id), friendCountOf(p.id)))}</p>
@@ -2889,7 +2998,7 @@ function settingsRows() {
   return `<div class="setrow" style="margin-top:6px"><div><strong>Signed in as</strong><small>${esc(auth.currentUser?.email || 'Google or Apple account')}</small></div></div>${FEATURES.pushKey ? `<div class="setrow"><div><strong>Notifications on this device</strong><small>${pushOn ? 'On: reminders, scores and messages' : 'Game reminders, scores and messages'}</small></div>${pushOn ? '<span class="label">On</span>' : '<button class="btn btn-ghost btn-sm" onclick="enablePush()">Turn on</button>'}</div>` : ''}<div class="setrow"><div><strong>Blocked players</strong><small>${S.blocked.size ? [...S.blocked].map(u => esc(nameOf(u))).join(', ') : 'No one'}</small></div>${S.blocked.size ? '<button class="btn btn-ghost btn-sm" onclick="manageBlocked()">Manage</button>' : ''}</div><div class="setrow"><div><strong>Sign out</strong><small>You can sign back in any time</small></div><button class="btn btn-ghost btn-sm" onclick="doSignOut()">Sign out</button></div>`;
 }
 function openSettings() {
-  sheet(`<h2>Settings</h2><div style="margin-top:10px"><div class="setrow"><div><strong>Profile</strong><small>${esc(S.me.name)} · ${esc((S.me.sports || []).join(' · '))}</small></div><button class="btn btn-ghost btn-sm" onclick="editMe()">Edit</button></div><div class="setrow"><div><strong>App theme</strong><small>${esc((LOOKS.find(x => x.id === currentLook()) || LOOKS[0]).name)} · ${LOOKS.length} looks to pick from</small></div><button class="btn btn-ghost btn-sm" onclick="openThemes()">Change</button></div><div class="setrow"><div><strong>Your city</strong><small>${esc(myCity())}: the games, teams and rankings you see</small></div><button class="btn btn-ghost btn-sm" onclick="openCityPicker()">Change</button></div><div class="setrow"><div><strong>Invite friends</strong><small>Send a link to NextMatch</small></div><button class="btn btn-ghost btn-sm" onclick="share()">Share</button></div>${settingsRows()}</div><div class="actions"><button class="btn btn-primary" onclick="closeSheet()">Done</button></div>`);
+  sheet(`<h2>Settings</h2><div style="margin-top:10px"><div class="setrow"><div><strong>Profile</strong><small>${esc(S.me.name)} · ${esc((S.me.sports || []).join(' · '))}</small></div><button class="btn btn-ghost btn-sm" onclick="editMe()">Edit</button></div><div class="setrow"><div><strong>Account type</strong><small>${PLANS[roleOf()].name}${S.paywall ? (isPaid() ? ` · active until ${paidUntil().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}` : roleOf() === 'viewer' ? ' · free' : ' · not active yet') : ''}</small></div><button class="btn btn-ghost btn-sm" onclick="openPlans()">Plans</button></div><div class="setrow"><div><strong>Invite players</strong><small>${Math.min(S.me.invites || 0, INVITE_GOAL)} of ${INVITE_GOAL} · get 6 months free</small></div><button class="btn btn-ghost btn-sm" onclick="openInvite()">Invite</button></div>${isScout() ? `<div class="setrow"><div><strong>Watch list</strong><small>Players you’re scouting</small></div><button class="btn btn-ghost btn-sm" onclick="openWatchlist()">Open</button></div>` : ''}<div class="setrow"><div><strong>App theme</strong><small>${esc((LOOKS.find(x => x.id === currentLook()) || LOOKS[0]).name)} · ${LOOKS.length} looks to pick from</small></div><button class="btn btn-ghost btn-sm" onclick="openThemes()">Change</button></div><div class="setrow"><div><strong>Your city</strong><small>${esc(myCity())}: the games, teams and rankings you see</small></div><button class="btn btn-ghost btn-sm" onclick="openCityPicker()">Change</button></div>${settingsRows()}</div><div class="actions"><button class="btn btn-primary" onclick="closeSheet()">Done</button></div>`);
 }
 function manageBlocked() { ensureUsers([...S.blocked]); sheet(`<h2>Blocked players</h2>${[...S.blocked].map(u => `<div class="team-row">${avatar(nameOf(u), '', photoOf(u))}<div><strong>${esc(nameOf(u))}</strong></div><button class="btn btn-ghost btn-sm" onclick="unblock('${u}')">Unblock</button></div>`).join('') || '<p class="muted">No one.</p>'}<div class="actions"><button class="btn btn-ghost" onclick="closeSheet()">Done</button></div>`) }
 const POSITIONS = { Basketball: ['Point guard', 'Shooting guard', 'Small forward', 'Power forward', 'Center'], 'Flag football': ['Quarterback', 'Wide receiver', 'Running back', 'Center', 'Rusher', 'Linebacker', 'Cornerback', 'Safety'] };
@@ -2954,10 +3063,10 @@ function profilePage() {
   const h2h = S.myGames.filter(g => g.status === 'final' && sideOf(g) && sideOf(g, uid) && sideOf(g) !== sideOf(g, uid));
   const w = h2h.filter(g => g.final.winner === sideOf(g)).length, l = h2h.filter(g => g.final.winner && g.final.winner !== sideOf(g)).length, first = esc(p.name.split(' ')[0]);
   const h2hRow = `<div class="pf-row"><span class="pf-ic">${ic('swords')}</span><span>${h2h.length ? `You’re <b>${w}–${l}</b> against ${first}` : `You haven’t played ${first} yet`}</span></div>`;
-  const head = pfHeader({ ...p, id: uid }, false, `<button class="btn btn-primary btn-sm pf-main" onclick="postGame('${esc(p.name).replace(/'/g, '&#39;')}','','','${uid}')">${ic('swords')} Challenge</button>${friendBtn(uid)}<button class="btn btn-ghost btn-sm" aria-label="Message" onclick="openThread('${uid}')">${ic('msg')}<span class="pf-wide">Message</span></button><button class="btn btn-ghost btn-sm" aria-label="More options" onclick="moreMenu('user','${uid}','${uid}')">⋯</button>`);
+  const head = pfHeader({ ...p, id: uid }, false, `<button class="btn btn-primary btn-sm pf-main" onclick="postGame('${esc(p.name).replace(/'/g, '&#39;')}','','','${uid}')">${ic('swords')} Challenge</button>${friendBtn(uid)}${isScout() ? `<button class="btn btn-ghost btn-sm" onclick="toggleWatch('${uid}')">${WATCH.ids?.has(uid) ? '★ Watching' : '☆ Watch'}</button>` : ''}<button class="btn btn-ghost btn-sm" aria-label="Message" onclick="openThread('${uid}')">${ic('msg')}<span class="pf-wide">Message</span></button><button class="btn btn-ghost btn-sm" aria-label="More options" onclick="moreMenu('user','${uid}','${uid}')">⋯</button>`);
   const upcoming = `<div class="games">${games.map(gameRow).join('') || '<div class="empty">No upcoming games in your city.</div>'}</div>`;
   let body;
-  if (tab === 'about') body = pfDetails({ ...p, id: uid }, false, h2hRow) + pfStats(p);
+  if (tab === 'about') { body = pfDetails({ ...p, id: uid }, false, h2hRow) + pfStats(p) + '<div id="scout-rep"></div>'; setTimeout(() => scoutReport(uid), 0) }
   else if (tab === 'games') body = `<div class="sec"><h2>Upcoming</h2></div>${upcoming}<div class="sec"><h2>Head to head</h2></div><section class="card">${h2h.map(resultRow).join('') || `<p class="muted" style="font-size:13px">No confirmed games against ${first} yet.</p>`}</section>`;
   else if (tab === 'teams') body = pfTeamList(pfTeams({ id: uid }, false), false);
   else body = pfDetails({ ...p, id: uid }, false, h2hRow) + `<div class="sec"><h2>Posts</h2></div>${theirs.map(postCard).join('') || '<div class="empty">No posts yet.</div>'}`;
@@ -2977,7 +3086,7 @@ const pinnedChats = () => S.me?.pinnedChats || [], mutedChats = () => S.me?.mute
 const chatShown = c => !(hiddenChats()[c.id] && toDate(c.updatedAt).getTime() <= hiddenChats()[c.id]);
 const isOnline = u => { const t = (u === S.uid ? S.me : S.users[u])?.lastActive; return !!t && Date.now() - toDate(t).getTime() < 150000 };
 const activeText = u => { const t = S.users[u]?.lastActive; if (!t) return ''; return isOnline(u) ? 'Active now' : 'Active ' + ago(toDate(t)) + ' ago' };
-const isRequest = c => { const x = otherOf(c); return !S.following.has(x) && !S.myTeams.some(t => t.members.includes(x)) && c.lastUid !== S.uid && !pinnedChats().includes(c.id) };
+const isRequest = c => { const x = otherOf(c); return S.users[x]?.role !== 'scout' && !S.following.has(x) && !S.myTeams.some(t => t.members.includes(x)) && c.lastUid !== S.uid && !pinnedChats().includes(c.id) };
 const captainTeams = () => S.myTeams.filter(t => t.captainUid === S.uid);
 const tinUnread = c => c.lastUid && c.lastUid !== S.uid && toDate(c.updatedAt) > new Date(ls.get('seen_' + c.id, 0));
 // One chat row. kind: 'dm' (a player) or 'tin' (a chat between a player and a team).
@@ -3123,6 +3232,7 @@ async function sendChat(m, lastText) {
   return addDoc(collection(db, ...sp.path), { ...m, name: myName() });
 }
 async function sendMedia(f) {
+  if (needPlan('message')) return;
   const c = S.chat; if (!c || !f) return;
   const isVideo = (f.type || '').startsWith('video/');
   if (isVideo && (c.kind !== 'dm' || !FEATURES.uploads)) return toast(c.kind !== 'dm' ? 'Group and team chats take photos. Send videos in a one-to-one chat or a post.' : 'Videos need video storage turned on. Photos work now.');
@@ -3154,6 +3264,7 @@ function startPresence() {
 }
 document.addEventListener('submit', async e => {
   if (e.target.id === 'mc') {
+    if (needPlan('message')) { e.preventDefault(); return }
     e.preventDefault(); const input = $('#mci'), text = input.value.trim() || '👍'; if (!S.chat) return; e.target.classList.remove('typing');
     input.value = '';
     try { await sendChat({ uid: S.uid, text, at: serverTimestamp() }, text.slice(0, 120)) }
@@ -3257,4 +3368,4 @@ $('#citybtn').onclick = () => openCityPicker();
 let wide = window.innerWidth >= 960; window.addEventListener('resize', () => { if (wide !== (window.innerWidth >= 960)) { wide = !wide; render() } });
 
 // Inline onclick handlers in the templates call these.
-Object.assign(window, { addFriend, declineFriend, unfriend, openFriends, openThemes, applyLook, toggleReplies, closeReelComments, replyTo, voteComment, challengeFrom, makeResultCard, CARD_THEMES, vidSound, shareFromSB, shareGame, openEditor, confirmPlace, practiceSetup, practicePick, practiceStart, toggleInboxWho, switchInbox, openChat, messageTeam, sendMedia, openQuickChallenge, openCamera, changePhoto, removePhoto, setBracket, pickWinner, togglePaid, togglePrizePaid, mapFilter, openPlace, addPlace, placeMenu, photoMenu, deletePhoto, deletePlace, pfTab, closeCreate, openSettings, openCityPicker, openSearch, closeSearch, pickPlayer, pickTeam, pickPlace, pickRecent, removeRecent, clearRecents, SEARCH, acceptChallenge, declineChallenge, createLeague, openLeague, enterLeague, approveEntry, declineEntry, shareLeague, addKid, approveKid, removeKid, go, render, S, routeTo, setCity, pickScorer, cancelPick, openCreate, openGame, joinGame, leaveGame, cancelGame, postGame, respond, newPost, doWorkout, like, deletePost, share, openComments, delComment, follow, openReels, closeOverlay, editMe, doSignOut, openProfile, openThread, startGame, clockToggle, addPts, undoPts, nextPer, finish, closeSB, reopenSB, submitFromSB, closeSheet, interest, createTeam, openTeam, requestJoin, cancelRequest, approve, decline, removeMember, leaveTeam, renameTeam, shareTeam, openNotifs, clearNotifs, enablePush, moreMenu, reportSheet, blockSheet, unblock, manageBlocked });
+Object.assign(window, { openPlans, subscribe, setRole, openInvite, shareInvite, toggleWatch, openWatchlist, addFriend, declineFriend, unfriend, openFriends, openThemes, applyLook, toggleReplies, closeReelComments, replyTo, voteComment, challengeFrom, makeResultCard, CARD_THEMES, vidSound, shareFromSB, shareGame, openEditor, confirmPlace, practiceSetup, practicePick, practiceStart, toggleInboxWho, switchInbox, openChat, messageTeam, sendMedia, openQuickChallenge, openCamera, changePhoto, removePhoto, setBracket, pickWinner, togglePaid, togglePrizePaid, mapFilter, openPlace, addPlace, placeMenu, photoMenu, deletePhoto, deletePlace, pfTab, closeCreate, openSettings, openCityPicker, openSearch, closeSearch, pickPlayer, pickTeam, pickPlace, pickRecent, removeRecent, clearRecents, SEARCH, acceptChallenge, declineChallenge, createLeague, openLeague, enterLeague, approveEntry, declineEntry, shareLeague, addKid, approveKid, removeKid, go, render, S, routeTo, setCity, pickScorer, cancelPick, openCreate, openGame, joinGame, leaveGame, cancelGame, postGame, respond, newPost, doWorkout, like, deletePost, share, openComments, delComment, follow, openReels, closeOverlay, editMe, doSignOut, openProfile, openThread, startGame, clockToggle, addPts, undoPts, nextPer, finish, closeSB, reopenSB, submitFromSB, closeSheet, interest, createTeam, openTeam, requestJoin, cancelRequest, approve, decline, removeMember, leaveTeam, renameTeam, shareTeam, openNotifs, clearNotifs, enablePush, moreMenu, reportSheet, blockSheet, unblock, manageBlocked });

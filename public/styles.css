@@ -1233,3 +1233,25 @@ th{white-space:nowrap}
 .onb .ob .ob-input,.onb .ob select.ob-input{background:#fff;color:#0b2a3f;border:0;box-shadow:none}
 .onb .ob .ob-input::placeholder{color:#7b92a3}
 .ob-next{box-shadow:0 10px 24px #0003}
+
+/* ───────── Account types, plans, invites, scouting ───────── */
+.ob-roles{display:grid;gap:10px}
+.ob-role{display:flex;align-items:center;gap:12px;text-align:left;padding:16px 18px;border-radius:18px;background:#ffffff1f;border:2px solid #ffffff40;color:#fff}
+.ob-role b{display:block;font:800 18px var(--body)}.ob-role small{display:block;font-size:13px;color:#ffffffbf;line-height:1.35;margin-top:2px}
+.ob-role em{margin-left:auto;font:800 17px var(--body);font-style:normal;white-space:nowrap;text-align:right}.ob-role em small{display:inline;font-weight:600}
+.ob-role.on{background:#fff;color:#0b2a3f;border-color:#fff}.ob-role.on small{color:#4b677c}
+.ob-code{text-transform:uppercase;letter-spacing:.2em;font-weight:800}
+.plan-card{margin-top:14px;padding:16px;border-radius:18px;border:1.5px solid var(--line);background:var(--surface)}
+.plan-card.best{border-color:var(--brand);box-shadow:0 0 0 3px color-mix(in srgb,var(--brand) 18%,transparent)}
+.plan-top{display:flex;justify-content:space-between;align-items:baseline;gap:10px}.plan-top b{font:800 18px var(--body)}.plan-top span{color:var(--muted);font-size:14px}.plan-top strong{font:800 20px var(--body);color:var(--ink)}
+.plan-card ul{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:6px;font-size:14px}
+.plan-card .link{margin-top:10px;display:inline-block}
+.plan-free{margin-top:16px;padding:14px 16px;border-radius:16px;background:color-mix(in srgb,var(--gold) 14%,var(--surface))}
+.plan-free b{font-size:15px}.plan-free p{font-size:13px;color:var(--muted);margin:4px 0 10px}
+.inv-code{margin:18px 0 14px;text-align:center;font:900 44px var(--display);letter-spacing:.18em;padding:14px;border-radius:18px;background:var(--surface-2);border:2px dashed var(--line)}
+.inv-prog{margin-bottom:16px}.inv-prog p{font-size:14px;margin:8px 0 0;text-align:center}
+.scout-lock{display:flex;align-items:center;gap:12px;padding:14px 16px;border-radius:16px;border:1.5px dashed var(--line);margin-top:14px}
+.scout-lock>svg{width:24px;height:24px;color:var(--gold);flex:none}.scout-lock b{display:block;font-size:14px}.scout-lock small{font-size:12px;color:var(--muted)}.scout-lock .btn{margin-left:auto;flex:none}
+.form-row{display:flex;gap:6px;margin-top:6px}.form-row i{width:26px;height:26px;border-radius:7px;display:grid;place-items:center;font:800 12px var(--body);font-style:normal;color:#fff;background:#94a3b8}.form-row i.w{background:#16a34a}.form-row i.l{background:#dc2626}
+.sr-row{display:grid;grid-template-columns:60px minmax(0,1fr) auto;gap:10px;width:100%;text-align:left;padding:10px 0;border-top:1px solid var(--line);font-size:14px}.sr-row:first-of-type{margin-top:12px}
+.sr-row b.w{color:#16a34a}.sr-row b.l{color:#dc2626}

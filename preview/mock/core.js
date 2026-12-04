@@ -424,7 +424,11 @@ function seed() {
   // Who's on the app right now (green dots).
   ['marcus', 'tyler', 'riley'].forEach(u => put('users/' + u, { ...get('users/' + u), lastActive: ts(now - 30e3) }));
   put('users/devin', { ...get('users/devin'), lastActive: ts(now - 25 * 60e3) });
-  put('users/you', { ...get('users/you'), pinnedChats: ['marcus_you'] });
+  put('users/you', { ...get('users/you'), pinnedChats: ['marcus_you'], role: 'player', paidUntil: ts(now + 120 * D), invites: 3 });
+  // The paywall switch is on in the preview so the locks show (switch to Viewer in Settings to see them).
+  put('config/app', { paywall: true });
+  put('inviteCodes/JORD24', { uid: 'you', at: ts(now - 20 * D) });
+  put('users/scout1', { name: 'Coach Reyes', city: 'Austin, TX', sports: [], role: 'scout', rp: 0, wins: 0, losses: 0, adult: true, createdAt: ts(now - 30 * D) });
   // A player messaged your team (Eastside Buckets, you're captain) and you messaged another team.
   const tin = (teamId, teamName, uid, name, msgs) => { const cid = teamId + '_' + uid; msgs.forEach(([from, fromName, text, ago], i) => put(`teamInbox/${cid}/messages/m${i}`, { uid: from, name: fromName, text, at: ts(now - ago) })); const last = msgs[msgs.length - 1]; put('teamInbox/' + cid, { teamId, uid, teamName, name, last: last[2], lastUid: last[0], updatedAt: ts(now - last[3]) }) };
   tin('eastside', 'Eastside Buckets', 'sam', 'Sam Patel', [['sam', 'Sam Patel', 'Is Eastside looking for a 4th for the Shootout?', 3 * H]]);

@@ -290,4 +290,29 @@ async function onLeagueCreated(lid, l) {
   await notify(to, { type: 'tournament', title: `New tournament near you: ${l.name}`, body: `${l.sport} · ${l.format}${l.entryFee > 0 ? ` · $${l.entryFee} entry` : ' · free to enter'}. Tap to see it.`, link: `league/${lid}` });
 }
 
-module.exports = { onFollowCreated, onPostCreated, onPostUpdated, onComment, onLeagueCreated, syncLeaguePlayers, onTeamUpdated, onLeagueMessage, onTeamInboxMessage, onGameCreated, onLeagueEntry, onLeagueUpdated, onKidAdded, WIN_POINTS, earnedFor, splitResult, seasonKey, awardResult, onGameUpdated, onDirectMessage, onTeamMessage, onTeamRequest, onReport, sendReminders, notify };
+// ───────── Invites ─────────
+// A new player who signed up with someone's invite code counts toward that person's 10. At 10 players,
+// the inviter gets 6 months of their plan free (added on top of any time they already have). Once only.
+const INVITE_GOAL = 10, INVITE_FREE_DAYS = 182;
+async function onUserCreated(uid, u) {
+  const code = String(u.invitedBy || '');
+  if (!/^[A-Z0-9]{6}$/.test(code)) return;
+  const c = (await db().doc(`inviteCodes/${code}`).get()).data(); if (!c || c.uid === uid) return;
+  const inviter = c.uid, ref = db().doc(`users/${inviter}`);
+  await db().doc(`users/${inviter}/invited/${uid}`).set({ name: u.name || '', role: u.role || 'player', at: FieldValue.serverTimestamp() });
+  const players = (await db().collection(`users/${inviter}/invited`).get()).docs.filter(d => (d.data().role || 'player') === 'player').length;
+  let rewarded = false;
+  await db().runTransaction(async tx => {
+    const snap = await tx.get(ref), me = snap.data(); if (!me) return;
+    const upd = { invites: players };
+    if (players >= INVITE_GOAL && !me.inviteRewarded) {
+      const base = Math.max(Date.now(), me.paidUntil ? me.paidUntil.toMillis() : 0);
+      Object.assign(upd, { inviteRewarded: true, paidUntil: Timestamp.fromMillis(base + INVITE_FREE_DAYS * 864e5), paidSource: 'invite' }); rewarded = true;
+    }
+    tx.update(ref, upd);
+  });
+  if (rewarded) return notify([inviter], { type: 'friend', title: 'You unlocked 6 months free!', body: `${INVITE_GOAL} players joined with your invite code. Enjoy NextMatch on us.`, link: 'notifications' });
+  if ((u.role || 'player') === 'player') return notify([inviter], { type: 'friend', title: `${u.name || 'A player'} joined with your invite`, body: `${Math.min(players, INVITE_GOAL)} of ${INVITE_GOAL} players. Get to ${INVITE_GOAL} for 6 months free.`, link: 'notifications', item: `profile/${uid}` });
+}
+
+module.exports = { onUserCreated, INVITE_GOAL, onFollowCreated, onPostCreated, onPostUpdated, onComment, onLeagueCreated, syncLeaguePlayers, onTeamUpdated, onLeagueMessage, onTeamInboxMessage, onGameCreated, onLeagueEntry, onLeagueUpdated, onKidAdded, WIN_POINTS, earnedFor, splitResult, seasonKey, awardResult, onGameUpdated, onDirectMessage, onTeamMessage, onTeamRequest, onReport, sendReminders, notify };

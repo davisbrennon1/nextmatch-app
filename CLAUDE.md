@@ -63,10 +63,19 @@ between a player and a team `teamInbox/{teamId}_{uid}` (the captain answers as t
 the name ▾ menu). Pin / mute / delete are `pinnedChats`, `mutedChats`, `hiddenChats` on the user's
 document; green dots use `lastActive` (updated every minute while the app is open).
 
+## Account types, plans and invites
+
+Players ($3.49/week), scouts ($10.99/month) and viewers (free) pick their type at sign-up (`role` on the
+user). The paywall is off until the owner creates `config/app` with `{ paywall: true }` in Firestore; then
+playing needs an active player plan and messaging a player or scout plan (`canPlay`/`canMessage` in
+firestore.rules and app.js). `paidUntil` is only set by the server or the owner (App Store payments are
+not connected yet; they need the native App Store app). Invite codes live in `inviteCodes/{code}`; the
+server (`onUserCreated`) counts players who joined with a code and gives 6 months free at 10.
+
 ## Checks before saving to GitHub
 
 - `node --check public/app.js`
-- `npm test` runs 274 security-rule checks and 60 server-code checks (needs Java and
+- `npm test` runs 291 security-rule checks and 63 server-code checks (needs Java and
   `npm install` in the root and in `functions/`). GitHub Actions runs the same on every push.
 - Pushing to `main` publishes the live site once the owner has finished the README's
   "Automatic publishing" setup. Server code is published by hand: `firebase deploy --only functions`.

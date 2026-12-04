@@ -343,5 +343,33 @@ await t('parent sees their kid’s youth stats', assertSucceeds(getDocs(query(co
 await t('strangers cannot see youth stats', assertFails(getDocs(collection(B, 'leagues/LY/stats'))));
 await t('strangers cannot read one kid’s stats', assertFails(getDoc(doc(B, 'leagues/LY/stats/kid_k1'))));
 
+// ── Roles, paid plans and invite codes ──
+await t('sign up as a scout with an invite code', assertSucceeds(setDoc(doc(as('scot'), 'users/scot'), { ...user('Scot'), role: 'scout', invitedBy: 'ABC123' })));
+await t('made-up role refused', assertFails(setDoc(doc(as('rolo'), 'users/rolo'), { ...user('Rolo'), role: 'admin' })));
+await t('nobody can give themselves a paid plan', assertFails(updateDoc(doc(as('scot'), 'users/scot'), { paidUntil: Timestamp.fromMillis(Date.now() + 9e9) })));
+await t('switch role to viewer', assertSucceeds(updateDoc(doc(as('scot'), 'users/scot'), { role: 'viewer' })));
+await updateDoc(doc(as('scot'), 'users/scot'), { role: 'scout' });
+await t('claim an invite code', assertSucceeds(setDoc(doc(as('scot'), 'inviteCodes/SCOT01'), { uid: 'scot', at: serverTimestamp() })));
+await t('cannot take someone else’s code', assertFails(setDoc(doc(A, 'inviteCodes/SCOT01'), { uid: 'alice', at: serverTimestamp() })));
+await t('code must be 6 letters or numbers', assertFails(setDoc(doc(A, 'inviteCodes/abc'), { uid: 'alice', at: serverTimestamp() })));
+await t('scout keeps a private watch list', assertSucceeds(setDoc(doc(as('scot'), 'users/scot/watchlist/alice'), { at: serverTimestamp() })));
+await t('others cannot read a scout’s watch list', assertFails(getDoc(doc(A, 'users/scot/watchlist/alice'))));
+// Paywall switched on.
+await admin(db => setDoc(doc(db, 'config/app'), { paywall: true }));
+await setDoc(doc(as('vic'), 'users/vic'), { ...user('Vic'), role: 'viewer' });
+await setDoc(doc(as('fran'), 'users/fran'), user('Fran'));
+await admin(db => setDoc(doc(db, 'users/paul'), { ...user('Paul'), role: 'player', paidUntil: Timestamp.fromMillis(Date.now() + 864e5) }));
+await admin(db => updateDoc(doc(db, 'users/scot'), { paidUntil: Timestamp.fromMillis(Date.now() + 864e5) }));
+const pgame = host => ({ hostUid: host, hostName: host, sport: 'Basketball', format: '1v1', need: 'Open challenge', venue: 'Pease Park', city: 'Austin', when: Timestamp.fromMillis(Date.now() + 864e5), home: [host], away: [], players: [host], status: 'open', createdAt: serverTimestamp() });
+await t('paywall: paid player posts a game', assertSucceeds(setDoc(doc(as('paul'), 'games/pw1'), pgame('paul'))));
+await t('paywall: unpaid player cannot post a game', assertFails(setDoc(doc(as('fran'), 'games/pw2'), pgame('fran'))));
+await t('paywall: viewer cannot post a game', assertFails(setDoc(doc(as('vic'), 'games/pw3'), pgame('vic'))));
+await t('paywall: unpaid player cannot join a game', assertFails(updateDoc(doc(as('fran'), 'games/pw1'), { away: ['fran'], players: ['paul', 'fran'] })));
+await t('paywall: viewer can still read games', assertSucceeds(getDoc(doc(as('vic'), 'games/pw1'))));
+await t('paywall: paid scout cannot play', assertFails(setDoc(doc(as('scot'), 'games/pw4'), pgame('scot'))));
+await t('paywall: paid scout can message any player', assertSucceeds(setDoc(doc(as('scot'), 'conversations/paul_scot'), { members: ['paul', 'scot'], names: { paul: 'Paul', scot: 'Scot' }, last: 'Hi', lastUid: 'scot', updatedAt: serverTimestamp() })));
+await t('paywall: viewer cannot message', assertFails(setDoc(doc(as('vic'), 'conversations/paul_vic'), { members: ['paul', 'vic'], names: { paul: 'Paul', vic: 'Vic' }, last: 'Hi', lastUid: 'vic', updatedAt: serverTimestamp() })));
+await admin(db => setDoc(doc(db, 'config/app'), { paywall: false }));
+
 console.log(`\n${pass} passed, ${failN} failed`);
 await env.cleanup(); process.exit(failN ? 1 : 0);

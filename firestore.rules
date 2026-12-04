@@ -20,6 +20,15 @@ service cloud.firestore {
     function toggledSelf(field) { return added(field).union(removed(field)) == [me()].toSet(); }
     function teamDoc(tid) { return get(/databases/$(database)/documents/teams/$(tid)).data; }
     function inTeam(tid) { return tid == null || me() in teamDoc(tid).members; }
+    // Paid plans. The paywall is off until the owner sets config/app { paywall: true } (once App Store
+    // payments are connected). When it's on, playing (games, teams, posts, comments, likes, courts) needs an
+    // active player plan, and messaging needs an active player or scout plan. paidUntil is only ever set by
+    // the server (App Store purchase, invite reward) or by the owner in the Firebase console.
+    function paywallOn() { return exists(/databases/$(database)/documents/config/app) && get(/databases/$(database)/documents/config/app).data.get('paywall', false) == true; }
+    function myDoc() { return get(/databases/$(database)/documents/users/$(me())).data; }
+    function paidNow() { return myDoc().get('paidUntil', null) is timestamp && myDoc().paidUntil > request.time; }
+    function canPlay() { return !paywallOn() || (myDoc().get('role', 'player') == 'player' && paidNow()); }
+    function canMessage() { return !paywallOn() || (myDoc().get('role', 'player') in ['player', 'scout'] && paidNow()); }
     function blockedBy(uid) { return exists(/databases/$(database)/documents/users/$(uid)/blocked/$(me())); }
     function sports() { return ['Basketball', 'Flag football', 'Football']; }
     function formats() { return ['1v1', '2v2', '3v3', '4v4', '5v5', '6v6', '7v7', '8v8', '9v9', '11v11']; }
@@ -52,11 +61,22 @@ service cloud.firestore {
       allow read: if signedIn();
     }
 
+    // App settings (the paywall switch). Only the owner changes it, in the Firebase console.
+    match /config/{id} { allow read: if signedIn(); }
+    // Invite codes: each player claims one unique 6-letter code (the document id). Never changed or reused.
+    match /inviteCodes/{code} {
+      allow read: if signedIn();
+      allow create: if signedIn() && code.matches('[A-Z0-9]{6}') && data().keys().hasOnly(['uid', 'at']) && data().uid == me()
+        && !exists(/databases/$(database)/documents/inviteCodes/$(code));
+    }
+
     // ───────── Players ─────────
     match /users/{uid} {
       allow read: if signedIn();
       allow create: if isMe(uid)
-        && data().keys().hasOnly(['name', 'city', 'sports', 'school', 'rp', 'wins', 'losses', 'adult', 'createdAt'])
+        && data().keys().hasOnly(['name', 'city', 'sports', 'school', 'rp', 'wins', 'losses', 'adult', 'createdAt', 'role', 'invitedBy'])
+        && data().get('role', 'player') in ['player', 'scout', 'viewer']
+        && (!('invitedBy' in data()) || data().invitedBy.matches('[A-Z0-9]{6}'))
         && str(data().name, 2, 40)
         && str(data().city, 2, 40)
         && data().sports is list && data().sports.size() <= 2
@@ -64,7 +84,8 @@ service cloud.firestore {
         && data().adult == true
         && schoolOk();
       allow update: if isMe(uid)
-        && changedOnly(['name', 'city', 'sports', 'school', 'tournamentInterest', 'photo', 'bio', 'schoolName', 'position', 'heightIn', 'weightLb', 'pinnedChats', 'mutedChats', 'hiddenChats', 'lastActive', 'showSchool'])
+        && changedOnly(['name', 'city', 'sports', 'school', 'tournamentInterest', 'photo', 'bio', 'schoolName', 'position', 'heightIn', 'weightLb', 'pinnedChats', 'mutedChats', 'hiddenChats', 'lastActive', 'showSchool', 'role'])
+        && data().get('role', 'player') in ['player', 'scout', 'viewer']
         && (!('showSchool' in data()) || data().showSchool is bool)
         // "On the app now": only ever the current time.
         && (!data().diff(resource.data).affectedKeys().hasAny(['lastActive']) || data().lastActive == request.time)
@@ -82,6 +103,13 @@ service cloud.firestore {
           && data().keys().hasOnly(['at', 'to', 'from'])
           && data().get('to', other) == other && data().get('from', uid) == uid;
         allow delete: if isMe(uid) || other == me();
+      }
+      // Players who signed up with your invite code (written by the server).
+      match /invited/{other} { allow read: if isMe(uid); }
+      // A scout's private list of players they're tracking.
+      match /watchlist/{other} {
+        allow read, delete: if isMe(uid);
+        allow create: if isMe(uid) && other != uid && data().keys().hasOnly(['at']);
       }
       match /blocked/{other} {
         allow read, delete: if isMe(uid);
@@ -113,7 +141,7 @@ service cloud.firestore {
     match /teams/{tid} {
       function captain() { return resource.data.captainUid == me(); }
       allow read: if signedIn();
-      allow create: if signedIn()
+      allow create: if canPlay() && signedIn()
         && data().keys().hasOnly(['name', 'sport', 'city', 'captainUid', 'members', 'rp', 'wins', 'losses', 'createdAt', 'youth', 'ageGroup'])
         && data().captainUid == me() && data().members == [me()]
         && str(data().name, 2, 40) && str(data().city, 2, 40) && data().sport in sports()
@@ -121,7 +149,7 @@ service cloud.firestore {
         && (data().get('youth', false) == false || (data().youth == true && data().ageGroup in ageGroups()))
         && (data().sport != 'Football' || data().get('youth', false) == true)
         && data().rp == 0 && data().wins == 0 && data().losses == 0;
-      allow update: if signedIn() && (
+      allow update: if canPlay() && signedIn() && (
         // Captain: rename, add someone who asked to join, or remove one member.
         (captain()
           && changedOnly(['name', 'members', 'lastChange'])
@@ -139,12 +167,12 @@ service cloud.firestore {
 
       match /requests/{uid} {
         allow read: if isMe(uid) || teamDoc(tid).captainUid == me();
-        allow create: if isMe(uid) && !(uid in teamDoc(tid).members) && data().keys().hasOnly(['name', 'at']) && str(data().name, 1, 40);
+        allow create: if canPlay() && isMe(uid) && !(uid in teamDoc(tid).members) && data().keys().hasOnly(['name', 'at']) && str(data().name, 1, 40);
         allow delete: if isMe(uid) || teamDoc(tid).captainUid == me();
       }
       match /messages/{mid} {
         allow read: if signedIn() && me() in teamDoc(tid).members;
-        allow create: if signedIn() && me() in teamDoc(tid).members
+        allow create: if canPlay() && signedIn() && me() in teamDoc(tid).members
           && data().keys().hasOnly(['uid', 'name', 'text', 'at', 'image'])
           && data().uid == me() && str(data().name, 1, 40) && chatBodyOk();
       }
@@ -152,11 +180,11 @@ service cloud.firestore {
       // Only the team's coaches and the kid's own parent can see them.
       match /kids/{kidId} {
         allow read: if signedIn() && (me() in teamDoc(tid).members || resource.data.parentUid == me());
-        allow create: if signedIn() && teamDoc(tid).get('youth', false) == true
+        allow create: if canPlay() && signedIn() && teamDoc(tid).get('youth', false) == true
           && data().keys().hasOnly(['name', 'jersey', 'parentUid', 'parentName', 'status', 'at'])
           && data().parentUid == me() && data().status == 'pending'
           && str(data().name, 2, 30) && str(data().jersey, 0, 3) && str(data().parentName, 1, 40);
-        allow update: if signedIn() && me() in teamDoc(tid).members
+        allow update: if canPlay() && signedIn() && me() in teamDoc(tid).members
           && changedOnly(['status', 'jersey']) && data().status in ['approved', 'pending'] && str(data().jersey, 0, 3);
         allow delete: if signedIn() && (resource.data.parentUid == me() || me() in teamDoc(tid).members);
       }
@@ -183,7 +211,7 @@ service cloud.firestore {
           && data().teamIds.size() <= data().get('maxTeams', 64);
       }
       allow read: if signedIn();
-      allow create: if signedIn()
+      allow create: if canPlay() && signedIn()
         && data().keys().hasOnly(['type', 'division', 'sport', 'format', 'ageGroup', 'name', 'description', 'city', 'start', 'end', 'organizerUid', 'organizerName', 'teamIds', 'teamNames', 'staff', 'entryFee', 'prize', 'maxTeams', 'createdAt'])
         && feesOk()
         && data().type in ['season', 'tournament'] && data().division in ['adult', 'youth']
@@ -216,13 +244,13 @@ service cloud.firestore {
       match /messages/{mid} {
         function inLeague() { return signedIn() && (me() in leagueDoc(lid).staff || me() in leagueDoc(lid).get('players', [])); }
         allow read: if inLeague();
-        allow create: if inLeague()
+        allow create: if canPlay() && inLeague()
           && data().keys().hasOnly(['uid', 'name', 'text', 'at', 'image'])
           && data().uid == me() && str(data().name, 1, 40) && chatBodyOk() && data().at == request.time;
       }
       match /entries/{teamId} {
         allow read: if signedIn() && (leagueDoc(lid).organizerUid == me() || teamDoc(teamId).captainUid == me());
-        allow create: if signedIn() && teamDoc(teamId).captainUid == me()
+        allow create: if canPlay() && signedIn() && teamDoc(teamId).captainUid == me()
           && data().keys().hasOnly(['teamName', 'captainUid', 'captainName', 'at'])
           && data().captainUid == me() && str(data().teamName, 1, 40) && str(data().captainName, 1, 40)
           && teamDoc(teamId).sport == leagueDoc(lid).sport
@@ -247,7 +275,7 @@ service cloud.firestore {
       function otherSide(side) { return side == 'home' ? 'away' : 'home'; }
 
       allow read: if signedIn();
-      allow create: if signedIn()
+      allow create: if canPlay() && signedIn()
         && data().keys().hasOnly(['hostUid', 'hostName', 'sport', 'format', 'need', 'venue', 'venueLat', 'venueLng', 'city', 'when', 'home', 'away', 'players', 'status', 'homeTeamId', 'homeTeamName', 'awayTeamId', 'awayTeamName', 'leagueId', 'leagueName', 'challengedUid', 'placeId', 'mode', 'createdAt'])
         && (!('placeId' in data()) || str(data().placeId, 1, 40))
         // The game mode (rules both sides agree to), picked from the list in the app.
@@ -275,7 +303,7 @@ service cloud.firestore {
         && inTeam(data().get('homeTeamId', null))
         && (data().get('awayTeamId', null) == null || exists(/databases/$(database)/documents/teams/$(data().awayTeamId)));
 
-      allow update: if signedIn() && (
+      allow update: if canPlay() && signedIn() && (
         // Join one side (if that side is a team, only its members), or leave.
         (resource.data.status == 'open'
           && changedOnly(['home', 'away', 'players'])
@@ -330,19 +358,19 @@ service cloud.firestore {
     match /teamInbox/{cid} {
       function party(d) { return signedIn() && (d.uid == me() || teamDoc(d.teamId).captainUid == me()); }
       allow read: if party(resource.data);
-      allow create: if party(data())
+      allow create: if canMessage() && party(data())
         && data().keys().hasOnly(['teamId', 'uid', 'teamName', 'name', 'last', 'lastUid', 'updatedAt'])
         && cid == data().teamId + '_' + data().uid
         && exists(/databases/$(database)/documents/teams/$(data().teamId))
         && str(data().teamName, 1, 40) && str(data().name, 1, 40)
         && data().lastUid == me() && str(data().last, 1, 120);
-      allow update: if party(resource.data)
+      allow update: if canMessage() && party(resource.data)
         && changedOnly(['last', 'lastUid', 'updatedAt', 'teamName', 'name'])
         && data().lastUid == me() && str(data().last, 1, 120);
       match /messages/{mid} {
         function inChat() { return party(get(/databases/$(database)/documents/teamInbox/$(cid)).data); }
         allow read: if inChat();
-        allow create: if inChat()
+        allow create: if canMessage() && inChat()
           && data().keys().hasOnly(['uid', 'name', 'text', 'at', 'image'])
           && data().uid == me() && str(data().name, 1, 40) && chatBodyOk();
       }
@@ -378,12 +406,12 @@ service cloud.firestore {
           && (!('thumb' in data()) || (data().thumb is string && data().thumb.size() < 60000 && data().thumb.matches('data:image/jpeg;base64,[A-Za-z0-9+/=]+')));
       }
       allow read: if signedIn();
-      allow create: if signedIn()
+      allow create: if canPlay() && signedIn()
         && data().keys().hasOnly(['name', 'kind', 'sports', 'access', 'cost', 'price', 'priceUnit', 'address', 'notes', 'city', 'lat', 'lng', 'thumb', 'addedBy', 'addedByName', 'createdAt'])
         && placeOk() && str(data().city, 2, 40)
         && data().addedBy == me() && str(data().addedByName, 1, 40)
         && data().createdAt == request.time;
-      allow update: if signedIn() && (
+      allow update: if canPlay() && signedIn() && (
         (resource.data.addedBy == me()
           && changedOnly(['name', 'kind', 'sports', 'access', 'cost', 'price', 'priceUnit', 'address', 'notes', 'lat', 'lng', 'thumb'])
           && placeOk())
@@ -394,7 +422,7 @@ service cloud.firestore {
       // Pictures of the court or field: anyone can add; the person who added it (or the place's owner) can remove it.
       match /photos/{ph} {
         allow read: if signedIn();
-        allow create: if signedIn()
+        allow create: if canPlay() && signedIn()
           && data().keys().hasOnly(['uid', 'name', 'data', 'at'])
           && data().uid == me() && str(data().name, 1, 40)
           && data().data is string && data().data.size() < 450000
@@ -407,7 +435,7 @@ service cloud.firestore {
     // ───────── Feed ─────────
     match /posts/{pid} {
       allow read: if signedIn();
-      allow create: if signedIn()
+      allow create: if canPlay() && signedIn()
         && data().keys().hasOnly(['uid', 'name', 'city', 'kind', 'caption', 'sport', 'art', 'mediaUrl', 'mediaType', 'likedBy', 'tags', 'createdAt'])
         // Friends tagged in the post (up to 10 players).
         && (!('tags' in data()) || (data().tags is list && data().tags.size() <= 10))
@@ -422,14 +450,14 @@ service cloud.firestore {
         && str(data().caption, 1, 1000)
         && data().likedBy == [];
       // Likes: anyone can add or remove only their own like.
-      allow update: if signedIn() && changedOnly(['likedBy']) && toggledSelf('likedBy');
+      allow update: if canPlay() && signedIn() && changedOnly(['likedBy']) && toggledSelf('likedBy');
       allow delete: if signedIn() && resource.data.uid == me();
 
       match /comments/{cid} {
         allow read: if signedIn();
         // A comment or a reply (parentId = the comment it answers), with words, a photo, or both.
         // Thumbs up / down (up, down) start empty; anyone can add or take back only their own.
-        allow create: if signedIn()
+        allow create: if canPlay() && signedIn()
           && data().keys().hasOnly(['uid', 'name', 'text', 'at', 'parentId', 'image', 'up', 'down'])
           && data().uid == me()
           && str(data().name, 1, 40)
@@ -439,7 +467,7 @@ service cloud.firestore {
           && (!('image' in data()) || (data().image is string && data().image.size() < 300000 && data().image.matches('data:image/jpeg;base64,[A-Za-z0-9+/=]+')))
           && data().get('up', []) == [] && data().get('down', []) == []
           && !blockedBy(get(/databases/$(database)/documents/posts/$(pid)).data.uid);
-        allow update: if signedIn()
+        allow update: if canPlay() && signedIn()
           && changedOnly(['up', 'down'])
           && (same('up') || toggledSelf('up')) && (same('down') || toggledSelf('down'))
           && data().get('up', []).size() <= 10000 && data().get('down', []).size() <= 10000;
@@ -455,14 +483,14 @@ service cloud.firestore {
       function inConvo() { return signedIn() && members().size() == 2 && members()[0] != members()[1] && me() in members(); }
 
       allow read: if signedIn() && me() in resource.data.members;
-      allow create, update: if inConvo() && !blockedBy(other())
+      allow create, update: if canMessage() && inConvo() && !blockedBy(other())
         && data().members == members()
         && data().lastUid == me()
         && str(data().last, 1, 120);
 
       match /messages/{mid} {
         allow read: if inConvo();
-        allow create: if inConvo() && !blockedBy(other())
+        allow create: if canMessage() && inConvo() && !blockedBy(other())
           && data().keys().hasOnly(['uid', 'text', 'at', 'image', 'video'])
           && data().uid == me()
           && str(data().get('text', ''), 0, 1000)
