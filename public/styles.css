@@ -1651,3 +1651,16 @@ html.is-offline .topbar::after{content:"Offline · scores and messages will send
   .feed-col .post{margin:0 calc(-1 * max(16px,env(safe-area-inset-left,0px))) 8px;border-radius:0;border-left:0;border-right:0;box-shadow:none}
   .feed-col .composer{margin-bottom:10px}
 }
+/* While typing a comment there's room to scroll the comments up under the post. */
+.cm-page.typing #clist{min-height:calc(var(--vvh,100vh) - 170px)}
+/* Shared posts: the original sits inside, in a soft box */
+.post-share{margin:4px 14px 12px;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--surface);cursor:pointer}
+.post-share.gone{padding:14px;color:var(--muted);font-size:14px;cursor:default}
+.post-share .loading{margin:10px}
+.ps-head{display:flex;align-items:center;gap:10px;padding:10px 12px 0}
+.ps-head span{min-width:0}.ps-head b{display:block;font-size:14px}.ps-head small{font-size:12px;color:var(--muted)}
+.post-share .cap{margin:8px 12px 10px}
+.post-share .media{margin-top:4px}
+.sh-me{display:flex;align-items:center;gap:10px;margin:12px 0 8px}
+.sh-text{width:100%;border:1px solid var(--line);border-radius:14px;padding:12px;font:inherit;background:var(--surface);color:var(--ink);resize:vertical;margin-bottom:12px}
+.sheet .post-share{margin:0 0 6px;pointer-events:none}

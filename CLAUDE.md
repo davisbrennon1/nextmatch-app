@@ -130,6 +130,11 @@ in `inviteCodes/{code}`; a sign-up with a code counts for the inviter only once 
   behind a "N new posts" button. Posts show like, comment (`comments`, kept by the server: onComment/onCommentDeleted,
   backfilled once by `backfillCommentCounts`) and share (`shares`, +1 per share) counts. Owners can edit caption/topic
   (`editPost`, `editedAt`). Post topics: `POST_TOPICS` = Basketball, Flag football, Lifestyle.
+- Share (`sharePost`): default "Share to my profile" makes a post with `shareOf` (+ `sharedUid`), shown with the
+  original inside (`sharedCard`/`sharedOf`); "Share outside NextMatch" sends the `/#post/{id}` link. Both add 1 to
+  the original's `shares`; the server tells the original poster (onPostCreated). Refresh moves the posts that were
+  at the top down (`feedSeen`). Tapping the comment box scrolls to the top of the comments (`.cm-page.typing`).
+- Themes: Retro Handheld was removed at the owner's request; a saved look that no longer exists falls back to Winter.
 - Game ball: "Do you have a game ball?" when posting/challenging (required) and when accepting (`acceptChallenge`).
   Saved as `balls` (uids) on the game; `ballLine` on the game page shows who brings one, warns when no one does,
   and lets players toggle (`toggleBall`).
@@ -144,7 +149,7 @@ in `inviteCodes/{code}`; a sign-up with a code counts for the inviter only once 
 ## Checks before saving to GitHub
 
 - `node --check public/app.js`
-- `npm test` runs 328 security-rule checks and 86 server-code checks (needs Java and
+- `npm test` runs 332 security-rule checks and 86 server-code checks (needs Java and
   `npm install` in the root and in `functions/`). GitHub Actions runs the same on every push.
 - Pushing to `main` publishes the live site once the owner has finished the README's
   "Automatic publishing" setup. Server code is published by hand: `firebase deploy --only functions`.

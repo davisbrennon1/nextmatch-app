@@ -480,7 +480,11 @@ service cloud.firestore {
     match /posts/{pid} {
       allow read: if signedIn();
       allow create: if canPlay() && signedIn()
-        && data().keys().hasOnly(['uid', 'name', 'city', 'kind', 'caption', 'sport', 'art', 'mediaUrl', 'mediaType', 'likedBy', 'tags', 'createdAt'])
+        && data().keys().hasOnly(['uid', 'name', 'city', 'kind', 'caption', 'sport', 'art', 'mediaUrl', 'mediaType', 'likedBy', 'tags', 'shareOf', 'sharedUid', 'createdAt'])
+        // A share of another post (shows it inside yours); your own words are optional then.
+        && (!('shareOf' in data()) || (str(data().shareOf, 1, 40) && data().get('mediaUrl', null) == null
+            && exists(/databases/$(database)/documents/posts/$(data().shareOf))
+            && data().sharedUid == get(/databases/$(database)/documents/posts/$(data().shareOf)).data.uid))
         // Friends tagged in the post (up to 10 players).
         && (!('tags' in data()) || (data().tags is list && data().tags.size() <= 10))
         && data().uid == me()
@@ -491,7 +495,7 @@ service cloud.firestore {
               || (data().mediaUrl.size() < 300000 && data().mediaUrl.matches('data:image/jpeg;base64,[A-Za-z0-9+/=]+')))))
         && (data().get('mediaType', null) == null || str(data().mediaType, 1, 40))
         && str(data().name, 1, 40)
-        && str(data().caption, 1, 1000)
+        && str(data().caption, 'shareOf' in data() ? 0 : 1, 1000)
         && data().likedBy == [];
       // Likes: anyone can add or remove only their own like.
       allow update: if signedIn() && (

@@ -365,6 +365,8 @@ async function onFollowCreated(uid, other) {
 async function onPostCreated(pid, p) {
   const tags = (p.tags || []).filter(u => u !== p.uid).slice(0, 10);
   if (tags.length) await notify(tags, { type: 'tag', title: `${p.name} tagged you in a post`, body: (p.caption || '').slice(0, 120), link: 'notifications', item: `post/${pid}` });
+  // Someone shared your post to their profile.
+  if (p.shareOf && p.sharedUid && p.sharedUid !== p.uid) await notify([p.sharedUid], { type: 'share', title: `${p.name} shared your post`, body: (p.caption || '').slice(0, 120), link: 'notifications', item: `post/${pid}` });
 }
 async function onPostUpdated(pid, before, after) {
   const was = new Set(before.likedBy || []), added = (after.likedBy || []).filter(u => !was.has(u) && u !== after.uid);

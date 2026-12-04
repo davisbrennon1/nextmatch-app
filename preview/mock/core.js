@@ -468,6 +468,8 @@ function seed() {
   life('p8', 'kevin', 'New kicks came in. Breaking them in at the park tonight.', ['trey', 'jasmine', 'cam', 'josh', 'ben', 'devin', 'marcus', 'riley'], 30 * H, { comments: 5, shares: 4 });
   life('p9', 'jasmine', 'Coffee, film study, then the gym. That’s the morning.', ['kevin'], 4 * H);
   put('posts/p10', { uid: 'trey', name: users.trey[0], city: 'Austin, TX', kind: 'Highlight', caption: 'Game winner at Givens. Whole court went quiet.', sport: 'Basketball', art: 'ball', mediaUrl: null, mediaType: null, likedBy: ['kevin', 'jasmine', 'cam', 'josh', 'ben', 'devin', 'marcus', 'riley', 'andre', 'chris', 'sam', 'tyler'], createdAt: ts(now - 40 * H), comments: 9, shares: 7 });
+  // A share: Sam put Trey's game winner on his own profile.
+  put('posts/p11', { uid: 'sam', name: users.sam[0], city: 'Austin, TX', kind: 'Highlight', caption: 'Still can’t believe this one 😤', sport: 'Basketball', art: 'ball', mediaUrl: null, mediaType: null, shareOf: 'p10', sharedUid: 'trey', likedBy: ['you', 'tyler'], createdAt: ts(now - 3 * H) });
   const convo = (other, msgs) => {
     const cid = ['you', other].sort().join('_');
     msgs.forEach(([uid, text, ago], i) => put(`conversations/${cid}/messages/m${i}`, { uid, text, at: ts(now - ago) }));

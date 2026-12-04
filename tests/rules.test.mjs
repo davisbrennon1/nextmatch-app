@@ -257,6 +257,10 @@ await t('bob shares a post (+1)', assertSucceeds(updateDoc(doc(B, 'posts/p1'), {
 await t('share count cannot jump', assertFails(updateDoc(doc(B, 'posts/p1'), { shares: 50 })));
 await t('comment count not set by players', assertFails(updateDoc(doc(B, 'posts/p1'), { comments: 99 })));
 await t('lifestyle post', assertSucceeds(setDoc(doc(A, 'posts/plife'), { ...post, sport: 'Lifestyle' })));
+await t('bob shares alice’s post to his profile', assertSucceeds(setDoc(doc(B, 'posts/pshare'), { ...post, uid: 'bob', name: 'Bob', caption: '', shareOf: 'p1', sharedUid: 'alice' })));
+await t('share naming the wrong original poster refused', assertFails(setDoc(doc(B, 'posts/pshare2'), { ...post, uid: 'bob', name: 'Bob', caption: '', shareOf: 'p1', sharedUid: 'bob' })));
+await t('share of a missing post refused', assertFails(setDoc(doc(B, 'posts/pshare3'), { ...post, uid: 'bob', name: 'Bob', caption: 'x', shareOf: 'nope', sharedUid: 'alice' })));
+await t('empty caption without a share refused', assertFails(setDoc(doc(B, 'posts/pshare4'), { ...post, uid: 'bob', name: 'Bob', caption: '' })));
 await t('bob comments', assertSucceeds(addDoc(collection(B, 'posts/p1/comments'), { uid: 'bob', name: 'Bob', text: 'Nice', at: serverTimestamp() })));
 await t('comment as alice by bob refused', assertFails(addDoc(collection(B, 'posts/p1/comments'), { uid: 'alice', name: 'Alice', text: 'fake', at: serverTimestamp() })));
 await t('bob replies to a comment with a photo', assertSucceeds(addDoc(collection(B, 'posts/p1/comments'), { uid: 'bob', name: 'Bob', text: '', parentId: 'c1', image: 'data:image/jpeg;base64,AAAA', up: [], down: [], at: serverTimestamp() })));

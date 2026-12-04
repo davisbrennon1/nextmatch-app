@@ -235,10 +235,6 @@ const LOOKS = [
     v: '--bg:#ffffff;--surface:#f6f6f7;--surface-2:#efeff1;--line:#e6e6e9;--ink:#0a0a0a;--muted:#71717a;--brand:#0a0a0a;--brand-ink:#fff;--hoops:#0a0a0a;--flag:#0a0a0a;--gold:#0a0a0a;--display:Manrope,sans-serif;--body:Manrope,sans-serif;--r:20px',
     bg: '#ffffff', top: '#ffffff', ticket: '#0a0a0a', tab: '#0a0a0a', tabInk: 1,
     css: '.topbar{border:0!important}.card:not(.metal),.post,.game{border:0!important;box-shadow:none!important}.greet h1,.ticket h2{text-transform:none;letter-spacing:-1.5px;font-weight:800}' },
-  { id: 'handheld', name: 'Retro Handheld', group: 'Gaming', sw: ['#9bbc0f', '#306230', '#0f380f'], font: 'family=Press+Start+2P&family=Space+Mono:wght@400;700',
-    v: "--bg:#9bbc0f;--surface:#a9c929;--surface-2:#8bac0f;--line:#306230;--ink:#0f380f;--muted:#306230;--brand:#0f380f;--brand-ink:#9bbc0f;--hoops:#0f380f;--flag:#306230;--gold:#0f380f;--live:#0f380f;--display:'Press Start 2P',monospace;--body:'Space Mono',monospace;--r:0px",
-    bg: 'repeating-linear-gradient(0deg,#0000 0 3px,#0f380f0d 3px 4px),repeating-linear-gradient(90deg,#0000 0 3px,#0f380f0d 3px 4px),#9bbc0f', top: '#8bac0f', ticket: '#306230', tab: '#8bac0f',
-    css: '.greet h1{font-size:20px;line-height:1.5}.ticket h2{font-size:16px!important;line-height:1.5!important}.ticket{color:#9bbc0f;border:4px solid #0f380f!important}.card:not(.metal),.post,.game{border:3px solid #0f380f!important;box-shadow:4px 4px 0 #0f380f!important}.tabbar{border:3px solid #0f380f!important;border-radius:6px!important}.big,.kv b{letter-spacing:0}' },
   { id: 'consoleblue', name: 'Console Blue', group: 'Gaming', sw: ['#00174d', '#0070d1', '#ffffff'], dark: 1, font: 'family=Exo+2:ital,wght@0,400;0,600;0,800;1,800',
     v: "--bg:#00174d;--surface:#06265e;--surface-2:#0b3274;--line:#1b4a95;--ink:#ffffff;--muted:#a9c3ee;--brand:#2f9bff;--brand-ink:#00174d;--hoops:#2f9bff;--flag:#4fd1c5;--gold:#ffd166;--display:'Exo 2',sans-serif;--body:'Exo 2',sans-serif;--r:12px",
     bg: 'radial-gradient(900px 500px at 80% -100px,#0070d155,transparent 70%),radial-gradient(800px 500px at 0 110%,#2f9bff33,transparent 70%),linear-gradient(180deg,#00174d,#002a7a)', top: '#001440', ticket: 'linear-gradient(135deg,#003791,#0070d1 60%,#36a3ff)', tab: '#06265e',
@@ -270,7 +266,8 @@ function applyLook(id) {
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', t.top || '#f2f8fc');
   try { localStorage.setItem('nm-look', t.id) } catch { }
 }
-const currentLook = () => { try { return localStorage.getItem('nm-look') || 'winter' } catch { return 'winter' } };
+// A saved look that's no longer offered (Retro Handheld was removed) falls back to the default.
+const currentLook = () => { try { const id = localStorage.getItem('nm-look'); return LOOKS.some(x => x.id === id) ? id : 'winter' } catch { return 'winter' } };
 applyLook(currentLook());
 // Picker: every look as a little preview card, grouped. Tapping one switches the app right away.
 const lookMini = t => { const tk = t.ticket || 'linear-gradient(135deg,#0d5a92,#2b8fd2 60%,#5ab8ec)', bgc = t.bg || 'radial-gradient(400px 200px at 50% -60px,#d6ecfa,transparent 70%),#f2f8fc'; return `<span class="lk-mini" style="background:${bgc}"><i class="lk-top" style="background:${t.top}"></i><i class="lk-tk" style="background:${tk}"></i><i class="lk-card" style="background:${(t.v || '').match(/--surface:([^;]+)/)?.[1] || '#fff'}"></i><i class="lk-tab" style="background:${t.tab || '#fff'}"><b style="background:${t.sw[1]}"></b></i></span>` };
@@ -2920,7 +2917,7 @@ function doWorkout(id) {
 /* ================= Feed ================= */
 function postCard(p) {
   const l = (p.likedBy || []).includes(S.uid), when = toDate(p.createdAt);
-  return `<article class="post" data-k="p${p.id}"><div class="post-head"><button onclick="openProfile('${p.uid}')">${avatar(p.name, '', photoOf(p.uid))}</button><div><button onclick="openProfile('${p.uid}')"><strong>${esc(p.name)}</strong></button>${(p.tags || []).length ? ` <span class="post-with">with ${p.tags.slice(0, 3).map(u => `<button onclick="openProfile('${u}')">${esc(nameOf(u))}</button>`).join(', ')}${p.tags.length > 3 ? ` and ${p.tags.length - 3} more` : ''}</span>` : ''}<small>${ago(when)} · ${esc(p.city || '')}${p.editedAt ? ' · Edited' : ''}</small></div>${p.kind === 'Training' ? '<span class="kind">Training</span>' : p.sport === 'Lifestyle' ? '<span class="kind life">Lifestyle</span>' : ''}<button class="more" aria-label="More options" onclick="moreMenu('post','${p.id}','${p.uid}')">⋯</button></div><p class="cap ${p.mediaUrl ? '' : 'solo'}">${captionHTML(p)}</p>${p.mediaUrl ? `<div class="media natural">${(p.mediaType?.startsWith('video/') ? `<div class="vid-wrap"><video class="auto-vid" src="${esc(p.mediaUrl)}#t=0.001" muted loop playsinline preload="metadata" onclick="vidSound(this)"></video><span class="vid-snd" aria-hidden="true">🔇</span></div>` : `<img src="${esc(p.mediaUrl)}" alt="Photo from ${esc(p.name)}" loading="lazy" decoding="async">`)}</div>` : ''}<div class="acts"><button class="${l ? 'on' : ''}" aria-pressed="${l}" data-like="${p.id}" onclick="like('${p.id}')">${ic('heart', l)} ${(p.likedBy || []).length}</button><button onclick="openComments('${p.id}','${p.uid}')" aria-label="Comments">${ic('chat')} <span data-ccount="${p.id}">${p.comments || 0}</span></button>${p.uid !== S.uid ? `<button onclick="challengeFrom('${p.id}')">${ic('swords')} Challenge</button>` : ''}<button onclick="sharePost('${p.id}')" aria-label="Share">${ic('share')} <span data-scount="${p.id}">${p.shares || 0}</span></button></div></article>`;
+  return `<article class="post" data-k="p${p.id}"><div class="post-head"><button onclick="openProfile('${p.uid}')">${avatar(p.name, '', photoOf(p.uid))}</button><div><button onclick="openProfile('${p.uid}')"><strong>${esc(p.name)}</strong></button>${(p.tags || []).length ? ` <span class="post-with">with ${p.tags.slice(0, 3).map(u => `<button onclick="openProfile('${u}')">${esc(nameOf(u))}</button>`).join(', ')}${p.tags.length > 3 ? ` and ${p.tags.length - 3} more` : ''}</span>` : ''}${p.shareOf ? ' <span class="post-with">shared a post</span>' : ''}<small>${ago(when)} · ${esc(p.city || '')}${p.editedAt ? ' · Edited' : ''}</small></div>${p.kind === 'Training' ? '<span class="kind">Training</span>' : p.sport === 'Lifestyle' ? '<span class="kind life">Lifestyle</span>' : ''}<button class="more" aria-label="More options" onclick="moreMenu('post','${p.id}','${p.uid}')">⋯</button></div>${p.caption || !p.shareOf ? `<p class="cap ${p.mediaUrl || p.shareOf ? '' : 'solo'}">${captionHTML(p)}</p>` : ''}${p.shareOf ? sharedOf(p) : ''}${p.mediaUrl ? `<div class="media natural">${(p.mediaType?.startsWith('video/') ? `<div class="vid-wrap"><video class="auto-vid" src="${esc(p.mediaUrl)}#t=0.001" muted loop playsinline preload="metadata" onclick="vidSound(this)"></video><span class="vid-snd" aria-hidden="true">🔇</span></div>` : `<img src="${esc(p.mediaUrl)}" alt="Photo from ${esc(p.name)}" loading="lazy" decoding="async">`)}</div>` : ''}<div class="acts"><button class="${l ? 'on' : ''}" aria-pressed="${l}" data-like="${p.id}" onclick="like('${p.id}')">${ic('heart', l)} ${(p.likedBy || []).length}</button><button onclick="openComments('${p.id}','${p.uid}')" aria-label="Comments">${ic('chat')} <span data-ccount="${p.id}">${p.comments || 0}</span></button>${p.uid !== S.uid ? `<button onclick="challengeFrom('${p.id}')">${ic('swords')} Challenge</button>` : ''}<button onclick="sharePost('${p.id}')" aria-label="Share">${ic('share')} <span data-scount="${p.id}">${p.shares || 0}</span></button></div></article>`;
 }
 // A player's profile posts: what they posted and what they were tagged in, newest first, no repeats.
 // Copies from the feed win, since they have the latest likes.
@@ -2954,12 +2951,40 @@ function challengeFrom(pid) {
   postGame(p.name, '', '', p.uid, { sport: SPORTS.includes(p.sport) ? p.sport : undefined, format: '1v1' });
 }
 // Share a post: the phone's share menu (or copy the link), then the post's share count goes up by one.
-async function sharePost(id) {
-  const p = findPost(id), url = location.origin + '/#post/' + id;
-  try { if (navigator.share) await navigator.share({ title: 'NextMatch', text: p ? `${p.name} on NextMatch` : 'On NextMatch', url }); else { await navigator.clipboard.writeText(url); toast('Link copied.') } } catch { return }
+// Share: by default the post goes on your own profile (and into the feed) with your words on top, like
+// Facebook. "Share outside NextMatch" still sends a link by text, other apps or copy.
+function bumpShares(id) {
   const copies = [...S.posts, ...Object.values(S.profilePosts || {}).flat(), S.postCache?.[id]].filter(x => x && x.id === id), n = (copies[0]?.shares || 0) + 1;
   copies.forEach(x => x.shares = n); document.querySelectorAll(`[data-scount="${id}"]`).forEach(e => e.textContent = n);
-  try { await updateDoc(doc(db, 'posts', id), { shares: increment(1) }) } catch (e) { console.error(e) }
+  updateDoc(doc(db, 'posts', id), { shares: increment(1) }).catch(e => console.error(e));
+}
+function sharePost(id) {
+  const p0 = findPost(id), oid = p0?.shareOf || id, o = findPost(oid) || p0; if (!o) return;
+  sheet(`<h2>Share</h2><div class="sh-me">${avatar(myName(), 'sm', photoOf(S.uid))}<b>${esc(myName())}</b></div><textarea id="shc" class="sh-text" maxlength="1000" rows="3" placeholder="Say something about this… (optional)"></textarea>${sharedCard(o)}
+  <div class="actions" style="flex-direction:column;align-items:stretch"><button class="btn btn-primary" id="shgo">Share to my profile</button><button class="btn btn-ghost" onclick="shareOutside('${oid}')">${ic('share')} Share outside NextMatch</button></div>`);
+  $('#shgo').onclick = async () => {
+    if (needPlan()) return; $('#shgo').disabled = true;
+    try {
+      await addDoc(collection(db, 'posts'), { uid: S.uid, name: myName(), city: myCity(), kind: 'Highlight', caption: $('#shc').value.trim(), sport: POST_TOPICS.includes(o.sport) ? o.sport : 'Lifestyle', art: o.art || 'court', mediaUrl: null, mediaType: null, shareOf: oid, sharedUid: o.uid, likedBy: [], createdAt: serverTimestamp() });
+      bumpShares(oid); closeSheet(); toast('Shared to your profile.');
+    } catch (x) { console.error(x); toast('Couldn’t share. Try again.'); $('#shgo').disabled = false }
+  };
+}
+async function shareOutside(id) {
+  const p = findPost(id), url = location.origin + '/#post/' + id;
+  try { if (navigator.share) await navigator.share({ title: 'NextMatch', text: p ? `${p.name} on NextMatch` : 'On NextMatch', url }); else { await navigator.clipboard.writeText(url); toast('Link copied.') } } catch { return }
+  closeSheet(); bumpShares(id);
+}
+// The original post inside a share. Loads it if it isn't on the phone yet.
+function sharedCard(o) {
+  if (!o) return '<div class="post-share gone">This post isn’t available anymore.</div>';
+  return `<div class="post-share" onclick="openPostById('${o.id}')" role="button" tabindex="0"><div class="ps-head">${avatar(o.name, 'sm', photoOf(o.uid))}<span><b>${esc(o.name)}</b><small>${ago(toDate(o.createdAt))} · ${esc(o.city || '')}</small></span></div>${o.caption ? `<p class="cap">${captionHTML(o)}</p>` : ''}${o.mediaUrl ? `<div class="media natural">${o.mediaType?.startsWith('video/') ? `<div class="vid-wrap"><video class="auto-vid" src="${esc(o.mediaUrl)}#t=0.001" muted loop playsinline preload="metadata"></video></div>` : `<img src="${esc(o.mediaUrl)}" alt="" loading="lazy" decoding="async">`}</div>` : ''}</div>`;
+}
+const loadingShared = new Set();
+function sharedOf(p) {
+  const o = findPost(p.shareOf); if (o) return sharedCard(o);
+  if (!loadingShared.has(p.shareOf)) { loadingShared.add(p.shareOf); getDoc(doc(db, 'posts', p.shareOf)).then(d => { S.postCache[p.shareOf] = d.exists() ? { id: d.id, ...d.data() } : { id: d.id, gone: true }; renderSoon() }).catch(() => { }) }
+  return S.postCache?.[p.shareOf]?.gone ? sharedCard(null) : '<div class="post-share"><div class="loading">Loading…</div></div>';
 }
 // Edit your own post: change the words or the topic (Basketball, Flag football, Lifestyle).
 function editPost(id) {
@@ -2978,7 +3003,7 @@ function share() { const url = location.origin; (navigator.share ? navigator.sha
 // replies under each one, thumbs up / thumbs down, a sort menu (Most relevant, Newest, Oldest), and the
 // "Comment as …" bar at the bottom (words and/or a photo). A new comment shows "Posting…" until it's saved.
 const CM = { pid: '', owner: '', list: [], sort: 'relevant', reply: null, image: '', open: false, expanded: new Set() };
-const findPost = pid => S.posts.find(x => x.id === pid) || Object.values(S.profilePosts || {}).flat().find(x => x.id === pid) || S.postCache?.[pid];
+const findPost = pid => S.posts.find(x => x.id === pid) || Object.values(S.profilePosts || {}).flat().find(x => x.id === pid) || (S.postCache?.[pid]?.gone ? null : S.postCache?.[pid]);
 // From a reel (reel = true) the comments slide up as a panel over the bottom of the reel, which keeps playing
 // above; drag the handle down (or tap the reel) to close it. From a post they open as a full page.
 function openComments(pid, owner, reel = false) {
@@ -3012,6 +3037,13 @@ function openComments(pid, owner, reel = false) {
   $('#cm-scroll').addEventListener('click', e => { if (!e.target.closest('.cm-sortbar')) $('#cm-menu').hidden = true });
   // Comment bar
   const f = $('#cf'); if (!f) return;
+  // Tapping the comment box shows the end of the post and the start of the comments above the keyboard,
+  // instead of jumping back to the top of the post.
+  if (!reel) {
+    const toComments = () => { const sh = $('#sb .sheet'), mark = sh?.querySelector('.cm-counts') || sh?.querySelector('.cm-sortbar'); if (!sh || !mark) return; const head = sh.querySelector('.cm-top')?.offsetHeight || 0; sh.scrollTop = Math.max(0, mark.getBoundingClientRect().top - sh.getBoundingClientRect().top + sh.scrollTop - head - 6) };
+    $('#cfi').addEventListener('focus', () => { $('#sb .cm-page')?.classList.add('typing'); [0, 120, 350, 650].forEach(t => setTimeout(toComments, t)) });
+    $('#cfi').addEventListener('blur', () => setTimeout(() => { if (document.activeElement?.id !== 'cfi') $('#sb .cm-page')?.classList.remove('typing') }, 200));
+  }
   const sync = () => { $('#cm-send').disabled = !($('#cfi').value.trim() || CM.image) };
   $('#cfi').oninput = sync;
   $('#cm-photo').onclick = () => openCamera(async file => {
@@ -3070,7 +3102,9 @@ function rankFeed(posts) {
   const score = p => {
     const ageH = Math.max(0, (Date.now() - toDate(p.createdAt)) / 36e5), eng = (p.likedBy || []).length + 2 * (p.comments || 0) + 3 * (p.shares || 0);
     const who = p.uid === S.uid ? 1.3 : isFriend(p.uid) ? 2.2 : S.following.has(p.uid) ? 1.7 : (p.tags || []).includes(S.uid) ? 1.8 : p.city === myCity() ? 1.35 : 1;
-    return (1 + Math.log2(1 + eng)) * who * Math.pow(.5, ageH / 30) * (.8 + .4 * rnd(p.id));
+    // After a refresh, the posts that were already at the top step back so you see something different.
+    const seen = S.feedSeen?.has(p.id) ? .35 : 1, spread = S.feedSeed ? 1.1 : .4;
+    return (1 + Math.log2(1 + eng)) * who * Math.pow(.5, ageH / 30) * seen * (1 - spread / 2 + spread * rnd(p.id));
   };
   return posts.map(p => [p.id, score(p)]).sort((a, b) => b[1] - a[1]).map(x => x[0]);
 }
@@ -3082,8 +3116,11 @@ function forYou(list) {
   return { list: [...mine, ...list.filter(p => at.has(p.id)).sort((a, b) => at.get(a.id) - at.get(b.id))], fresh: fresh.length };
 }
 function refreshFeed() {
+  // Remember what was at the top, so the fresh mix leads with different posts.
+  S.feedSeen = new Set((S.feedOrder || []).slice(0, 4));
   S.feedSeed = String(Math.random()); S.feedOrder = null; S.feedN = 12; S.feed = 'all';
-  scrollTo({ top: 0, behavior: 'smooth' }); render(); toast('Feed updated.');
+  scrollTo(0, 0); S.feedLoading = true; render();
+  setTimeout(() => { S.feedLoading = false; render(); toast('Feed refreshed.') }, 450);
 }
 // Swipe down at the top of the feed to refresh it.
 (() => {
@@ -3099,7 +3136,7 @@ function feed(inPlay = false) {
   let list = visiblePosts(S.posts).filter(p => S.feed === 'all' || (S.feed === 'training' ? p.kind === 'Training' : S.following.has(p.uid) || p.uid === S.uid)), fresh = 0;
   if (S.feed === 'all' && S.loaded.posts) { const r = forYou(list); list = r.list; fresh = r.fresh }
   const suggest = S.players.filter(p => p.id !== S.uid && !S.following.has(p.id) && ok(p.id)).slice(0, 5);
-  return `<div class="cols two"><div class="feed-col" style="min-width:0"><div class="greet" ${inPlay ? 'style="margin:14px 0 10px"' : ''}>${inPlay ? '<span></span>' : '<h1>Feed</h1>'}<button class="btn btn-ghost btn-sm" onclick="refreshFeed()" aria-label="Refresh the feed">↻</button></div><div class="seg">${segs.map(([k, l]) => `<button class="${S.feed === k ? 'on' : ''}" onclick="${k === 'reels' ? 'openReels()' : `S.feed='${k}';render()`}">${k === 'reels' ? '▶ ' : ''}${l}</button>`).join('')}</div><div class="ptr" id="ptr" aria-hidden="true"><i></i></div>${fresh ? `<button class="feed-new" onclick="refreshFeed()">↑ ${fresh} new post${fresh === 1 ? '' : 's'} · tap to see</button>` : ''}<div class="composer">${avatar(myName(), '', photoOf(S.uid))}<button onclick="newPost('Highlight')">Share a highlight, ${esc(first())}…</button></div>${!S.loaded.posts ? '<div class="loading">Loading posts…</div>' : (list.slice(0, S.feedN || 12).map(postCard).join('') + (list.length > (S.feedN || 12) ? '<div class="more-sentinel" data-more="feedN"><div class="loading">Loading more…</div></div>' : '')) || `<div class="empty">${S.feed === 'following' ? 'Follow players to fill this feed.' : 'Nothing here yet. Post the first one.'}</div>`}</div><aside class="rail"><section class="card"><div class="label">Players in ${esc(myCity())}</div>${suggest.map(p => `<div class="team-row">${avatar(p.name, '', photoOf(p.id) || p.photo)}<div style="min-width:0"><button onclick="openProfile('${p.id}')"><strong>${esc(p.name)}</strong></button><small>${esc((p.sports || []).join(' · '))}</small></div><button class="btn btn-sm btn-primary" onclick="follow('${p.id}')">Follow</button></div>`).join('') || '<p class="muted" style="font-size:13px;margin-top:8px">You’re following everyone here. Invite more friends.</p>'}<button class="btn btn-ghost btn-sm" style="margin-top:12px;width:100%" onclick="share()">Invite friends</button></section></aside></div>`;
+  return `<div class="cols two"><div class="feed-col" style="min-width:0"><div class="greet" ${inPlay ? 'style="margin:14px 0 10px"' : ''}>${inPlay ? '<span></span>' : '<h1>Feed</h1>'}<button class="btn btn-ghost btn-sm" onclick="refreshFeed()" aria-label="Refresh the feed">↻</button></div><div class="seg">${segs.map(([k, l]) => `<button class="${S.feed === k ? 'on' : ''}" onclick="${k === 'reels' ? 'openReels()' : `S.feed='${k}';render()`}">${k === 'reels' ? '▶ ' : ''}${l}</button>`).join('')}</div><div class="ptr" id="ptr" aria-hidden="true"><i></i></div>${fresh ? `<button class="feed-new" onclick="refreshFeed()">↑ ${fresh} new post${fresh === 1 ? '' : 's'} · tap to see</button>` : ''}<div class="composer">${avatar(myName(), '', photoOf(S.uid))}<button onclick="newPost('Highlight')">Share a highlight, ${esc(first())}…</button></div>${!S.loaded.posts || S.feedLoading ? '<div class="loading">Loading posts…</div><div class="loading">Loading posts…</div>' : (list.slice(0, S.feedN || 12).map(postCard).join('') + (list.length > (S.feedN || 12) ? '<div class="more-sentinel" data-more="feedN"><div class="loading">Loading more…</div></div>' : '')) || `<div class="empty">${S.feed === 'following' ? 'Follow players to fill this feed.' : 'Nothing here yet. Post the first one.'}</div>`}</div><aside class="rail"><section class="card"><div class="label">Players in ${esc(myCity())}</div>${suggest.map(p => `<div class="team-row">${avatar(p.name, '', photoOf(p.id) || p.photo)}<div style="min-width:0"><button onclick="openProfile('${p.id}')"><strong>${esc(p.name)}</strong></button><small>${esc((p.sports || []).join(' · '))}</small></div><button class="btn btn-sm btn-primary" onclick="follow('${p.id}')">Follow</button></div>`).join('') || '<p class="muted" style="font-size:13px;margin-top:8px">You’re following everyone here. Invite more friends.</p>'}<button class="btn btn-ghost btn-sm" style="margin-top:12px;width:100%" onclick="share()">Invite friends</button></section></aside></div>`;
 }
 // Friends: "Add friend" saves your side; the other player accepts by adding you back.
 // friendState: 'friends' (both), 'requested' (you asked), 'incoming' (they asked you), or ''.
@@ -3406,7 +3443,7 @@ function swipeLayer(snap, cls) {
 
 /* ================= Reels ================= */
 function openReels(start = 0) {
-  const all = visiblePosts(S.posts), withMedia = all.filter(p => p.mediaUrl), list = withMedia.length ? withMedia : all; if (!list.length) return toast('No posts yet.');
+  const all = visiblePosts(S.posts).filter(p => !p.shareOf), withMedia = all.filter(p => p.mediaUrl), list = withMedia.length ? withMedia : all; if (!list.length) return toast('No posts yet.');
   $('#overlay').innerHTML = `<div class="reels" role="dialog" aria-label="Reels"><button class="reels-close" aria-label="Close reels" onclick="closeOverlay()">✕</button><div class="reels-stream" id="rs" tabindex="0">${list.map(p => { const l = (p.likedBy || []).includes(S.uid); return `<article class="reel">${p.mediaUrl ? (p.mediaType?.startsWith('video/') ? `<div class="vid-wrap reel-vid"><video class="auto-vid" src="${esc(p.mediaUrl)}#t=0.001" muted loop playsinline preload="metadata" onclick="vidSound(this)"></video><span class="vid-snd" aria-hidden="true">🔇</span></div>` : `<img src="${esc(p.mediaUrl)}" alt="">`) : art(p.art)}<div class="reel-txt"><button class="reel-who" onclick="closeOverlay();openProfile('${p.uid}')">${avatar(p.name, 'sm', photoOf(p.uid))}<b style="margin:0">${esc(p.name)}</b></button><b>${esc(p.caption)}</b><small>${esc(p.kind)} · ${ago(toDate(p.createdAt))}</small></div><div class="reel-acts"><button class="${l ? 'on' : ''}" aria-label="Like" data-like="${p.id}" onclick="like('${p.id}')">${ic('heart', l)} ${(p.likedBy || []).length}</button><button aria-label="Comments" onclick="openComments('${p.id}','${p.uid}',true)">${ic('chat')}Comment</button>${p.uid !== S.uid ? `<button aria-label="Challenge ${esc(p.name)}" onclick="closeOverlay();challengeFrom('${p.id}')">${ic('swords')}Challenge</button>` : ''}<button aria-label="Share" onclick="share()">${ic('share')}Share</button></div></article>` }).join('')}</div></div>`;
   const rs = $('#rs'); rs.scrollTop = start * rs.clientHeight; rs.focus(); bindAutoVideos(rs);
 }
@@ -4048,4 +4085,4 @@ $('#citybtn').onclick = () => openCityPicker();
 let wide = window.innerWidth >= 960; window.addEventListener('resize', () => { if (wide !== (window.innerWidth >= 960)) { wide = !wide; render() } });
 
 // Inline onclick handlers in the templates call these.
-Object.assign(window, { potwInfo, pgCelebrate, pgClaim, pgUnclaim, pgChoose, pgAdmin, pgAdminCopy, refreshFeed, sharePost, editPost, acceptWithBall, toggleBall, autoHereSheet, setAutoHere, addFromList, rematch, shareGameLink, checkIn, checkOut, deleteAccountSheet, openPlans, subscribe, setRole, openInvite, shareInvite, toggleWatch, openWatchlist, addFriend, declineFriend, unfriend, openFriends, openThemes, applyLook, toggleReplies, closeReelComments, replyTo, voteComment, challengeFrom, makeResultCard, CARD_THEMES, vidSound, shareFromSB, shareGame, openEditor, confirmPlace, practiceSetup, practicePick, practiceStart, toggleInboxWho, switchInbox, openChat, messageTeam, sendMedia, openQuickChallenge, openCamera, changePhoto, removePhoto, setBracket, pickWinner, togglePaid, togglePrizePaid, mapFilter, openPlace, addPlace, placeMenu, photoMenu, deletePhoto, deletePlace, pfTab, closeCreate, openSettings, openCityPicker, openSearch, closeSearch, pickPlayer, pickTeam, pickPlace, pickRecent, removeRecent, clearRecents, SEARCH, acceptChallenge, declineChallenge, createLeague, openLeague, enterLeague, approveEntry, declineEntry, shareLeague, addKid, approveKid, removeKid, go, render, S, routeTo, setCity, pickScorer, cancelPick, openCreate, openGame, joinGame, leaveGame, cancelGame, postGame, respond, newPost, doWorkout, like, deletePost, share, openComments, delComment, follow, openReels, closeOverlay, editMe, doSignOut, openProfile, openThread, startGame, clockToggle, addPts, undoPts, nextPer, finish, closeSB, reopenSB, submitFromSB, closeSheet, interest, createTeam, openTeam, requestJoin, cancelRequest, approve, decline, removeMember, leaveTeam, renameTeam, shareTeam, openNotifs, clearNotifs, enablePush, moreMenu, reportSheet, blockSheet, unblock, manageBlocked });
+Object.assign(window, { potwInfo, pgCelebrate, pgClaim, pgUnclaim, pgChoose, pgAdmin, pgAdminCopy, refreshFeed, sharePost, shareOutside, editPost, openPostById, acceptWithBall, toggleBall, autoHereSheet, setAutoHere, addFromList, rematch, shareGameLink, checkIn, checkOut, deleteAccountSheet, openPlans, subscribe, setRole, openInvite, shareInvite, toggleWatch, openWatchlist, addFriend, declineFriend, unfriend, openFriends, openThemes, applyLook, toggleReplies, closeReelComments, replyTo, voteComment, challengeFrom, makeResultCard, CARD_THEMES, vidSound, shareFromSB, shareGame, openEditor, confirmPlace, practiceSetup, practicePick, practiceStart, toggleInboxWho, switchInbox, openChat, messageTeam, sendMedia, openQuickChallenge, openCamera, changePhoto, removePhoto, setBracket, pickWinner, togglePaid, togglePrizePaid, mapFilter, openPlace, addPlace, placeMenu, photoMenu, deletePhoto, deletePlace, pfTab, closeCreate, openSettings, openCityPicker, openSearch, closeSearch, pickPlayer, pickTeam, pickPlace, pickRecent, removeRecent, clearRecents, SEARCH, acceptChallenge, declineChallenge, createLeague, openLeague, enterLeague, approveEntry, declineEntry, shareLeague, addKid, approveKid, removeKid, go, render, S, routeTo, setCity, pickScorer, cancelPick, openCreate, openGame, joinGame, leaveGame, cancelGame, postGame, respond, newPost, doWorkout, like, deletePost, share, openComments, delComment, follow, openReels, closeOverlay, editMe, doSignOut, openProfile, openThread, startGame, clockToggle, addPts, undoPts, nextPer, finish, closeSB, reopenSB, submitFromSB, closeSheet, interest, createTeam, openTeam, requestJoin, cancelRequest, approve, decline, removeMember, leaveTeam, renameTeam, shareTeam, openNotifs, clearNotifs, enablePush, moreMenu, reportSheet, blockSheet, unblock, manageBlocked });
