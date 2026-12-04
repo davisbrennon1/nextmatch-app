@@ -11,6 +11,7 @@ export const FEATURES = ${(fs.readFileSync(root + 'public/config.js', 'utf8').ma
 export const CITIES = [];
 export const USE_EMULATORS = false;
 export const MAP_TILES = null; // the preview can't load street map pictures
+export const WEATHER = 'sample'; // the preview can't reach the weather service, so it shows sample weather
 `);
 const html = fs.readFileSync(root + 'public/index.html', 'utf8');
 const body = html.match(/<body>([\s\S]*)<\/body>/)[1].replace(/<script type="module" src="app.js"><\/script>/, '').trim();

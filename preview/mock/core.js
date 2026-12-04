@@ -55,6 +55,9 @@ function write(path, data, { silent = false } = {}) {
   if (!silent) setTimeout(() => trigger(path, before && clone(before), data && clone(data)), 250);
 }
 export const getFirestore = () => ({ type: 'firestore' });
+export const initializeFirestore = () => ({ type: 'firestore' });
+export const persistentLocalCache = o => o;
+export const persistentMultipleTabManager = () => ({});
 export const connectFirestoreEmulator = () => { };
 const parentOf = path => path.split('/').slice(0, -1).join('/');
 const docRef = path => ({ type: 'doc', path, id: path.split('/').pop(), get parent() { return colRef(parentOf(path)) } });
@@ -171,6 +174,15 @@ function splitResult(g) {
   return { score, winner, players, earned: { home: earnedFor(score.home, winner === 'home'), away: earnedFor(score.away, winner === 'away') } };
 }
 function seasonKey(d) { const m = d.getMonth(), y = d.getFullYear(); return m === 11 ? `${y}-winter` : m < 2 ? `${y - 1}-winter` : `${y}-${m < 5 ? 'spring' : m < 8 ? 'summer' : 'fall'}` }
+function weekKey(date) { const d = new Date(date); d.setDate(d.getDate() - (d.getDay() + 6) % 7); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
+function weeklyStreak(d, earned, won, lost, wk) {
+  const streak = won ? (d.streak || 0) + 1 : lost ? 0 : (d.streak || 0);
+  const out = { games: (d.games || 0) + 1, streak, bestStreak: Math.max(d.bestStreak || 0, streak) };
+  if (!d.weekKey || wk > d.weekKey) Object.assign(out, { weekKey: wk, weekRp: earned }, d.weekKey ? { lastWeekKey: d.weekKey, lastWeekRp: d.weekRp || 0 } : {});
+  else if (wk === d.weekKey) out.weekRp = (d.weekRp || 0) + earned;
+  else if (wk === d.lastWeekKey) out.lastWeekRp = (d.lastWeekRp || 0) + earned;
+  return out;
+}
 function award(path) {
   const g = get(path); if (!g || g.status !== 'confirmed' || g.awarded) return null;
   const { winner, players, earned } = splitResult(g);
@@ -181,7 +193,7 @@ function award(path) {
     const d = get('users/' + u); if (!d) return;
     const fresh = d.seasonKey !== season, won = winner === p.side, lost = !!winner && !won;
     put('users/' + u, { ...d, rp: (d.rp || 0) + p.earned, scored: (d.scored || 0) + (p.counted ? p.scored : 0), ...record(d, p.side), seasonKey: season,
-      seasonRp: (fresh ? 0 : d.seasonRp || 0) + p.earned, seasonWins: (fresh ? 0 : d.seasonWins || 0) + (won ? 1 : 0), seasonLosses: (fresh ? 0 : d.seasonLosses || 0) + (lost ? 1 : 0) });
+      seasonRp: (fresh ? 0 : d.seasonRp || 0) + p.earned, seasonWins: (fresh ? 0 : d.seasonWins || 0) + (won ? 1 : 0), seasonLosses: (fresh ? 0 : d.seasonLosses || 0) + (lost ? 1 : 0), ...weeklyStreak(d, p.earned, won, lost, weekKey(g.when.toDate())) });
   });
   ['home', 'away'].forEach(side => { const id = g[side + 'TeamId'], t = id && get('teams/' + id); if (t) put('teams/' + id, { ...t, rp: (t.rp || 0) + earned[side], ...record(t, side) }) });
   if (L) {
@@ -362,7 +374,9 @@ function seed() {
   for (const [id, [name, sports, rp, wins, losses, city = 'Austin, TX']] of Object.entries(users)) {
     // This season: about a third of all-time, so the two rankings differ.
     const sp = Math.round(rp * [0.34, 0.41, 0.22, 0.47, 0.29, 0.38, 0.25, 0.44][name.length % 8]), sw = Math.max(1, Math.round(wins / 3)), sl = Math.round(losses / 3);
-    put('users/' + id, { name, city, sports, rp, wins, losses, school: name.length % 3 ? 'Out of school' : 'In school', scored: Math.round(rp * 0.31), seasonKey: seasonKey(new Date(now)), seasonRp: sp, seasonWins: sw, seasonLosses: sl, adult: true, createdAt: ts(now - 40 * D) });
+    put('users/' + id, { name, city, sports, rp, wins, losses, school: name.length % 3 ? 'Out of school' : 'In school', scored: Math.round(rp * 0.31), seasonKey: seasonKey(new Date(now)), seasonRp: sp, seasonWins: sw, seasonLosses: sl, adult: true, createdAt: ts(now - 40 * D),
+      games: wins + losses, streak: [3, 5, 0, 2, 1, 0, 4, 1][name.length % 8], bestStreak: [6, 7, 3, 4, 5, 2, 6, 3][name.length % 8],
+      weekKey: weekKey(new Date(now)), weekRp: Math.round(sp * 0.18), lastWeekKey: weekKey(new Date(now - 7 * D)), lastWeekRp: id === 'devin' ? 486 : Math.round(sp * 0.3) });
     accounts.set((id === 'you' ? 'jordan' : id) + '@example.com', { uid: id, password: '' });
   }
   const team = (id, name, sport, captainUid, members, rp, wins, losses) => put('teams/' + id, { name, sport, city: 'Austin, TX', captainUid, members, rp, wins, losses, createdAt: ts(now - 30 * D) });
@@ -398,6 +412,9 @@ function seed() {
   game('chal-marcus', { hostUid: 'marcus', hostName: 'Marcus Williams', format: '1v1', mode: 'b11', need: 'Challenge: Jordan Davis', venue: 'Pease Park Courts', when: at(1, 18, 30), home: ['marcus'], challengedUid: 'you', createdAt: ts(now - 2 * H) });
   game('chal-flag', { sport: 'Flag football', hostUid: 'chris', hostName: 'Chris Evans', format: '1v1', mode: 'f1v1', need: 'Challenge: Jordan Davis', venue: 'Zilker Metropolitan Park', when: at(2, 17), home: ['chris'], challengedUid: 'you', createdAt: ts(now - 5 * H) });
   game('chal-team', { hostUid: 'marcus', hostName: 'Marcus Williams', format: '3v3', need: 'Team challenge', venue: 'Givens District Park', when: at(3, 19), home: ['marcus', 'devin'], homeTeamId: 'northloop', homeTeamName: 'North Loop Ballers', awayTeamId: 'eastside', awayTeamName: 'Eastside Buckets', createdAt: ts(now - 6 * H) });
+  game('livenow', { hostUid: 'devin', hostName: 'Devin Carter', format: '2v2', mode: 'b21', need: 'Need players', venue: 'Pease Park Courts', placeId: 'pease', when: ts(now - 25 * 60000), home: ['devin', 'chris'], away: ['marcus', 'sam'], live: { h: 14, a: 11, by: 'devin', at: ts(now - 40000) } });
+  [['marcus', 'Marcus Williams', 20], ['devin', 'Devin Carter', 35], ['sam', 'Sam Patel', 50]].forEach(([u, n, m]) => put(`places/pease/here/${u}`, { uid: u, name: n, place: 'pease', placeName: 'Pease Park Courts', city: 'Austin, TX', at: ts(now - m * 60000) }));
+  put('places/zilker/here/riley', { uid: 'riley', name: 'Riley Ortiz', place: 'zilker', placeName: 'Zilker Park Great Lawn', city: 'Austin, TX', at: ts(now - 15 * 60000) });
   game('devin2v2', { hostUid: 'devin', hostName: 'Devin Carter', format: '2v2', need: 'Open challenge', venue: 'Givens District Park', when: at(3, 18), home: ['devin'] });
   game('dallas1', { city: 'Dallas, TX', hostUid: 'kendra', hostName: 'Kendra Reed', format: '2v2', need: 'Need players', venue: 'Fair Park Courts', when: at(1, 18), home: ['kendra', 'jaylen'] });
   game('houston1', { city: 'Houston, TX', sport: 'Flag football', hostUid: 'omar', hostName: 'Omar Haddad', format: '5v5', need: 'Open challenge', venue: 'Memorial Park', when: at(2, 10), home: ['omar', 'lucia'] });

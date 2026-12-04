@@ -1290,3 +1290,83 @@ th{white-space:nowrap}
 .empty{border:0!important;background:var(--surface);border-radius:var(--r);padding:28px 20px 24px;text-align:center;color:var(--muted);font-size:14px;line-height:1.5;box-shadow:0 1px 2px #0b2a3f0f}
 .empty::before{content:"";display:block;width:44px;height:44px;margin:0 auto 12px;border-radius:50%;background:color-mix(in srgb,var(--brand) 12%,transparent) center/22px no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%231672b6' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18'/%3E%3C/svg%3E")}
 .empty .link,.empty button{color:var(--brand);font-weight:700}
+
+/* Like button: a quick pop when you like something */
+[data-like].pop svg{animation:likePop .35s cubic-bezier(.3,1.6,.5,1)}
+@keyframes likePop{0%{transform:scale(1)}40%{transform:scale(1.35)}100%{transform:scale(1)}}
+@media (prefers-reduced-motion: reduce){[data-like].pop svg{animation:none}}
+
+/* Loading: gray shapes that shimmer instead of "Loading…" text (the text stays for screen readers) */
+.loading{position:relative;color:transparent!important;min-height:132px;padding:0!important;margin:6px 0 14px;overflow:hidden;border-radius:var(--r);
+  background:
+    radial-gradient(circle 20px at 34px 34px,var(--skel) 99%,transparent) ,
+    linear-gradient(var(--skel),var(--skel)) 66px 22px/40% 11px no-repeat,
+    linear-gradient(var(--skel),var(--skel)) 66px 40px/25% 9px no-repeat,
+    linear-gradient(var(--skel),var(--skel)) 14px 72px/calc(100% - 28px) 11px no-repeat,
+    linear-gradient(var(--skel),var(--skel)) 14px 92px/70% 11px no-repeat,
+    var(--surface);
+  background-repeat:no-repeat}
+.loading::after{content:"";position:absolute;inset:0;background:linear-gradient(100deg,transparent 30%,color-mix(in srgb,var(--surface) 70%,transparent) 50%,transparent 70%);transform:translateX(-100%);animation:skel 1.3s ease-in-out infinite}
+:root{--skel:color-mix(in srgb,var(--ink) 9%,transparent)}
+@keyframes skel{to{transform:translateX(100%)}}
+@media (prefers-reduced-motion: reduce){.loading::after{animation:none}}
+.more-sentinel .loading{min-height:90px}
+/* No signal: a thin strip at the top so you know */
+html.is-offline .topbar::after{content:"Offline · scores and messages will send when you're back";display:block;text-align:center;font:600 12px/1 var(--body);padding:6px;background:#b45309;color:#fff}
+
+/* ───────── Live scores ───────── */
+.live-tag{display:inline-flex;align-items:center;gap:5px;padding:3px 8px 3px 7px;border-radius:999px;background:#e11d48;color:#fff;font:800 10.5px/1 var(--body);letter-spacing:.08em;text-transform:uppercase;vertical-align:1px}
+.live-tag::before{content:"";width:6px;height:6px;border-radius:50%;background:#fff;animation:livePulse 1.4s ease-in-out infinite}
+@keyframes livePulse{50%{opacity:.25}}
+@media (prefers-reduced-motion: reduce){.live-tag::before{animation:none}}
+.live-box{margin-top:14px;padding:14px 16px;border-radius:var(--r);background:var(--surface-2);border:1px solid color-mix(in srgb,#e11d48 30%,var(--line))}
+.live-box>div:first-child{display:flex;align-items:center;gap:10px}
+.live-box small{color:var(--muted);font-size:12px}
+.live-score{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:10px;margin-top:10px}
+.live-score span{display:flex;align-items:center;gap:10px;font-weight:700;font-size:14px;min-width:0}
+.live-score span:last-child{justify-content:flex-end;text-align:right}
+.live-score b{font:800 40px/1 var(--display);font-variant-numeric:tabular-nums}
+.live-score i{font-style:normal;color:var(--muted);font-size:22px}
+.tk-live{margin-top:10px;font:800 22px/1 var(--display);display:flex;align-items:center;gap:10px}
+
+/* ───────── Weather ───────── */
+.wx{white-space:nowrap}
+.game-sheet .wx,#sheetbody .wx{white-space:normal}
+.wx.wet b{color:#b45309}
+
+/* ───────── Here now ───────── */
+.here-dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#22c55e;box-shadow:0 0 0 3px color-mix(in srgb,#22c55e 25%,transparent);margin-right:7px;vertical-align:1px;flex:none}
+.here-box{margin-top:14px;padding:14px;border-radius:var(--r);background:var(--surface-2)}
+.here-top{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.here-top b{display:block;font-size:15px}
+.here-top small{display:block;color:var(--muted);font-size:12.5px;margin-top:2px}
+.here-people{display:flex;gap:12px;margin-top:12px;overflow-x:auto;padding-bottom:2px}
+.here-people button{display:grid;justify-items:center;gap:4px;font-size:12px;font-weight:600;min-width:52px}
+.here-card{padding:4px 0;margin-bottom:22px}
+.here-row{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:12px;width:100%;padding:12px 16px;text-align:left}
+.here-row+.here-row{border-top:1px solid var(--line)}
+.here-row b{display:block;font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.here-row small{display:block;color:var(--muted);font-size:12.5px}
+.here-avs{display:flex}
+.here-avs .avatar{width:32px;height:32px;font-size:13px;border:2px solid var(--surface)}
+.here-avs .avatar+.avatar{margin-left:-10px}
+
+/* ───────── Player of the week ───────── */
+.potw{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:14px;width:100%;margin:0 0 22px;padding:14px 16px;border-radius:var(--r);text-align:left;color:#3b2a06;
+  background:linear-gradient(135deg,#fff3c4 0%,#f4cf6b 38%,#fff1b8 55%,#d9a93a 100%);box-shadow:0 10px 24px -14px rgba(120,85,10,.7),inset 0 1px 0 rgba(255,255,255,.7)}
+.potw-av{position:relative}
+.potw-av .avatar{width:52px;height:52px;font-size:20px;border:2px solid #fff8dc}
+.potw-av i{position:absolute;top:-12px;left:50%;transform:translateX(-50%) rotate(-8deg);font-style:normal;font-size:18px}
+.potw-txt .label{color:#7a5a12}
+.potw-txt b{display:block;font:800 22px/1.1 var(--display);text-transform:uppercase;margin-top:3px}
+.potw-txt small{display:block;font-size:12.5px;color:#6b4f12;margin-top:2px}
+.potw-n{text-align:right}
+.potw-n b{display:block;font:800 30px/1 var(--display)}
+.potw-n small{font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#7a5a12}
+
+/* ───────── Badges on profiles ───────── */
+.badges{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+.badge{display:inline-flex;align-items:center;gap:6px;padding:6px 11px;border-radius:999px;background:var(--surface-2);border:1px solid var(--line);font-size:12.5px;font-weight:700}
+.badge i{font-style:normal}
+.badge.hot{background:color-mix(in srgb,#f97316 14%,var(--surface));border-color:color-mix(in srgb,#f97316 40%,var(--line))}
+.badge.gold{background:linear-gradient(135deg,#fff3c4,#f4cf6b);border-color:#e0b64a;color:#3b2a06}

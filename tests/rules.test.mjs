@@ -167,6 +167,28 @@ await t('games at a place query', assertSucceeds(getDocs(query(collection(B, 'ga
 await t('game with a game mode', assertSucceeds(setDoc(doc(A, 'games/gm1'), game('alice', { mode: 'b11' }))));
 await t('game with an unknown game mode', assertFails(setDoc(doc(A, 'games/gm2'), game('alice', { mode: 'anything goes' }))));
 await t('report a place', assertSucceeds(addDoc(collection(C, 'reports'), { by: 'carol', targetType: 'place', targetId: 'pl1', targetUid: 'alice', reason: 'Spam or scam', details: '', at: serverTimestamp() })));
+const here = (u, extra = {}) => ({ uid: u, name: u, place: 'pl1', placeName: 'Pease Park Courts', city: 'Austin', at: serverTimestamp(), ...extra });
+await t('bob checks in at a court', assertSucceeds(setDoc(doc(B, 'places/pl1/here/bob'), here('bob'))));
+await t('check in as someone else refused', assertFails(setDoc(doc(B, 'places/pl1/here/carol'), here('carol'))));
+await t('check in with a made-up time refused', assertFails(setDoc(doc(B, 'places/pl1/here/bob'), here('bob', { at: soon }))));
+await t('check in at a place that doesn’t exist refused', assertFails(setDoc(doc(B, 'places/nope/here/bob'), here('bob', { place: 'nope' }))));
+await t('check in with extra fields refused', assertFails(setDoc(doc(B, 'places/pl1/here/bob'), here('bob', { vip: true }))));
+await t('who’s here in the city query', assertSucceeds(getDocs(query(collectionGroup(C, 'here'), where('city', '==', 'Austin'), where('at', '>=', past)))));
+await t('carol cannot remove bob’s check-in', assertFails(deleteDoc(doc(C, 'places/pl1/here/bob'))));
+await t('bob checks out', assertSucceeds(deleteDoc(doc(B, 'places/pl1/here/bob'))));
+// Live score while the scoreboard runs
+await admin(db => setDoc(doc(db, 'games/live1'), game('alice', { when: past, away: ['bob'], players: ['alice', 'bob'] })));
+const live = (by, h, a) => ({ live: { h, a, by, at: serverTimestamp() } });
+await t('player keeps the live score', assertSucceeds(updateDoc(doc(A, 'games/live1'), live('alice', 7, 5))));
+await t('other side updates the live score', assertSucceeds(updateDoc(doc(B, 'games/live1'), live('bob', 9, 5))));
+await t('live score by someone not in the game refused', assertFails(updateDoc(doc(C, 'games/live1'), live('carol', 9, 5))));
+await t('live score signed as someone else refused', assertFails(updateDoc(doc(A, 'games/live1'), live('bob', 9, 5))));
+await t('live score out of range refused', assertFails(updateDoc(doc(A, 'games/live1'), live('alice', 1000, 5))));
+await t('live score with other changes refused', assertFails(updateDoc(doc(A, 'games/live1'), { ...live('alice', 9, 6), venue: 'Elsewhere' })));
+await admin(db => setDoc(doc(db, 'games/live2'), game('alice', { away: ['bob'], players: ['alice', 'bob'] })));
+await t('live score a day before the game refused', assertFails(updateDoc(doc(A, 'games/live2'), live('alice', 1, 0))));
+await admin(db => setDoc(doc(db, 'games/live3'), game('alice', { when: past, away: ['bob'], players: ['alice', 'bob'], status: 'final' })));
+await t('live score on a finished game refused', assertFails(updateDoc(doc(A, 'games/live3'), live('alice', 1, 0))));
 await t('bob cannot delete alice’s place', assertFails(deleteDoc(doc(B, 'places/pl2'))));
 await t('alice deletes her place', assertSucceeds(deleteDoc(doc(A, 'places/pl2'))));
 

@@ -49,6 +49,7 @@ const [a, c, b] = [await read('users/alice'), await read('users/carol'), await r
 check('each winner gets 100 + their own points (114 and 107)', a.rp === 114 && a.wins === 1 && c.rp === 107 && c.wins === 1, JSON.stringify({ a, c }));
 check('points scored are added to each player’s career total', a.scored === 14 && c.scored === 7, JSON.stringify({ a: a.scored, c: c.scored }));
 check('season totals start with this game', a.seasonRp === 114 && a.seasonWins === 1 && a.seasonLosses === 0 && /^\d{4}-(winter|spring|summer|fall)$/.test(a.seasonKey) && b.seasonRp === 17 && b.seasonLosses === 1, JSON.stringify({ a: [a.seasonKey, a.seasonRp, a.seasonWins], b: [b.seasonRp, b.seasonLosses] }));
+check('games played, win streak and weekly points are kept', a.games === 1 && a.streak === 1 && a.bestStreak === 1 && a.weekRp === 114 && /^\d{4}-\d\d-\d\d$/.test(a.weekKey) && b.streak === 0 && b.games === 1 && b.weekRp === 17, JSON.stringify({ a: [a.games, a.streak, a.weekKey, a.weekRp], b: [b.games, b.streak, b.weekRp] }));
 check('loser gets their own points (17) and a loss', b.rp === 17 && b.scored === 17 && b.losses === 1 && b.wins === 0, JSON.stringify(b));
 const [t1, t2] = [await read('teams/t1'), await read('teams/t2')];
 check('winning team gets 121 and a win', t1.rp === 121 && t1.wins === 1, JSON.stringify(t1));
@@ -261,6 +262,13 @@ const shared = await read('teams/dt2');
 check('a shared team passes to the next member', shared?.captainUid === 'alice' && shared.members.join() === 'alice', JSON.stringify(shared));
 check('friend requests to them are gone', !(await read('users/alice/following/del')));
 check('their invite code is gone', !(await read('inviteCodes/DEL123')));
+
+// Week math (pure functions, no database)
+check('weeks start on Monday', lib.weekKey(new Date('2026-12-06T18:00:00Z')) === '2026-11-30' && lib.weekKey(new Date('2026-12-07T18:00:00Z')) === '2026-12-07');
+{ const r = lib.weeklyStreak({ streak: 4, bestStreak: 4, games: 9, weekKey: '2026-11-23', weekRp: 300 }, 110, true, false, '2026-11-30');
+  check('a new week moves this week’s points to last week', r.weekKey === '2026-11-30' && r.weekRp === 110 && r.lastWeekKey === '2026-11-23' && r.lastWeekRp === 300 && r.streak === 5 && r.bestStreak === 5 && r.games === 10, JSON.stringify(r)); }
+{ const r = lib.weeklyStreak({ streak: 6, bestStreak: 8, weekKey: '2026-11-30', weekRp: 50, lastWeekKey: '2026-11-23', lastWeekRp: 10 }, 20, false, true, '2026-11-23');
+  check('a loss ends the streak; a late score counts for last week', r.streak === 0 && r.bestStreak === 8 && r.lastWeekRp === 30 && r.weekRp === undefined, JSON.stringify(r)); }
 
 console.log(`\n${pass} passed, ${failN} failed`);
 await env.cleanup(); process.exit(failN ? 1 : 0);

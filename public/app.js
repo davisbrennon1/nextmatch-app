@@ -1,11 +1,11 @@
-import { firebaseConfig, FEATURES, CITIES, USE_EMULATORS, MAP_TILES } from './config.js';
+import { firebaseConfig, FEATURES, CITIES, USE_EMULATORS, MAP_TILES, WEATHER } from './config.js';
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
 import {
   getAuth, onAuthStateChanged, createUserWithEmailAndPassword, signInWithEmailAndPassword,
   sendPasswordResetEmail, GoogleAuthProvider, OAuthProvider, signInWithPopup, signOut, connectAuthEmulator
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
 import {
-  getFirestore, doc, getDoc, getDocs, setDoc, updateDoc, addDoc, deleteDoc, collection, query, where,
+  initializeFirestore, persistentLocalCache, persistentMultipleTabManager, doc, getDoc, getDocs, setDoc, updateDoc, addDoc, deleteDoc, collection, query, where,
   orderBy, limit, onSnapshot, collectionGroup, serverTimestamp, Timestamp, arrayUnion, arrayRemove, writeBatch, connectFirestoreEmulator
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 import { getFunctions, httpsCallable, connectFunctionsEmulator } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-functions.js';
@@ -25,7 +25,9 @@ if (!firebaseConfig.apiKey || firebaseConfig.apiKey.startsWith('PASTE')) {
 
 const fb = initializeApp(firebaseConfig);
 const auth = getAuth(fb);
-const db = getFirestore(fb);
+// Keeps a copy of your data on the phone: the app opens with your games, feed and chats right away,
+// works with no signal at the court, and sends scores and messages once you're back online.
+const db = (() => { try { return initializeFirestore(fb, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) }) } catch (e) { console.warn(e); return initializeFirestore(fb, {}) } })();
 const fns = getFunctions(fb, 'us-central1');
 if (USE_EMULATORS) { connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true }); connectFirestoreEmulator(db, '127.0.0.1', 8080); connectFunctionsEmulator(fns, '127.0.0.1', 5001) }
 
@@ -159,7 +161,7 @@ const WEEKLY = [{ id: 'footwork', t: 'Quick feet', d: '3 × 30s lateral line ste
 const TOURNAMENTS = [{ name: 'ATX Hoops Classic', sport: 'Basketball', format: '3v3', when: 'Nov 28', where: 'Austin', size: 16, art: 'ball' }, { name: 'Lone Star Flag Cup', sport: 'Flag football', format: '5v5', when: 'Dec 5', where: 'Austin', size: 12, art: 'football' }];
 const AV = ['#c2410c', '#15803d', '#1d4ed8', '#7e22ce', '#b45309', '#0f766e', '#be123c', '#334155'];
 // A player's round picture: their photo if they added one, otherwise their first initial.
-const avatar = (n, cls = '', photo = '') => photo ? `<span class="avatar has-photo ${cls}"><img src="${esc(photo)}" alt="" loading="lazy"></span>` : `<span class="avatar ${cls}" style="--av:${AV[[...String(n || '?')].reduce((a, c) => a + c.charCodeAt(0), 0) % AV.length]}">${esc((String(n || '?').trim()[0] || '?').toUpperCase())}</span>`;
+const avatar = (n, cls = '', photo = '') => photo ? `<span class="avatar has-photo ${cls}"><img src="${esc(photo)}" alt="" loading="lazy" decoding="async"></span>` : `<span class="avatar ${cls}" style="--av:${AV[[...String(n || '?')].reduce((a, c) => a + c.charCodeAt(0), 0) % AV.length]}">${esc((String(n || '?').trim()[0] || '?').toUpperCase())}</span>`;
 const sportTag = s => s === 'Basketball' ? 'HOOPS' : s === 'Football' ? 'TACKLE' : 'FLAG';
 const sportCls = s => s === 'Basketball' ? 'sport-hoops' : 'sport-flag';
 function startOfDay(d = new Date()) { const x = new Date(d); x.setHours(0, 0, 0, 0); return x }
@@ -739,6 +741,7 @@ function subscribeCity() {
   citySubs.forEach(u => u()); citySubs = []; S.loaded.games = S.loaded.players = false;
   const since = startOfDay(); since.setDate(since.getDate() - 3);
   citySubs.push(onSnapshot(query(collection(db, 'games'), where('city', '==', myCity()), where('when', '>=', Timestamp.fromDate(since)), orderBy('when'), limit(150)), q => { S.games = q.docs.map(d => ({ id: d.id, ...d.data() })); S.loaded.games = true; S.games.forEach(g => ensureUsers([...g.home, ...g.away])); renderSoon() }, fail('games')));
+  citySubs.push(onSnapshot(query(collectionGroup(db, 'here'), where('city', '==', myCity()), where('at', '>=', Timestamp.fromMillis(Date.now() - HERE_MS)), limit(100)), q => { S.here = q.docs.map(d => d.data()); renderSoon() }, fail('check-ins')));
   citySubs.push(onSnapshot(query(collection(db, 'places'), where('city', '==', myCity()), limit(300)), q => { S.places = q.docs.map(d => ({ id: d.id, ...d.data() })); renderSoon() }, fail('places')));
   citySubs.push(onSnapshot(query(collection(db, 'teams'), where('city', '==', myCity()), limit(100)), q => { S.teams = q.docs.map(d => ({ id: d.id, ...d.data() })); S.teams.forEach(t => S.teamCache[t.id] = t); S.loaded.teams = true; renderSoon() }, fail('teams')));
   citySubs.push(onSnapshot(query(collection(db, 'leagues'), where('city', '==', myCity()), limit(60)), q => { S.leagues = q.docs.map(d => ({ id: d.id, ...d.data() })); S.leagues.forEach(l => S.leagueCache[l.id] = l); S.loaded.leagues = true; renderSoon() }, fail('seasons')));
@@ -752,10 +755,11 @@ function sheet(html, kind = '') { $('#overlay').innerHTML = `<div class="sheet-b
 // Pop-ups that slide up from the bottom can be swiped back down: drag from the handle, or from anywhere
 // in the pop-up when it's scrolled to the top. Let go past about a third (or flick down) and it closes.
 function swipeDown(el, close) {
-  if (!el) return; let y0 = null, t0 = 0, dy = 0, dragging = false;
-  el.addEventListener('touchstart', e => { if (e.touches.length !== 1 || matchMedia('(min-width:640px)').matches) return; const onGrab = !!e.target.closest('.grab,.np-grab,.rc-grab'); if (!onGrab && el.scrollTop > 0) return; if (e.target.closest('input[type=range],.chat-swipe,.cal-strip,.lk-grid,.np-themes,.ed-row')) return; y0 = e.touches[0].clientY; t0 = Date.now(); dy = 0; dragging = false }, { passive: true });
+  if (!el) return; let y0 = null, x0 = 0, t0 = 0, dy = 0, dragging = false;
+  el.addEventListener('touchstart', e => { if (e.touches.length !== 1 || matchMedia('(min-width:640px)').matches) return; const onGrab = !!e.target.closest('.grab,.np-grab,.rc-grab'); if (!onGrab && el.scrollTop > 0) return; if (e.target.closest('input[type=range],.chat-swipe,.cal-strip,.lk-grid,.np-themes,.ed-row')) return; y0 = e.touches[0].clientY; x0 = e.touches[0].clientX; t0 = Date.now(); dy = 0; dragging = false }, { passive: true });
   el.addEventListener('touchmove', e => {
     if (y0 === null) return; dy = e.touches[0].clientY - y0;
+    if (!dragging && Math.abs(e.touches[0].clientX - x0) > Math.abs(dy)) { y0 = null; return }
     if (!dragging) { if (dy > 8 && el.scrollTop <= 0) { dragging = true; el.style.transition = 'none' } else if (dy < 0) { y0 = null; return } else return }
     e.preventDefault(); el.style.transform = `translateY(${Math.max(0, dy)}px)`;
   }, { passive: false });
@@ -843,8 +847,12 @@ function render() {
   shell();
   const V = { today, play, feed, map: mapPage, me: mePage, messages, chat: chatPage, profile: profilePage, team: teamPage, league: leaguePage }[S.tab] || today;
   const vt = {}; document.querySelectorAll('#view video.auto-vid').forEach(v => { if (v.currentTime) vt[v.src] = v.currentTime });
-  $('#view').innerHTML = V();
-  bindAutoVideos($('#view'), vt);
+  // A new page is drawn from scratch. When the same page redraws because data changed (a like, a new
+  // message, someone coming online), only the parts that changed are updated, so pictures and videos
+  // don't reload and the screen doesn't jump.
+  const view = $('#view'), html = V();
+  if (view.dataset.tab === S.tab && S.tab !== 'map' && view.firstChild) morph(view, html); else { view.innerHTML = html; view.dataset.tab = S.tab }
+  bindAutoVideos(view, vt); watchMore(view);
   if (keep) { const el = document.getElementById(keep.id); if (el) { el.value = keep.v; el.focus(); try { el.setSelectionRange(keep.s, keep.s) } catch { } } }
   if (S.tab === 'map') mountMap();
   document.body.classList.toggle('in-chat', S.tab === 'chat');
@@ -853,6 +861,39 @@ function render() {
   if (S.tab === 'team') { const b = $('#teamchat'); if (b && !b.dataset.user) b.scrollTop = b.scrollHeight }
   if ($('#sb')?.dataset.kind === 'game' && !$('#sb').contains(document.activeElement)) drawGameSheet();
 }
+
+// Updates the children of `el` to match `html`, keeping every element that stays the same.
+// Elements with data-k="…" are matched by that key, so a new post at the top doesn't redraw the rest.
+// data-keep leaves an element's inside alone (the map).
+const MORPH_T = document.createElement('template'), MORPH_KEEP = new Set(['data-av', 'data-bound', 'data-user', 'data-lazy-done']);
+function morph(el, html) { MORPH_T.innerHTML = html; morphKids(el, MORPH_T.content) }
+function morphKids(a, b) {
+  const keyed = new Map(); for (const c of a.children) if (c.dataset.k) keyed.set(c.dataset.k, c);
+  let cur = a.firstChild;
+  for (const nb of [...b.childNodes]) {
+    let match = null;
+    const k = nb.nodeType === 1 && nb.dataset.k;
+    if (k) { match = keyed.get(k); if (match && match.tagName !== nb.tagName) match = null; if (match) keyed.delete(k) }
+    else if (cur && cur.nodeType === nb.nodeType && (nb.nodeType !== 1 || (cur.tagName === nb.tagName && !cur.dataset.k))) match = cur;
+    if (match) { if (match !== cur) a.insertBefore(match, cur); else cur = cur.nextSibling; morphNode(match, nb) }
+    else a.insertBefore(nb, cur);
+  }
+  while (cur) { const n = cur.nextSibling; cur.remove(); cur = n }
+}
+function morphNode(a, b) {
+  if (a.nodeType !== 1) { if (a.nodeValue !== b.nodeValue) a.nodeValue = b.nodeValue; return }
+  for (const at of [...a.attributes]) if (!b.hasAttribute(at.name) && !MORPH_KEEP.has(at.name)) a.removeAttribute(at.name);
+  for (const at of b.attributes) if (a.getAttribute(at.name) !== at.value) a.setAttribute(at.name, at.value);
+  if (a.tagName === 'VIDEO' || a.tagName === 'IMG' || (a.hasAttribute('data-keep') && a.firstChild)) return;
+  if (a.tagName === 'TEXTAREA') { if (a !== document.activeElement) a.value = b.value; return }
+  morphKids(a, b);
+  if (a.tagName === 'INPUT' && a !== document.activeElement) { if (a.value !== b.value) a.value = b.value; a.checked = b.checked }
+  if (a.tagName === 'SELECT' && a !== document.activeElement) a.value = b.value;
+}
+
+// Long lists draw a dozen items at a time; the next dozen are added as you scroll near the bottom.
+const MORE_IO = window.IntersectionObserver ? new IntersectionObserver(es => es.forEach(e => { if (!e.isIntersecting) return; const k = e.target.dataset.more; MORE_IO.unobserve(e.target); S[k] = (S[k] || 12) + 12; renderSoon() }), { rootMargin: '600px' }) : null;
+function watchMore(root) { root.querySelectorAll('[data-more]').forEach(el => MORE_IO ? MORE_IO.observe(el) : (S[el.dataset.more] = 999)) }
 
 /* ================= Shared helpers ================= */
 const ok = uid => !S.blocked.has(uid);
@@ -904,7 +945,8 @@ function statusChip(g) {
 }
 function gameRow(g) {
   const w = toDate(g.when), n = (g.home?.length || 0) + (g.away?.length || 0), sd = sideOf(g);
-  const line = g.status !== 'open' || started(g) ? statusChip(g) : `${sd ? (g.hostUid === S.uid ? '★ Your game' : '✓ You’re in') : esc(g.need)} · ${n}/${size(g) * 2} players`;
+  const lv = liveOf(g);
+  const line = lv ? `<span class="live-tag">Live</span> ${lv.h}–${lv.a}` : g.status !== 'open' || started(g) ? statusChip(g) : `${sd ? (g.hostUid === S.uid ? '★ Your game' : '✓ You’re in') : esc(g.need)} · ${n}/${size(g) * 2} players`;
   return `<button class="game ${sportCls(g.sport)}" onclick="openGame('${g.id}')"><div class="fmt">${esc(g.format)}<small>${sportTag(g.sport)}</small></div><div style="min-width:0"><h3>${esc(gameTitle(g))}</h3><div class="sub">${esc(g.venue)}${modeById(g.mode) ? ' · ' + esc(modeById(g.mode).name) : ''}</div><div class="sub" style="color:var(--sport);font-weight:700">${line}</div></div><div class="right"><span class="time">${dayLabel(w) === 'Today' ? timeOf(w) : w.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</span><span class="rp">Win +${WIN_POINTS}</span></div></button>`;
 }
 
@@ -943,7 +985,7 @@ function drawGameSheet() {
     const ready = g.home.length && g.away.length;
     result = `<div class="result-box ${g.status === 'disputed' ? 'bad' : ''}">${g.status === 'disputed' ? `<div class="label">Score disputed</div><p style="margin-bottom:10px">The last report (${g.report.home}–${g.report.away}) was disputed. Agree on the score, then report it again.</p>` : '<div class="label">Report the final score</div>'}${ready && youth ? `<form id="rfy" class="rf"><div class="score-form"><label for="rh"><span>${esc(sideName(g, 'home'))}</span><input id="rh" type="number" inputmode="numeric" min="0" max="999" required></label><span class="dash">–</span><label for="ra"><span>${esc(sideName(g, 'away'))}</span><input id="ra" type="number" inputmode="numeric" min="0" max="999" required></label></div>${kidInputs('rk', 'Your players’ points')}<button class="btn btn-primary btn-sm" style="margin-top:12px">Submit final score</button></form><p class="muted" style="font-size:12px;margin-top:8px">The other coach confirms the score and adds their players’ points.</p>` : ready ? `<form id="rf" class="rf"><div class="rf-sides">${['home', 'away'].map(s => `<fieldset class="rf-side"><legend><span>${esc(sideName(g, s))}</span><b id="rt-${s}">0</b></legend>${g[s].map(u => `<label class="rf-p" for="rp-${u}"><span>${esc(nameOf(u))}${u === S.uid ? ' (you)' : ''}</span><input id="rp-${u}" data-side="${s}" data-uid="${u}" type="number" inputmode="numeric" min="0" max="999" placeholder="0" aria-label="Points scored by ${esc(nameOf(u))}"></label>`).join('')}</fieldset>`).join('')}</div><button class="btn btn-primary btn-sm" style="margin-top:12px">Submit final score</button></form><p class="muted" style="font-size:12px;margin-top:8px">Enter the points each player scored. Team totals add up for you. The other side confirms before anyone gets points.</p>` : '<p class="muted">Both sides need at least one player before a score can be reported.</p>'}</div>`;
   }
-  $('#sheetbody').innerHTML = `<div style="display:flex;justify-content:space-between;gap:10px;align-items:start"><span class="sportbar ${sportCls(g.sport)}"><span class="dot"></span>${esc(g.sport)} · ${esc(g.format)}${modeById(g.mode) ? ' · ' + esc(modeById(g.mode).name) : ''}</span><button class="more" aria-label="More options" onclick="moreMenu('game','${g.id}','${g.hostUid}')">⋯</button></div>${g.leagueId ? `<button class="league-link" onclick="closeSheet();openLeague('${g.leagueId}')">${ic(L?.type === 'tournament' ? 'trophy' : 'today')} ${esc(g.leagueName || 'Season game')} ›</button>` : ''}<h2 style="margin-top:8px">${esc(gameTitle(g))}</h2><div style="display:grid;gap:4px;font-size:14px;margin-top:10px"><span>◷ ${dayLabel(w)}, ${timeOf(w)}</span><span>⌖ ${esc(g.venue)}, ${esc(g.city)} · <a class="link" href="${mapsLink(g)}" target="_blank" rel="noopener">Directions ↗</a></span><span style="color:var(--gold);font-weight:700">Win: +${WIN_POINTS} player points, plus 1 for every point you score</span></div>${result}<div class="sides-grid">${col('home')}${col('away')}</div>${modeById(g.mode) ? `<details class="mode-rules" open><summary class="label">Rules · ${esc(modeById(g.mode).name)}</summary>${rulesHTML(modeById(g.mode))}</details>` : `<p class="muted" style="font-size:13px;margin-top:12px">${OLD_RULES[g.sport] || ''}</p>`}<div class="actions">${challengeForMe(g) ? `<button class="btn btn-ghost" onclick="declineChallenge('${g.id}')">Decline</button><button class="btn btn-primary" onclick="closeSheet();acceptChallenge('${g.id}')">Accept challenge</button>` : ''}${host && g.status === 'open' ? `<button class="btn btn-ghost" onclick="cancelGame('${g.id}')">Cancel game</button>` : ''}${sd && !host && g.status === 'open' ? `<button class="btn btn-ghost" onclick="leaveGame('${g.id}')">Leave game</button>` : ''}${sd && !['final', 'confirmed'].includes(g.status) ? `<button class="btn btn-primary" onclick="startGame('${g.id}')">Open scoreboard</button>` : `<button class="btn btn-ghost" onclick="closeSheet()">Close</button>`}</div>`;
+  $('#sheetbody').innerHTML = `<div style="display:flex;justify-content:space-between;gap:10px;align-items:start"><span class="sportbar ${sportCls(g.sport)}"><span class="dot"></span>${esc(g.sport)} · ${esc(g.format)}${modeById(g.mode) ? ' · ' + esc(modeById(g.mode).name) : ''}</span><span style="display:flex;gap:4px"><button class="more" aria-label="Share a link to this game" onclick="shareGameLink('${g.id}')">${ic('share')}</button><button class="more" aria-label="More options" onclick="moreMenu('game','${g.id}','${g.hostUid}')">⋯</button></span></div>${g.leagueId ? `<button class="league-link" onclick="closeSheet();openLeague('${g.leagueId}')">${ic(L?.type === 'tournament' ? 'trophy' : 'today')} ${esc(g.leagueName || 'Season game')} ›</button>` : ''}<h2 style="margin-top:8px">${esc(gameTitle(g))}</h2><div style="display:grid;gap:4px;font-size:14px;margin-top:10px"><span>◷ ${dayLabel(w)}, ${timeOf(w)}</span><span>⌖ ${esc(g.venue)}, ${esc(g.city)} · <a class="link" href="${mapsLink(g)}" target="_blank" rel="noopener">Directions ↗</a></span>${wxLine(g)}<span style="color:var(--gold);font-weight:700">Win: +${WIN_POINTS} player points, plus 1 for every point you score</span></div>${liveBox(g)}${result}<div class="sides-grid">${col('home')}${col('away')}</div>${modeById(g.mode) ? `<details class="mode-rules" open><summary class="label">Rules · ${esc(modeById(g.mode).name)}</summary>${rulesHTML(modeById(g.mode))}</details>` : `<p class="muted" style="font-size:13px;margin-top:12px">${OLD_RULES[g.sport] || ''}</p>`}<div class="actions">${challengeForMe(g) ? `<button class="btn btn-ghost" onclick="declineChallenge('${g.id}')">Decline</button><button class="btn btn-primary" onclick="closeSheet();acceptChallenge('${g.id}')">Accept challenge</button>` : ''}${host && g.status === 'open' ? `<button class="btn btn-ghost" onclick="cancelGame('${g.id}')">Cancel game</button>` : ''}${sd && !host && g.status === 'open' ? `<button class="btn btn-ghost" onclick="leaveGame('${g.id}')">Leave game</button>` : ''}${sd && !['final', 'confirmed'].includes(g.status) ? `<button class="btn btn-primary" onclick="startGame('${g.id}')">Open scoreboard</button>` : sd && g.status === 'final' && !g.leagueId ? `<button class="btn btn-ghost" onclick="closeSheet()">Close</button><button class="btn btn-primary" onclick="rematch('${g.id}')">↻ Rematch</button>` : `<button class="btn btn-ghost" onclick="closeSheet()">Close</button>`}</div>`;
   // Youth forms: keep typed values, show totals, check they add up.
   const kidsOf = (form, prefix) => { const m = {}; let sum = 0, bad = false; form.querySelectorAll('input[data-kid]').forEach(i => { const v = i.value.trim() === '' ? 0 : Number(i.value); if (!Number.isInteger(v) || v < 0 || v > 999) bad = true; m[i.dataset.kid] = v; sum += v }); const t = document.getElementById(prefix + '-total'); if (t) t.textContent = sum; return { m, sum, bad } };
   const fy = $('#rfy');
@@ -1338,7 +1380,7 @@ function mapPage() {
   const card = p => `<button class="place-card ${sportCls((p.sports || [])[0])} ${p.osm ? 'unconf' : ''}" onclick="openPlace('${p.id}')">${p.thumb ? `<img src="${esc(p.thumb)}" alt="">` : `<span class="pc-art">${p.osm ? VENUE_ICON[p.kind] || '★' : SPORT_PIN[(p.sports || [])[0]] || VENUE_ICON[p.kind] || '★'}</span>`}<span style="min-width:0"><b>${esc(p.name)}</b><small>${esc(p.kind)} · ${esc((p.sports || []).join(' & '))}</small><span class="pc-tags">${p.osm ? '<i class="unc">Not confirmed</i>' : `<i class="ok">✓ Confirmed</i><i class="${p.access === 'Private' ? 'priv' : ''}">${esc(p.access || 'Public')}</i><i class="${p.cost === 'Paid' ? 'paid' : ''}">${esc(priceText(p))}</i>`}</span></span></button>`;
   return `<div class="map-top"><div><h1>Map</h1><p class="muted" style="margin-top:4px">Courts and fields in ${esc(myCity())}</p></div><button class="btn btn-primary btn-sm" onclick="addPlace()">＋ Add a court or field</button></div>
   <div class="chips" style="margin:14px 0 12px">${chip('all', 'All')}${chip('hoops', 'Basketball')}${chip('flag', 'Flag football')}${chip('free', 'Free')}${chip('public', 'Public')}</div>
-  <div id="mapmount" class="map-mount"><div class="loading">Loading map…</div></div>
+  <div id="mapmount" class="map-mount" data-keep><div class="loading">Loading map…</div></div>
   <p class="muted map-note map-key"><span class="pin-k pin-c">🏀</span> Confirmed by a player <span class="pin-k pin-u">◉</span> Not confirmed yet · Move around the map to see parks and courts anywhere in the U.S.</p>
   ${MAP_TILES?.url ? '' : '<p class="muted map-note">Preview: the street map appears in the live app. Pins are in their real spots.</p>'}
   <div class="sec"><h2>Added by players</h2><span class="label">${mine.length}</span></div>${mine.length ? `<div class="place-list">${mine.map(card).join('')}</div>` : '<div class="empty">No courts or fields added here yet. Be the first: tap “Add a court or field”.</div>'}
@@ -1402,12 +1444,13 @@ async function openPlace(id) {
     ${tags}
     <div class="pf-row"><span class="pf-ic">⌖</span><span>${esc(p.address || p.park || 'No address yet')} · <a class="link" href="${dirLink(p.lat, p.lng, p.name, p.address)}" target="_blank" rel="noopener">Directions ↗</a></span></div>
     ${p.notes ? `<div class="pf-row"><span class="pf-ic">✎</span><span>${esc(p.notes)}</span></div>` : ''}
+    ${p.osm ? '' : `<div class="here-box" id="pl-here">${hereHTML(p, (S.here || []).filter(h => h.place === p.id))}</div>`}
     ${p.osm ? `<div class="result-box unconf-box" style="margin-top:12px"><div class="label">Not confirmed yet</div><p>This spot was found on the map, but no player has confirmed it. Been here? Confirm what it is and it shows up in color for everyone.</p><div class="row" style="margin-top:10px;flex-wrap:wrap;gap:8px">${(p.sports?.length ? p.sports : ['Basketball', 'Flag football']).filter(x => SPORT_PIN[x]).map(x => `<button class="btn btn-primary btn-sm" onclick="confirmPlace('${x}')">${SPORT_PIN[x]} Yes, it’s a ${x === 'Basketball' ? 'basketball court' : 'football field'}</button>`).join('')}<button class="btn btn-ghost btn-sm" onclick="addPlace(window._venue)">＋ Add pictures and details</button></div></div>` : `<div class="pf-row"><span class="pf-ic">${ic('users')}</span><span>Added by <button class="link" onclick="closeSheet();openProfile('${p.addedBy}')">${esc(mine ? 'you' : p.addedByName)}</button></span></div>`}
     <div class="sec" style="margin-top:16px"><h2 style="font-size:20px">NextMatch schedule</h2></div><div id="pl-sched"><p class="muted" style="font-size:13px">Looking up booked games…</p></div>
     <div class="sec" style="margin-top:16px"><h2 style="font-size:20px">Players who’ve played here</h2></div><div id="pl-players"><p class="muted" style="font-size:13px">Looking up games…</p></div>
     <div class="actions">${p.osm ? '' : `<label class="btn btn-ghost" for="ph-add">${ic('camera')} Add pictures<input id="ph-add" type="file" accept="image/*" multiple hidden></label>`}<button class="btn btn-primary" onclick="postGame('','','','',{sport:'${sport}',venue:window._venue,placeId:'${p.osm ? '' : p.id}'})">＋ Post a game here</button></div>`;
   sheet(body([]), 'place'); $('#sb').dataset.place = p.id;
-  const draw = photos => { const b = $('#sheetbody'); if (!b || $('#sb')?.dataset.kind !== 'place') return; b.innerHTML = body(photos); bindPhotoAdd(p); playersHere(p); placeSchedule(p) };
+  const draw = photos => { const b = $('#sheetbody'); if (!b || $('#sb')?.dataset.kind !== 'place') return; b.innerHTML = body(photos); bindPhotoAdd(p); playersHere(p); placeSchedule(p); if (!p.osm) loadHere(p) };
   if (p.osm) return draw([]);
   draw([]);
   try { const r = await getDocs(query(collection(db, 'places', p.id, 'photos'), orderBy('at', 'desc'), limit(12))); draw(r.docs.map(d => ({ id: d.id, ...d.data() })).filter(x => !x.hidden && ok(x.uid))) } catch (e) { console.error(e) }
@@ -1714,9 +1757,9 @@ function today() {
   const heldForOther = g => g.challengedUid && !(g.away || []).length && g.challengedUid !== S.uid && g.hostUid !== S.uid;
   const todays = S.games.filter(g => ok(g.hostUid) && dayLabel(toDate(g.when)) === 'Today' && g.status === 'open' && !started(g) && openSpot(g) && !heldForOther(g));
   let ticket;
-  if (next) { const w = toDate(next.when); ticket = `<section class="ticket ${sportCls(next.sport)}" aria-label="Your next game"><div class="main"><div class="label">Next up · ${esc(next.format)} ${esc(next.sport)}</div><h2>${esc(gameTitle(next))}</h2><div class="meta"><span>◷ ${dayLabel(w)}, ${timeOf(w)}</span><span>⌖ ${esc(next.venue)}</span><span>${next.players.length} in</span></div><div class="row"><button class="btn btn-primary btn-sm" onclick="startGame('${next.id}')">${ic('whistle', false, 'width="16" height="16"')} Open scoreboard</button><a class="btn btn-ghost btn-sm" href="${mapsLink(next)}" target="_blank" rel="noopener">Directions ↗</a><button class="btn btn-ghost btn-sm" onclick="openGame('${next.id}')">Details</button></div></div><div class="stub cd" data-when="${w.getTime()}" aria-label="Time until tip-off">${cdHTML(w.getTime())}</div></section>` }
+  if (next) { const w = toDate(next.when); ticket = `<section class="ticket ${sportCls(next.sport)}" aria-label="Your next game"><div class="main"><div class="label">Next up · ${esc(next.format)} ${esc(next.sport)}</div><h2>${esc(gameTitle(next))}</h2><div class="meta"><span>◷ ${dayLabel(w)}, ${timeOf(w)}</span><span>⌖ ${esc(next.venue)}</span><span>${next.players.length} in</span>${wxLine(next, true)}</div>${liveOf(next) ? `<div class="tk-live"><span class="live-tag">Live</span> ${liveOf(next).h}–${liveOf(next).a}</div>` : ''}<div class="row"><button class="btn btn-primary btn-sm" onclick="startGame('${next.id}')">${ic('whistle', false, 'width="16" height="16"')} Open scoreboard</button><a class="btn btn-ghost btn-sm" href="${mapsLink(next)}" target="_blank" rel="noopener">Directions ↗</a><button class="btn btn-ghost btn-sm" onclick="openGame('${next.id}')">Details</button></div></div><div class="stub cd" data-when="${w.getTime()}" aria-label="Time until tip-off">${cdHTML(w.getTime())}</div></section>` }
   else ticket = `<section class="ticket"><div class="main"><div class="label">Next up</div><h2>No game on your <em>calendar.</em></h2><div class="meta"><span>Join a game below or post your own and see who shows up.</span></div><div class="row"><button class="btn btn-primary btn-sm" onclick="postGame()">＋ Post a game</button><button class="btn btn-ghost btn-sm" onclick="go('play',{play:'games'})">Browse games</button></div></div><div class="stub"><b style="font-family:var(--display)">0</b><small>Games booked</small></div></section>`;
-  return `<div class="cols two"><div style="min-width:0"><div class="greet"><div><div class="label">${now.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}${FEATURES.winter ? '<span class="winter-pill">❄ Winter Season</span>' : ''}</div><h1 style="margin-top:6px">${hi}, <span>${esc(first())}.</span></h1></div></div>${roleOf() === 'player' ? `<div style="margin-bottom:18px">${ticket}</div><div style="margin-bottom:22px">${seasonCard()}</div>${actionItems()}${challengesCard()}` : `<section class="card role-banner">${isScout() ? `<div><b>Scouting ${esc(myCity().split(',')[0])}</b><small>Open any player to see their scout report, or check your watch list.</small></div><button class="btn btn-primary btn-sm" onclick="openWatchlist()">Watch list</button>` : `<div><b>Want to play?</b><small>Switch to a player account to join games, challenge people and earn points.</small></div><button class="btn btn-primary btn-sm" onclick="openPlans()">Become a player</button>`}</section>`}
+  return `<div class="cols two"><div style="min-width:0"><div class="greet"><div><div class="label">${now.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}${FEATURES.winter ? '<span class="winter-pill">❄ Winter Season</span>' : ''}</div><h1 style="margin-top:6px">${hi}, <span>${esc(first())}.</span></h1></div></div>${roleOf() === 'player' ? `<div style="margin-bottom:18px">${ticket}</div><div style="margin-bottom:22px">${seasonCard()}</div>${potwCard()}${hereCard()}${actionItems()}${challengesCard()}` : `${potwCard()}${hereCard()}<section class="card role-banner">${isScout() ? `<div><b>Scouting ${esc(myCity().split(',')[0])}</b><small>Open any player to see their scout report, or check your watch list.</small></div><button class="btn btn-primary btn-sm" onclick="openWatchlist()">Watch list</button>` : `<div><b>Want to play?</b><small>Switch to a player account to join games, challenge people and earn points.</small></div><button class="btn btn-primary btn-sm" onclick="openPlans()">Become a player</button>`}</section>`}
   ${roleOf() === 'player' ? quickCard() : ''}
   <div class="sec"><h2>Today in ${esc(myCity())}</h2><button class="link" onclick="go('play',{play:'games'})">All games →</button></div>${!S.loaded.games ? '<div class="loading">Loading games…</div>' : `<div class="games">${todays.map(gameRow).join('') || '<div class="empty">No open games left today. Post one and see who shows up.</div>'}</div>`}
   ${rankChart()}
@@ -2627,10 +2670,19 @@ function doWorkout(id) {
 /* ================= Feed ================= */
 function postCard(p) {
   const l = (p.likedBy || []).includes(S.uid), when = toDate(p.createdAt);
-  return `<article class="post"><div class="post-head"><button onclick="openProfile('${p.uid}')">${avatar(p.name, '', photoOf(p.uid))}</button><div><button onclick="openProfile('${p.uid}')"><strong>${esc(p.name)}</strong></button>${(p.tags || []).length ? ` <span class="post-with">with ${p.tags.slice(0, 3).map(u => `<button onclick="openProfile('${u}')">${esc(nameOf(u))}</button>`).join(', ')}${p.tags.length > 3 ? ` and ${p.tags.length - 3} more` : ''}</span>` : ''}<small>${ago(when)} · ${esc(p.city || '')}</small></div>${p.kind === 'Training' ? '<span class="kind">Training</span>' : ''}<button class="more" aria-label="More options" onclick="moreMenu('post','${p.id}','${p.uid}')">⋯</button></div><p class="cap ${p.mediaUrl ? '' : 'solo'}">${esc(p.caption)}</p>${p.mediaUrl ? `<div class="media natural">${(p.mediaType?.startsWith('video/') ? `<div class="vid-wrap"><video class="auto-vid" src="${esc(p.mediaUrl)}#t=0.001" muted loop playsinline preload="metadata" onclick="vidSound(this)"></video><span class="vid-snd" aria-hidden="true">🔇</span></div>` : `<img src="${esc(p.mediaUrl)}" alt="Photo from ${esc(p.name)}" loading="lazy">`)}</div>` : ''}<div class="acts"><button class="${l ? 'on' : ''}" aria-pressed="${l}" onclick="like('${p.id}')">${ic('heart', l)} ${(p.likedBy || []).length}</button><button onclick="openComments('${p.id}','${p.uid}')">${ic('chat')} Comment</button>${p.uid !== S.uid ? `<button onclick="challengeFrom('${p.id}')">${ic('swords')} Challenge</button>` : ''}<button onclick="share()">${ic('share')} Share</button></div></article>`;
+  return `<article class="post" data-k="p${p.id}"><div class="post-head"><button onclick="openProfile('${p.uid}')">${avatar(p.name, '', photoOf(p.uid))}</button><div><button onclick="openProfile('${p.uid}')"><strong>${esc(p.name)}</strong></button>${(p.tags || []).length ? ` <span class="post-with">with ${p.tags.slice(0, 3).map(u => `<button onclick="openProfile('${u}')">${esc(nameOf(u))}</button>`).join(', ')}${p.tags.length > 3 ? ` and ${p.tags.length - 3} more` : ''}</span>` : ''}<small>${ago(when)} · ${esc(p.city || '')}</small></div>${p.kind === 'Training' ? '<span class="kind">Training</span>' : ''}<button class="more" aria-label="More options" onclick="moreMenu('post','${p.id}','${p.uid}')">⋯</button></div><p class="cap ${p.mediaUrl ? '' : 'solo'}">${esc(p.caption)}</p>${p.mediaUrl ? `<div class="media natural">${(p.mediaType?.startsWith('video/') ? `<div class="vid-wrap"><video class="auto-vid" src="${esc(p.mediaUrl)}#t=0.001" muted loop playsinline preload="metadata" onclick="vidSound(this)"></video><span class="vid-snd" aria-hidden="true">🔇</span></div>` : `<img src="${esc(p.mediaUrl)}" alt="Photo from ${esc(p.name)}" loading="lazy" decoding="async">`)}</div>` : ''}<div class="acts"><button class="${l ? 'on' : ''}" aria-pressed="${l}" data-like="${p.id}" onclick="like('${p.id}')">${ic('heart', l)} ${(p.likedBy || []).length}</button><button onclick="openComments('${p.id}','${p.uid}')">${ic('chat')} Comment</button>${p.uid !== S.uid ? `<button onclick="challengeFrom('${p.id}')">${ic('swords')} Challenge</button>` : ''}<button onclick="share()">${ic('share')} Share</button></div></article>`;
 }
 const visiblePosts = list => list.filter(p => ok(p.uid) && (!p.hidden || p.uid === S.uid) && (FEATURES.workouts || p.kind !== 'Training'));
-async function like(id) { if (needPlan()) return; const p = S.posts.find(x => x.id === id) || Object.values(S.profilePosts).flat().find(x => x.id === id); if (!p) return; const l = (p.likedBy || []).includes(S.uid); try { await updateDoc(doc(db, 'posts', id), { likedBy: l ? arrayRemove(S.uid) : arrayUnion(S.uid) }) } catch (e) { console.error(e); toast('Couldn’t save your like.') } }
+// The heart changes right away on every copy of the post (feed, reels, comments, profile), then saves.
+async function like(id) {
+  if (needPlan()) return;
+  const copies = [...S.posts, ...Object.values(S.profilePosts).flat()].filter(x => x.id === id); if (!copies.length) return;
+  const l = (copies[0].likedBy || []).includes(S.uid);
+  const set = on => { copies.forEach(p => { const b = (p.likedBy || []).filter(u => u !== S.uid); p.likedBy = on ? [...b, S.uid] : b }); const n = copies[0].likedBy.length;
+    document.querySelectorAll(`[data-like="${id}"]`).forEach(btn => { btn.classList.toggle('on', on); btn.setAttribute('aria-pressed', on); btn.innerHTML = `${ic('heart', on)} ${btn.dataset.label || n}`; if (on) { btn.classList.remove('pop'); void btn.offsetWidth; btn.classList.add('pop') } }) };
+  set(!l); if (navigator.vibrate && !l) navigator.vibrate(8);
+  try { await updateDoc(doc(db, 'posts', id), { likedBy: l ? arrayRemove(S.uid) : arrayUnion(S.uid) }) } catch (e) { console.error(e); set(l); toast('Couldn’t save your like.') }
+}
 function deletePost(id) { sheet(`<h2>Delete this post?</h2><p class="muted">It will be removed for everyone.</p><div class="actions"><button class="btn btn-ghost" onclick="closeSheet()">Keep it</button><button class="btn btn-primary" id="dp">Delete</button></div>`); $('#dp').onclick = async () => { try { await deleteDoc(doc(db, 'posts', id)); closeSheet(); toast('Post deleted.') } catch (e) { console.error(e); toast('Couldn’t delete. Try again.') } } }
 // Challenge the player who posted (from a post or a reel): opens the challenge page set to the post's sport.
 function challengeFrom(pid) {
@@ -2652,7 +2704,7 @@ function openComments(pid, owner, reel = false) {
   const html = `<div class="cm-page ${reel ? 'in-reel' : ''}">${reel ? '<div class="rc-grab" id="rc-grab" aria-label="Drag down to close"><i></i></div>' : `<div class="pg-top cm-top"><button type="button" class="sp-back" aria-label="Back" onclick="closeSheet()">‹</button>${p ? `<button class="cm-who" onclick="closeSheet();closeOverlay();openProfile('${p.uid}')">${avatar(p.name, 'sm', photoOf(p.uid))}<span><b>${esc(p.name)}</b><small>${ago(toDate(p.createdAt))} · ${esc(p.city || '')}</small></span></button><button class="more" aria-label="More options" onclick="moreMenu('post','${p.id}','${p.uid}')">⋯</button>` : '<h2>Comments</h2>'}</div>`}
   <div class="cm-scroll" id="cm-scroll">${reel ? '' : p ? `<p class="cap" style="margin:10px 0">${esc(p.caption)}</p>${p.mediaUrl ? `<div class="cm-media">${p.mediaType?.startsWith('video/') ? `<video src="${esc(p.mediaUrl)}#t=0.001" controls playsinline preload="metadata"></video>` : `<img src="${esc(p.mediaUrl)}" alt="">`}</div>` : ''}
     <div class="cm-counts"><span>${ic('heart', true)} ${(p.likedBy || []).length}</span><span id="cm-count">${ic('chat')} …</span></div>
-    <div class="post"><div class="acts" style="padding:0"><button class="${l ? 'on' : ''}" onclick="like('${p.id}').then(()=>openComments('${pid}','${owner}'))">${ic('heart', l)} Like</button>${p.uid !== S.uid ? `<button onclick="challengeFrom('${p.id}')">${ic('swords')} Challenge</button>` : ''}<button onclick="share()">${ic('share')} Share</button></div></div>` : ''}
+    <div class="post"><div class="acts" style="padding:0"><button class="${l ? 'on' : ''}" data-like="${p.id}" data-label="Like" onclick="like('${p.id}')">${ic('heart', l)} Like</button>${p.uid !== S.uid ? `<button onclick="challengeFrom('${p.id}')">${ic('swords')} Challenge</button>` : ''}<button onclick="share()">${ic('share')} Share</button></div></div>` : ''}
     <div class="cm-sortbar"><button class="cm-sort" id="cm-sort" aria-haspopup="menu">Most relevant ▾</button><div class="cm-menu" id="cm-menu" role="menu" hidden>${[['relevant', 'Most relevant', 'Comments with the most thumbs up first.'], ['newest', 'Newest', 'The newest comments first.'], ['oldest', 'Oldest', 'In the order they were posted.']].map(([k, t, d]) => `<button role="menuitemradio" data-sort="${k}"><span><b>${t}</b><small>${d}</small></span><i></i></button>`).join('')}</div></div>
     <div id="clist"><div class="loading">Loading comments…</div></div></div>
   ${blocked ? '<p class="muted" style="padding:14px;text-align:center">You can’t comment on this post.</p>' : `<form id="cf" class="cm-bar"><div class="cm-replying" id="cm-replying" hidden></div><div class="cm-att" id="cm-att" hidden></div><div class="cm-row"><input id="cfi" maxlength="500" placeholder="Comment as ${esc(myName())}" aria-label="Write a comment" autocomplete="off" enterkeyhint="send"><button type="button" class="cm-ic" id="cm-photo" aria-label="Add a photo">${ic('camera')}</button><button class="cm-send" id="cm-send" aria-label="Post comment" disabled><svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 20.5 21 12 3 3.5l2.6 7.2L14 12l-8.4 1.3z"/></svg></button></div></form>`}</div>`;
@@ -2731,7 +2783,7 @@ function feed(inPlay = false) {
   const segs = [['all', 'For you'], ['following', 'Friends'], ...(FEATURES.workouts ? [['training', 'Training']] : [])];
   const list = visiblePosts(S.posts).filter(p => S.feed === 'all' || (S.feed === 'training' ? p.kind === 'Training' : S.following.has(p.uid) || p.uid === S.uid));
   const suggest = S.players.filter(p => p.id !== S.uid && !S.following.has(p.id) && ok(p.id)).slice(0, 5);
-  return `<div class="cols two"><div style="min-width:0"><div class="greet" ${inPlay ? 'style="margin:14px 0 10px"' : ''}>${inPlay ? '<span></span>' : '<h1>Feed</h1>'}<button class="btn btn-ghost btn-sm" onclick="openReels()">▶ Reels</button></div><div class="seg">${segs.map(([k, l]) => `<button class="${S.feed === k ? 'on' : ''}" onclick="S.feed='${k}';render()">${l}</button>`).join('')}</div><div class="composer">${avatar(myName(), '', photoOf(S.uid))}<button onclick="newPost('Highlight')">Share a highlight, ${esc(first())}…</button></div>${!S.loaded.posts ? '<div class="loading">Loading posts…</div>' : list.map(postCard).join('') || `<div class="empty">${S.feed === 'following' ? 'Follow players to fill this feed.' : 'Nothing here yet. Post the first one.'}</div>`}</div><aside class="rail"><section class="card"><div class="label">Players in ${esc(myCity())}</div>${suggest.map(p => `<div class="team-row">${avatar(p.name, '', photoOf(p.id) || p.photo)}<div style="min-width:0"><button onclick="openProfile('${p.id}')"><strong>${esc(p.name)}</strong></button><small>${esc((p.sports || []).join(' · '))}</small></div><button class="btn btn-sm btn-primary" onclick="follow('${p.id}')">Follow</button></div>`).join('') || '<p class="muted" style="font-size:13px;margin-top:8px">You’re following everyone here. Invite more friends.</p>'}<button class="btn btn-ghost btn-sm" style="margin-top:12px;width:100%" onclick="share()">Invite friends</button></section></aside></div>`;
+  return `<div class="cols two"><div style="min-width:0"><div class="greet" ${inPlay ? 'style="margin:14px 0 10px"' : ''}>${inPlay ? '<span></span>' : '<h1>Feed</h1>'}<button class="btn btn-ghost btn-sm" onclick="openReels()">▶ Reels</button></div><div class="seg">${segs.map(([k, l]) => `<button class="${S.feed === k ? 'on' : ''}" onclick="S.feed='${k}';render()">${l}</button>`).join('')}</div><div class="composer">${avatar(myName(), '', photoOf(S.uid))}<button onclick="newPost('Highlight')">Share a highlight, ${esc(first())}…</button></div>${!S.loaded.posts ? '<div class="loading">Loading posts…</div>' : (list.slice(0, S.feedN || 12).map(postCard).join('') + (list.length > (S.feedN || 12) ? '<div class="more-sentinel" data-more="feedN"><div class="loading">Loading more…</div></div>' : '')) || `<div class="empty">${S.feed === 'following' ? 'Follow players to fill this feed.' : 'Nothing here yet. Post the first one.'}</div>`}</div><aside class="rail"><section class="card"><div class="label">Players in ${esc(myCity())}</div>${suggest.map(p => `<div class="team-row">${avatar(p.name, '', photoOf(p.id) || p.photo)}<div style="min-width:0"><button onclick="openProfile('${p.id}')"><strong>${esc(p.name)}</strong></button><small>${esc((p.sports || []).join(' · '))}</small></div><button class="btn btn-sm btn-primary" onclick="follow('${p.id}')">Follow</button></div>`).join('') || '<p class="muted" style="font-size:13px;margin-top:8px">You’re following everyone here. Invite more friends.</p>'}<button class="btn btn-ghost btn-sm" style="margin-top:12px;width:100%" onclick="share()">Invite friends</button></section></aside></div>`;
 }
 // Friends: "Add friend" saves your side; the other player accepts by adding you back.
 // friendState: 'friends' (both), 'requested' (you asked), 'incoming' (they asked you), or ''.
@@ -2777,38 +2829,188 @@ async function openFriends() {
   $('#fr-q').oninput = draw; draw();
 }
 
-/* ================= Edge swipes: into Messages and back out ================= */
-// On a phone: start at the right edge and pull left, and Messages slides in. On any page that isn't one of
-// the five main pages (a profile, team, tournament, Messages), start at the left edge and pull right to go
-// back to the main page you came from; in a chat, back to Messages. Full pages that slide over the app
-// (Post a game, comments, Friends…) close with the same swipe.
+/* ================= Live scores ================= */
+// While a player keeps the scoreboard for a real game, the score is saved on the game (at most every
+// 2 seconds, only when it changes). Everyone already gets their city's games, so friends see it
+// update on Today, in Play and on the game page without the app doing any extra work.
+const LIVE_MS = 20 * 6e4;
+const liveOf = g => g?.live && ['open', 'disputed'].includes(g.status) && Date.now() - toDate(g.live.at) < LIVE_MS ? g.live : null;
+let liveT = 0, liveSent = '';
+function pushLive() {
+  const g = G?.id && getGame(G.id); if (!g || !sideOf(g) || !['open', 'disputed'].includes(g.status) || toDate(g.when) - Date.now() > 30 * 6e4) return;
+  const h = Math.max(0, Math.min(999, Math.round(+G.hs || 0))), a = Math.max(0, Math.min(999, Math.round(+G.as || 0))), key = `${g.id}:${h}-${a}`;
+  if (key === liveSent) return;
+  clearTimeout(liveT); liveT = setTimeout(() => { liveSent = key; updateDoc(doc(db, 'games', g.id), { live: { h, a, by: S.uid, at: serverTimestamp() } }).catch(e => console.warn(e)) }, liveSent.startsWith(g.id + ':') ? 2000 : 0);
+}
+function liveBox(g) {
+  const lv = liveOf(g); if (!lv) return '';
+  return `<div class="live-box"><div><span class="live-tag">Live</span><small>Kept by ${esc(nameOf(lv.by))} · ${ago(toDate(lv.at))}</small></div><div class="live-score"><span>${esc(sideName(g, 'home'))}<b>${lv.h}</b></span><i>–</i><span><b>${lv.a}</b>${esc(sideName(g, 'away'))}</span></div></div>`;
+}
+
+/* ================= Rematch, game links ================= */
+function rematch(id) {
+  const g = getGame(id), sd = g && sideOf(g); if (!sd) return; const o = other(sd);
+  const preset = { sport: g.sport, format: g.format, mode: g.mode, venue: { name: g.venue, lat: g.venueLat, lng: g.venueLng }, placeId: g.placeId };
+  closeSheet();
+  if (g[o + 'TeamId']) return postGame('', g[o + 'TeamId'], '', '', preset);
+  const opp = g[o] || []; if (opp.length === 1) return postGame(nameOf(opp[0]), '', '', opp[0], preset);
+  postGame('', '', '', '', preset);
+}
+// A link that opens straight to the game. Someone without the app signs up first, then lands on it.
+function shareGameLink(id) {
+  const g = getGame(id); if (!g) return; const w = toDate(g.when), url = location.origin + '/#game/' + id;
+  const text = `${g.format} ${g.sport} at ${g.venue}, ${dayLabel(w)} ${timeOf(w)}. Join me on NextMatch.`;
+  (navigator.share ? navigator.share({ title: gameTitle(g), text, url }) : navigator.clipboard.writeText(text + ' ' + url).then(() => toast('Game link copied.'))).catch(() => { });
+}
+
+/* ================= Here now (check in at a court or field) ================= */
+const HERE_MS = 3 * 36e5;
+const freshHere = h => Date.now() - toDate(h.at) < HERE_MS && ok(h.uid);
+const myHere = () => (S.here || []).find(h => h.uid === S.uid && freshHere(h));
+function hereHTML(p, list) {
+  list = list.filter(freshHere); const me = list.some(h => h.uid === S.uid), others = list.filter(h => h.uid !== S.uid);
+  ensureUsers(others.map(h => h.uid));
+  return `<div class="here-top"><div><b>${list.length ? `<i class="here-dot"></i>${list.length} here now` : 'Nobody checked in'}</b><small>${me ? 'You’re checked in. It ends by itself after 3 hours.' : 'At this court? Let friends know you’re here.'}</small></div>${me ? `<button class="btn btn-ghost btn-sm" onclick="checkOut('${p.id}')">I left</button>` : `<button class="btn btn-primary btn-sm" onclick="checkIn('${p.id}')">📍 I’m here</button>`}</div>${others.length ? `<div class="here-people">${others.slice(0, 8).map(h => `<button onclick="closeSheet();openProfile('${h.uid}')">${avatar(h.name, 'sm', photoOf(h.uid))}<span>${esc(h.name.split(' ')[0])}${S.following.has(h.uid) ? ' ★' : ''}</span></button>`).join('')}${others.length > 8 ? `<span class="muted">+${others.length - 8}</span>` : ''}</div>` : ''}`;
+}
+async function loadHere(p) {
+  try { const r = await getDocs(collection(db, 'places', p.id, 'here')); const el = $('#pl-here'); if (el && $('#sb')?.dataset.place === p.id) el.innerHTML = hereHTML(p, r.docs.map(d => d.data())) } catch (e) { console.warn(e) }
+}
+async function checkIn(pid) {
+  const p = placeById(pid); if (!p) return; const prev = myHere();
+  try {
+    if (prev && prev.place !== pid) await deleteDoc(doc(db, 'places', prev.place, 'here', S.uid));
+    await setDoc(doc(db, 'places', pid, 'here', S.uid), { uid: S.uid, name: myName(), place: pid, placeName: p.name.slice(0, 80), city: p.city || myCity(), at: serverTimestamp() });
+    toast(`Checked in at ${p.name}.`); if (navigator.vibrate) navigator.vibrate(10);
+  } catch (e) { console.error(e); toast('Couldn’t check in. Try again.') }
+  loadHere(p);
+}
+async function checkOut(pid) { try { await deleteDoc(doc(db, 'places', pid, 'here', S.uid)) } catch (e) { console.error(e) } const p = placeById(pid); if (p) loadHere(p) }
+// Today: courts in your city with people on them right now, friends first.
+function hereCard() {
+  const by = {}; (S.here || []).filter(freshHere).forEach(h => (by[h.place] ||= { id: h.place, name: h.placeName, people: [] }).people.push(h));
+  const spots = Object.values(by).map(x => ({ ...x, friends: x.people.filter(h => S.following.has(h.uid) && S.followers.has(h.uid)) })).sort((a, b) => b.friends.length - a.friends.length || b.people.length - a.people.length).slice(0, 4);
+  if (!spots.length) return '';
+  return `<div class="sec"><h2>At the courts now</h2></div><section class="card here-card">${spots.map(x => `<button class="here-row" onclick="openPlace('${x.id}')"><span class="here-avs">${x.people.slice(0, 3).map(h => avatar(h.name, 'sm', photoOf(h.uid))).join('')}</span><span style="min-width:0"><b>${esc(x.name)}</b><small>${x.friends.length ? esc(x.friends.slice(0, 2).map(h => h.name.split(' ')[0]).join(' and ')) + (x.people.length > x.friends.length ? ` + ${x.people.length - x.friends.length} more` : '') : `${x.people.length} ${x.people.length === 1 ? 'player' : 'players'}`} here now</small></span><i class="here-dot"></i></button>`).join('')}</section>`;
+}
+
+/* ================= Player of the week, streaks and badges ================= */
+// Weeks start Monday. Points come from confirmed games (the server keeps weekRp / lastWeekRp).
+function weekKeyOf(date) { const d = new Date(date); d.setDate(d.getDate() - (d.getDay() + 6) % 7); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
+function weekLeader() {
+  const now = new Date(), wk = weekKeyOf(now), last = weekKeyOf(new Date(now - 7 * 864e5));
+  const pts = (p, k) => p.weekKey === k ? p.weekRp || 0 : p.lastWeekKey === k ? p.lastWeekRp || 0 : 0;
+  const pool = S.players.filter(p => ok(p.id) && roleOf(p) === 'player');
+  const top = k => pool.map(p => ({ p, n: pts(p, k) })).filter(x => x.n > 0).sort((a, b) => b.n - a.n)[0];
+  const l = top(last); if (l) return { ...l, last: true };
+  const t = top(wk); return t ? { ...t, last: false } : null;
+}
+function potwCard() {
+  const w = weekLeader(); if (!w) return ''; const p = w.p;
+  return `<button class="potw" onclick="openProfile('${p.id}')"><span class="potw-av">${avatar(p.name, '', photoOf(p.id))}<i>👑</i></span><span class="potw-txt"><span class="label">${w.last ? 'Player of the week' : 'Leading this week'} · ${esc(myCity().split(',')[0])}</span><b>${esc(p.name)}</b><small>${w.last ? 'Last week' : 'This week so far'}${(p.streak || 0) >= 3 ? ` · 🔥 ${p.streak} wins in a row` : ''}</small></span><span class="potw-n"><b>${w.n.toLocaleString()}</b><small>pts</small></span></button>`;
+}
+function badgesOf(p) {
+  if (roleOf(p) !== 'player') return '';
+  const b = [], games = p.games || (p.wins || 0) + (p.losses || 0), wl = weekLeader();
+  if (wl?.last && wl.p.id === p.id) b.push(['👑', 'Player of the week', 'gold']);
+  if ((p.streak || 0) >= 3) b.push(['🔥', `${p.streak} wins in a row`, 'hot']);
+  for (const n of [100, 50, 25, 10]) if (games >= n) { b.push(['🏅', `${n} games played`]); break }
+  for (const n of [100, 50, 25, 10]) if ((p.wins || 0) >= n) { b.push(['🏆', `${n} wins`]); break }
+  if ((p.bestStreak || 0) >= 5 && (p.streak || 0) < p.bestStreak) b.push(['⚡', `Best streak: ${p.bestStreak}`]);
+  return b.length ? `<div class="badges">${b.map(([i, t, c]) => `<span class="badge ${c || ''}"><i>${i}</i>${t}</span>`).join('')}</div>` : '';
+}
+
+/* ================= Weather for games ================= */
+// Forecast from Open-Meteo (free, no account), at most once every 3 hours per place, for games in the next 6 days.
+const WX = {};
+const WX_ICON = c => c <= 1 ? ['☀️', 'Clear'] : c <= 3 ? ['⛅', 'Partly cloudy'] : c <= 48 ? ['🌫️', 'Foggy'] : c <= 67 || (c >= 80 && c <= 82) ? ['🌧️', 'Rain'] : c <= 77 || c === 85 || c === 86 ? ['🌨️', 'Snow'] : ['⛈️', 'Storms'];
+function wxAt(g) {
+  if (!WEATHER) return null;
+  const when = toDate(g.when).getTime(), hrs = (when - Date.now()) / 36e5; if (hrs < -2 || hrs > 144) return null;
+  const pl = g.placeId && placeById(g.placeId), lat = g.venueLat ?? pl?.lat, lng = g.venueLng ?? pl?.lng;
+  const key = Number.isFinite(lat) ? `${lat.toFixed(2)},${lng.toFixed(2)}` : 'city:' + (g.city || myCity());
+  const c = WX[key];
+  if (!c || (!c.loading && Date.now() - c.at > 3 * 36e5)) { WX[key] = { at: Date.now(), loading: true, d: c?.d }; loadWx(key, lat, lng, g.city || myCity()) }
+  const d = WX[key].d; if (!d) return null;
+  const i = Math.round((when - Date.parse(d.time[0] + 'Z')) / 36e5); if (i < 0 || i >= d.time.length) return null;
+  return { t: Math.round(d.temperature_2m[i]), rain: d.precipitation_probability?.[i] ?? 0, code: d.weather_code[i] };
+}
+async function loadWx(key, lat, lng, city) {
+  try {
+    let d;
+    if (WEATHER === 'sample') { const t0 = new Date(); t0.setUTCMinutes(0, 0, 0); d = { time: [], temperature_2m: [], precipitation_probability: [], weather_code: [] }; for (let i = 0; i < 168; i++) { const t = new Date(t0.getTime() + i * 36e5), h = (t.getUTCHours() + 18) % 24, rainy = Math.floor(i / 24) === 2; d.time.push(t.toISOString().slice(0, 16)); d.temperature_2m.push(52 + 16 * Math.sin((h - 9) / 24 * Math.PI * 2) * 0.5 + 8); d.precipitation_probability.push(rainy && h > 14 ? 70 : 10); d.weather_code.push(rainy && h > 14 ? 61 : h > 6 && h < 19 ? 1 : 0) } }
+    else {
+      if (!Number.isFinite(lat)) { const ll = ls.get('geo:' + city); if (ll) [lat, lng] = ll; else { const r = await fetch(`https://geocoding-api.open-meteo.com/v1/search?count=1&countryCode=US&name=${encodeURIComponent(city.split(',')[0])}`); const x = (await r.json()).results?.[0]; if (!x) throw 0; lat = x.latitude; lng = x.longitude; ls.set('geo:' + city, [lat, lng]) } }
+      const r = await fetch(`${WEATHER}?latitude=${lat}&longitude=${lng}&hourly=temperature_2m,precipitation_probability,weather_code&temperature_unit=fahrenheit&timezone=GMT&forecast_days=7`); d = (await r.json()).hourly; if (!d?.time) throw 0;
+    }
+    WX[key].d = d; renderSoon(); if ($('#sb')?.dataset.kind === 'game') drawGameSheet();
+  } catch { } finally { if (WX[key]) WX[key].loading = false }
+}
+function wxLine(g, short = false) {
+  const w = wxAt(g); if (!w) return '';
+  const [icon, word] = WX_ICON(w.code), wet = w.rain >= 50;
+  if (short) return `<span class="wx ${wet ? 'wet' : ''}">${icon} ${w.t}°${wet ? ` · ${w.rain}% rain` : ''}</span>`;
+  return `<span class="wx ${wet ? 'wet' : ''}">${icon} ${w.t}°F, ${word.toLowerCase()} at game time${wet ? ` · <b>${w.rain}% chance of rain</b>. Check with your group.` : ''}</span>`;
+}
+
+/* ================= Offline ================= */
+// The app's own files are saved on the phone (see firebase-messaging-sw.js), so it opens with no signal.
+if ('serviceWorker' in navigator && location.protocol === 'https:' && !USE_EMULATORS) addEventListener('load', () => navigator.serviceWorker.register('/firebase-messaging-sw.js?config=' + encodeURIComponent(JSON.stringify(firebaseConfig))).catch(() => { }));
+addEventListener('offline', () => { document.documentElement.classList.add('is-offline'); toast('You’re offline. Scores and messages will send when you’re back.') });
+addEventListener('online', () => { document.documentElement.classList.remove('is-offline'); toast('Back online.') });
+if (navigator.onLine === false) document.documentElement.classList.add('is-offline');
+
+/* ================= Swipes: back out of any page, into Messages ================= */
+// On a phone, Today, Play, Feed, Map and Profile are the main pages. Everything else (Reels, a profile,
+// a game, a team, Messages, a chat, comments, Friends, Settings, any pop-up) is a page on top, and a
+// swipe from left to right, starting anywhere, slides it away and takes you back where you were.
+// The page follows your finger; let go past about a third of the screen (or flick) and it closes.
+// On the main pages, pulling in from the right edge opens Messages.
 (() => {
   let st = null;
   const slide = cls => { const v = $('#view'); if (!v) return; v.classList.remove('slide-in', 'slide-back'); void v.offsetWidth; v.classList.add(cls) };
+  const NO = 'input,textarea,select,[contenteditable],.chat-swipe,.cal-strip,.lk-grid,.np-themes,.ed-row,.leaflet-container,.map-box,.crop-box';
+  // A row that scrolls sideways (friends, filters, themes) keeps its own swipe unless you start at the edge.
+  const sideScroller = el => { for (let n = el; n && n !== document.body; n = n.parentElement) if (n.scrollWidth > n.clientWidth + 4 && /auto|scroll/.test(getComputedStyle(n).overflowX)) return true; return false };
+  const topLayer = () => {
+    const rc = document.querySelector('.rc-panel'); if (rc) return { el: rc, close: closeReelComments };
+    const sb = $('#sb'); if (sb) return { el: sb.querySelector('.sheet'), close: closeSheet };
+    const ov = $('#overlay')?.firstElementChild; if (ov) return { el: ov, close: closeOverlay };
+    if (!MAIN_TABS.has(S.tab)) return { el: $('#view'), close: goBack, page: true };
+    return null;
+  };
   addEventListener('touchstart', e => {
     const t = e.touches[0]; st = null;
-    if (e.touches.length !== 1 || innerWidth >= 960 || !S.uid || document.querySelector('.cam,.ed,#fab,.np-tagpick,.crp')) return;
-    const page = $('#sb')?.dataset.kind === 'postgame';
-    if (page) { if (t.clientX <= 32) st = { dir: 'close', x: t.clientX, y: t.clientY }; return }
-    if ($('#sb') || $('#overlay')?.children.length) return;
-    const sub = !MAIN_TABS.has(S.tab);
-    if (!['messages', 'chat'].includes(S.tab) && t.clientX >= innerWidth - 28) st = { dir: 'in', x: t.clientX, y: t.clientY };
-    else if (sub && t.clientX <= 32) st = { dir: 'back', x: t.clientX, y: t.clientY };
+    if (e.touches.length !== 1 || innerWidth >= 960 || !S.uid || document.querySelector('.cam,.ed,#fab,.np-tagpick,.crp,#overlay > .sb')) return;
+    const top = topLayer(), edge = t.clientX <= 28;
+    if (top && top.el && (edge || (!e.target.closest(NO) && !sideScroller(e.target)))) st = { dir: 'back', top, x: t.clientX, y: t.clientY, t0: Date.now(), drag: false };
+    else if (!top && t.clientX >= innerWidth - 28) st = { dir: 'in', x: t.clientX, y: t.clientY };
   }, { passive: true });
   addEventListener('touchmove', e => {
     if (!st) return; const t = e.touches[0], dx = t.clientX - st.x, dy = t.clientY - st.y;
-    if (Math.abs(dy) > 50 && Math.abs(dy) > Math.abs(dx)) { st = null; return }
-    if (st.dir === 'in' && dx < -70) { st = null; S.thread = null; go('messages'); slide('slide-in') }
-    else if (st.dir === 'back' && dx > 70) { st = null; goBack(); slide('slide-back') }
-    else if (st.dir === 'close' && dx > 70) { st = null; const sh = $('#sb .sheet'); if (sh) { sh.style.transition = 'transform .22s ease'; sh.style.transform = 'translateX(100%)' } setTimeout(closeSheet, 200) }
-  }, { passive: true });
-  addEventListener('touchend', () => { st = null }, { passive: true });
+    if (st.dir === 'in') { if (Math.abs(dy) > 50 && Math.abs(dy) > Math.abs(dx)) st = null; else if (dx < -70) { st = null; S.thread = null; go('messages'); slide('slide-in') } return }
+    if (!st.drag) {
+      if (Math.abs(dy) > 10 && Math.abs(dy) >= Math.abs(dx)) { st = null; return }
+      if (dx > 12 && dx > Math.abs(dy) * 1.3) { st.drag = true; st.top.el.style.transition = 'none'; st.top.el.style.willChange = 'transform' } else return;
+    }
+    e.preventDefault(); st.dx = Math.max(0, dx); st.top.el.style.transform = `translateX(${st.dx}px)`;
+    if (!st.top.page) { const back = st.top.el.closest('.sheet-back'); if (back) back.style.background = `rgba(0,0,0,${0.4 * (1 - st.dx / innerWidth)})` }
+  }, { passive: false });
+  const end = () => {
+    const s = st; st = null; if (!s || !s.drag) return;
+    const el = s.top.el, fast = s.dx / Math.max(1, Date.now() - s.t0) > 0.5;
+    el.style.transition = 'transform .2s ease'; el.style.willChange = '';
+    if (s.dx > innerWidth * 0.33 || (fast && s.dx > 50)) {
+      el.style.transform = 'translateX(100%)';
+      setTimeout(() => { if (s.top.page) { el.style.transition = 'none'; el.style.transform = ''; s.top.close(); slide('slide-back') } else s.top.close() }, 190);
+    } else { el.style.transform = ''; const back = el.closest('.sheet-back'); if (back) back.style.background = '' }
+  };
+  addEventListener('touchend', end, { passive: true }); addEventListener('touchcancel', end, { passive: true });
 })();
 
 /* ================= Reels ================= */
 function openReels(start = 0) {
   const all = visiblePosts(S.posts), withMedia = all.filter(p => p.mediaUrl), list = withMedia.length ? withMedia : all; if (!list.length) return toast('No posts yet.');
-  $('#overlay').innerHTML = `<div class="reels" role="dialog" aria-label="Reels"><button class="reels-close" aria-label="Close reels" onclick="closeOverlay()">✕</button><div class="reels-stream" id="rs" tabindex="0">${list.map(p => { const l = (p.likedBy || []).includes(S.uid); return `<article class="reel">${p.mediaUrl ? (p.mediaType?.startsWith('video/') ? `<div class="vid-wrap reel-vid"><video class="auto-vid" src="${esc(p.mediaUrl)}#t=0.001" muted loop playsinline preload="metadata" onclick="vidSound(this)"></video><span class="vid-snd" aria-hidden="true">🔇</span></div>` : `<img src="${esc(p.mediaUrl)}" alt="">`) : art(p.art)}<div class="reel-txt"><button class="reel-who" onclick="closeOverlay();openProfile('${p.uid}')">${avatar(p.name, 'sm', photoOf(p.uid))}<b style="margin:0">${esc(p.name)}</b></button><b>${esc(p.caption)}</b><small>${esc(p.kind)} · ${ago(toDate(p.createdAt))}</small></div><div class="reel-acts"><button class="${l ? 'on' : ''}" aria-label="Like" onclick="like('${p.id}').then(()=>openReels(${list.indexOf(p)}))">${ic('heart', l)}${(p.likedBy || []).length}</button><button aria-label="Comments" onclick="openComments('${p.id}','${p.uid}',true)">${ic('chat')}Comment</button>${p.uid !== S.uid ? `<button aria-label="Challenge ${esc(p.name)}" onclick="closeOverlay();challengeFrom('${p.id}')">${ic('swords')}Challenge</button>` : ''}<button aria-label="Share" onclick="share()">${ic('share')}Share</button></div></article>` }).join('')}</div></div>`;
+  $('#overlay').innerHTML = `<div class="reels" role="dialog" aria-label="Reels"><button class="reels-close" aria-label="Close reels" onclick="closeOverlay()">✕</button><div class="reels-stream" id="rs" tabindex="0">${list.map(p => { const l = (p.likedBy || []).includes(S.uid); return `<article class="reel">${p.mediaUrl ? (p.mediaType?.startsWith('video/') ? `<div class="vid-wrap reel-vid"><video class="auto-vid" src="${esc(p.mediaUrl)}#t=0.001" muted loop playsinline preload="metadata" onclick="vidSound(this)"></video><span class="vid-snd" aria-hidden="true">🔇</span></div>` : `<img src="${esc(p.mediaUrl)}" alt="">`) : art(p.art)}<div class="reel-txt"><button class="reel-who" onclick="closeOverlay();openProfile('${p.uid}')">${avatar(p.name, 'sm', photoOf(p.uid))}<b style="margin:0">${esc(p.name)}</b></button><b>${esc(p.caption)}</b><small>${esc(p.kind)} · ${ago(toDate(p.createdAt))}</small></div><div class="reel-acts"><button class="${l ? 'on' : ''}" aria-label="Like" data-like="${p.id}" onclick="like('${p.id}')">${ic('heart', l)} ${(p.likedBy || []).length}</button><button aria-label="Comments" onclick="openComments('${p.id}','${p.uid}',true)">${ic('chat')}Comment</button>${p.uid !== S.uid ? `<button aria-label="Challenge ${esc(p.name)}" onclick="closeOverlay();challengeFrom('${p.id}')">${ic('swords')}Challenge</button>` : ''}<button aria-label="Share" onclick="share()">${ic('share')}Share</button></div></article>` }).join('')}</div></div>`;
   const rs = $('#rs'); rs.scrollTop = start * rs.clientHeight; rs.focus(); bindAutoVideos(rs);
 }
 // Videos in the feed and in reels play by themselves (no sound) while they're mostly on screen, and pause
@@ -2914,7 +3116,7 @@ function pfHeader(p, me, buttons) {
   return `<section class="pf-head"><div class="pf-cover ${sportCls((p.sports || [])[0])} ${cover ? 'has-img' : ''}">${cover ? `<img src="${esc(cover)}" alt="${esc(p.name)}’s cover photo">` : COURT_ART}<span class="pf-tier">${isScout(p) ? '◎ Scout' : roleOf(p) === 'viewer' ? 'Fan' : '★ ' + tierOf(rp, p.id).name}</span>${me ? `<button class="pf-edit-cover" onclick="changePhoto('cover')">${ic('camera')}<span>${cover ? 'Edit cover photo' : 'Add cover photo'}</span></button>` : ''}</div>
   <div class="pf-id"><div class="pf-pic-wrap">${avatar(p.name, 'pf-pic', photo)}${me ? `<button class="pf-pic-btn" aria-label="${photo ? 'Change' : 'Add'} profile picture" onclick="changePhoto('photo')">${ic('camera')}</button>` : ''}</div><h1>${esc(p.name)}</h1>
   ${p.bio ? `<p class="pf-bio">${esc(p.bio)}</p>` : me ? `<button class="link pf-bio-add" onclick="editMe()">＋ Add a bio</button>` : ''}
-  ${(fc => `<div class="pf-statbox"><div><b>${rp.toLocaleString()}</b><span>Points</span></div><div><b>${p.wins || 0}–${p.losses || 0}</b><span>Record</span></div><div><b>${rank || '—'}</b><span>${esc((p.city || '').split(',')[0]) || 'City'} rank</span></div>${me ? `<button onclick="openFriends()"><b>${fc ?? 0}</b><span>Friends</span></button>` : `<div><b>${fc ?? '–'}</b><span>Friends</span></div>`}</div>`)((me || loadFriendCount(p.id), friendCountOf(p.id)))}
+  ${(fc => `<div class="pf-statbox"><div><b>${rp.toLocaleString()}</b><span>Points</span></div><div><b>${p.wins || 0}–${p.losses || 0}</b><span>Record</span></div><div><b>${rank || '—'}</b><span>${esc((p.city || '').split(',')[0]) || 'City'} rank</span></div>${me ? `<button onclick="openFriends()"><b>${fc ?? 0}</b><span>Friends</span></button>` : `<div><b>${fc ?? '–'}</b><span>Friends</span></div>`}</div>`)((me || loadFriendCount(p.id), friendCountOf(p.id)))}${badgesOf(p)}
   <p class="pf-sub">${[p.position, p.showSchool === false ? '' : p.schoolName, heightText(p.heightIn), p.weightLb ? p.weightLb + ' lb' : ''].filter(Boolean).map(esc).join(' · ') || `${esc(p.city || '')} · ${esc((p.sports || []).join(' · '))}`}</p>
   <div class="pf-btns">${buttons}</div></div>
   <div class="pf-tabs" role="tablist">${[['posts', 'Posts'], ['about', 'About'], ['games', 'Games'], ['teams', 'Teams']].map(([k, l]) => `<button role="tab" aria-selected="${S.pfTab === k}" class="${S.pfTab === k ? 'on' : ''}" onclick="pfTab('${k}')">${l}</button>`).join('')}</div></section>`;
@@ -3345,6 +3547,7 @@ const clk = s => String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 
 function logIt(t) { G.log.unshift([G.mode?.clock ? G.mode.clock.unit[0] + (G.mode.clock.n > 1 ? G.per : '') + ' ' + clk(secs()) : new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }), t]) }
 function drawSB() {
   if (!G) { closeOverlay(); return }
+  pushLive();
   const g = G, s = secs(), inc = g.mode.inc, timed = !!g.mode.clock, word = g.mode.letters, unit = g.mode.clock?.unit || '', other = k => k === 'h' ? 'a' : 'h', game = g.id && getGame(g.id), canReport = game && sideOf(game) && ['open', 'disputed'].includes(game.status) && started(game) && game.home.length && game.away.length;
   let body;
   if (g.stage < 3) body = `<div class="sb-meta"><span class="label">${g.stage === 2 ? 'Final' : !timed ? '● Live' : g.run ? '● Live' : 'Clock stopped'}${timed ? ` · ${unit}${g.maxPer > 1 ? ' ' + g.per : ''}` : ''}${g.mode.name ? ' · ' + esc(g.mode.name) : ''}</span>${word ? `<span class="sb-to">Spell ${word.split('').join('-')} and you lose</span>` : g.mode.to ? `<span class="sb-to">First to ${g.mode.to}${g.mode.by > 1 ? ', win by ' + g.mode.by : ''}</span>` : ''}</div>${timed ? `<div class="led ${g.run ? '' : 'paused'}" id="led">${clk(s)}</div>${g.maxPer > 1 ? `<div class="sb-period">${Array.from({ length: g.maxPer }, (_, i) => `<i class="${i < g.per ? 'on' : ''}"></i>`).join('')}</div>` : ''}` : ''}<div class="sides">${['h', 'a'].map(k => { const sc = g[k + 's'], ot = g[(k === 'h' ? 'a' : 'h') + 's'], nm = k === 'h' ? g.home : g.away; return `<div class="side ${sc > ot ? 'lead' : ''}"><div class="nm">${esc(nm)}</div><div class="tag">${k === 'h' ? 'HOME' : 'AWAY'}</div><div class="pts ${word ? 'letters' : ''}">${word ? (word.slice(0, ot) || '—') : sc}</div>${g.roster && g.roster[k].length ? `<div class="sb-who">${g.roster[k].map(u => `<span>${esc(nameOf(u).split(' ')[0])} <b>${g.pp[u] || 0}</b></span>`).join('')}</div>` : ''}${g.stage === 1 ? `<div class="add">${word ? `<button class="letter" aria-label="Give ${esc(nm)} a letter" onclick="addPts('${other(k)}',1)">+ Letter</button>` : inc.map(n => `<button ${g.run || !timed ? '' : 'disabled'} aria-label="Add ${n} for ${esc(nm)}" onclick="addPts('${k}',${n})">+${n}</button>`).join('')}</div>` : ''}</div>` }).join('')}</div>${g.pick ? `<div class="sb-pick" role="dialog" aria-label="Who scored"><p>Who scored <b>+${g.pick.n}</b> for ${esc(g.pick.k === 'h' ? g.home : g.away)}?</p><div>${g.roster[g.pick.k].map(u => `<button class="sb-btn go" onclick="pickScorer('${u}')">${esc(nameOf(u))}</button>`).join('')}</div><button class="sb-btn" onclick="cancelPick()">Cancel</button></div>` : ''}${g.stage === 1 ? `${timed && !g.run && s > 0 ? '<p class="sb-note">Start the clock to score.</p>' : ''}${timed && s === 0 ? `<p class="sb-note" style="color:var(--sb-led)">${g.maxPer > 1 ? 'Period over. Move to the next one or finish.' : 'Time’s up. Finish the game.'}</p>` : ''}<div class="sb-ctl">${timed ? `<button class="sb-btn go" ${!g.run && s === 0 ? 'disabled' : ''} onclick="clockToggle()">${g.run ? '❚❚ Stop clock' : '▶ Start clock'}</button>${g.maxPer > 1 ? `<button class="sb-btn" ${g.per >= g.maxPer ? 'disabled' : ''} onclick="nextPer()">Next ${unit.toLowerCase()}</button>` : ''}` : ''}<button class="sb-btn" ${g.hist.length ? '' : 'disabled'} onclick="undoPts()">Undo</button><button class="sb-btn" onclick="finish()">Finish →</button>${g.id ? '' : '<button class="sb-btn" onclick="practiceSetup()">Change game</button>'}</div>` : `<div class="sb-box" style="margin-top:18px">Final: <b>${g.hs}–${g.as}</b>. ${canReport ? 'Submit it so the other side can confirm and points get awarded.' : game ? 'You can report the score from the game page once the game has started and both sides have players.' : 'Practice score. Nothing is saved.'}</div><div class="sb-ctl"><button class="sb-btn" onclick="reopenSB()">Fix the score</button>${canReport ? `<button class="sb-btn go" onclick="submitFromSB()">Submit ${g.hs}–${g.as} as final</button>` : ''}<button class="sb-btn ${canReport ? '' : 'go'}" onclick="shareFromSB()">Post the result</button>${g.id ? '' : '<button class="sb-btn" onclick="practiceStart()">Play again</button><button class="sb-btn" onclick="practiceSetup()">Change game</button>'}<button class="sb-btn" onclick="closeSB()">Done</button></div>`}`;
@@ -3400,4 +3603,4 @@ $('#citybtn').onclick = () => openCityPicker();
 let wide = window.innerWidth >= 960; window.addEventListener('resize', () => { if (wide !== (window.innerWidth >= 960)) { wide = !wide; render() } });
 
 // Inline onclick handlers in the templates call these.
-Object.assign(window, { deleteAccountSheet, openPlans, subscribe, setRole, openInvite, shareInvite, toggleWatch, openWatchlist, addFriend, declineFriend, unfriend, openFriends, openThemes, applyLook, toggleReplies, closeReelComments, replyTo, voteComment, challengeFrom, makeResultCard, CARD_THEMES, vidSound, shareFromSB, shareGame, openEditor, confirmPlace, practiceSetup, practicePick, practiceStart, toggleInboxWho, switchInbox, openChat, messageTeam, sendMedia, openQuickChallenge, openCamera, changePhoto, removePhoto, setBracket, pickWinner, togglePaid, togglePrizePaid, mapFilter, openPlace, addPlace, placeMenu, photoMenu, deletePhoto, deletePlace, pfTab, closeCreate, openSettings, openCityPicker, openSearch, closeSearch, pickPlayer, pickTeam, pickPlace, pickRecent, removeRecent, clearRecents, SEARCH, acceptChallenge, declineChallenge, createLeague, openLeague, enterLeague, approveEntry, declineEntry, shareLeague, addKid, approveKid, removeKid, go, render, S, routeTo, setCity, pickScorer, cancelPick, openCreate, openGame, joinGame, leaveGame, cancelGame, postGame, respond, newPost, doWorkout, like, deletePost, share, openComments, delComment, follow, openReels, closeOverlay, editMe, doSignOut, openProfile, openThread, startGame, clockToggle, addPts, undoPts, nextPer, finish, closeSB, reopenSB, submitFromSB, closeSheet, interest, createTeam, openTeam, requestJoin, cancelRequest, approve, decline, removeMember, leaveTeam, renameTeam, shareTeam, openNotifs, clearNotifs, enablePush, moreMenu, reportSheet, blockSheet, unblock, manageBlocked });
+Object.assign(window, { rematch, shareGameLink, checkIn, checkOut, deleteAccountSheet, openPlans, subscribe, setRole, openInvite, shareInvite, toggleWatch, openWatchlist, addFriend, declineFriend, unfriend, openFriends, openThemes, applyLook, toggleReplies, closeReelComments, replyTo, voteComment, challengeFrom, makeResultCard, CARD_THEMES, vidSound, shareFromSB, shareGame, openEditor, confirmPlace, practiceSetup, practicePick, practiceStart, toggleInboxWho, switchInbox, openChat, messageTeam, sendMedia, openQuickChallenge, openCamera, changePhoto, removePhoto, setBracket, pickWinner, togglePaid, togglePrizePaid, mapFilter, openPlace, addPlace, placeMenu, photoMenu, deletePhoto, deletePlace, pfTab, closeCreate, openSettings, openCityPicker, openSearch, closeSearch, pickPlayer, pickTeam, pickPlace, pickRecent, removeRecent, clearRecents, SEARCH, acceptChallenge, declineChallenge, createLeague, openLeague, enterLeague, approveEntry, declineEntry, shareLeague, addKid, approveKid, removeKid, go, render, S, routeTo, setCity, pickScorer, cancelPick, openCreate, openGame, joinGame, leaveGame, cancelGame, postGame, respond, newPost, doWorkout, like, deletePost, share, openComments, delComment, follow, openReels, closeOverlay, editMe, doSignOut, openProfile, openThread, startGame, clockToggle, addPts, undoPts, nextPer, finish, closeSB, reopenSB, submitFromSB, closeSheet, interest, createTeam, openTeam, requestJoin, cancelRequest, approve, decline, removeMember, leaveTeam, renameTeam, shareTeam, openNotifs, clearNotifs, enablePush, moreMenu, reportSheet, blockSheet, unblock, manageBlocked });

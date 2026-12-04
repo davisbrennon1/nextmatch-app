@@ -40,6 +40,20 @@ async function sideLabel(g, side) {
   return ids.length > 1 ? `${n} +${ids.length - 1}` : n;
 }
 // Seasons follow the calendar: Winter (Dec–Feb), Spring (Mar–May), Summer (Jun–Aug), Fall (Sep–Nov).
+// The Monday that starts the week (Texas time), like "2026-11-30". Player of the week uses it.
+function weekKey(date) {
+  const d = new Date(date.toLocaleString('en-US', { timeZone: TZ })); d.setDate(d.getDate() - (d.getDay() + 6) % 7);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+// Points, win streak and games played that come from one game, for a player's record.
+function weeklyStreak(d, earned, won, lost, wk) {
+  const streak = won ? (d.streak || 0) + 1 : lost ? 0 : (d.streak || 0);
+  const out = { games: (d.games || 0) + 1, streak, bestStreak: Math.max(d.bestStreak || 0, streak) };
+  if (!d.weekKey || wk > d.weekKey) Object.assign(out, { weekKey: wk, weekRp: earned }, d.weekKey ? { lastWeekKey: d.weekKey, lastWeekRp: d.weekRp || 0 } : {});
+  else if (wk === d.weekKey) out.weekRp = (d.weekRp || 0) + earned;
+  else if (wk === d.lastWeekKey) out.lastWeekRp = (d.lastWeekRp || 0) + earned;
+  return out;
+}
 function seasonKey(date) {
   const d = new Date(date.toLocaleString('en-US', { timeZone: TZ })), m = d.getMonth(), y = d.getFullYear();
   if (m === 11) return `${y}-winter`;
@@ -91,7 +105,7 @@ async function awardResult(ref) {
     const kidPts = youth ? Object.entries({ ...(g.report.kids || {}), ...(g.confirmKids || {}) }).filter(([k, v]) => /^[A-Za-z0-9_-]{1,40}$/.test(k) && Number.isInteger(v) && v >= 0 && v <= 999).slice(0, 160) : [];
     const kidSnaps = [];
     for (const [kid] of kidPts) for (const side of ['home', 'away']) kidSnaps.push({ kid, side, snap: await tx.get(db().doc(`teams/${g[side + 'TeamId']}/kids/${kid}`)) });
-    const season = seasonKey(g.when.toDate());
+    const season = seasonKey(g.when.toDate()), wk = weekKey(g.when.toDate());
     const record = side => winner ? { [winner === side ? 'wins' : 'losses']: FieldValue.increment(1) } : {};
     users.forEach(u => {
       const p = players[u.id]; if (!u.exists || !p || youth) return; // coaches don't earn points from youth games
@@ -99,7 +113,7 @@ async function awardResult(ref) {
       const d = u.data(), fresh = d.seasonKey !== season, won = winner === p.side, lost = winner && !won;
       const seasonal = fresh ? { seasonKey: season, seasonRp: p.earned, seasonWins: won ? 1 : 0, seasonLosses: lost ? 1 : 0 }
         : { seasonRp: FieldValue.increment(p.earned), ...(won ? { seasonWins: FieldValue.increment(1) } : {}), ...(lost ? { seasonLosses: FieldValue.increment(1) } : {}) };
-      tx.update(u.ref, { rp: FieldValue.increment(p.earned), ...(p.counted ? { scored: FieldValue.increment(p.scored) } : {}), ...record(p.side), ...seasonal });
+      tx.update(u.ref, { rp: FieldValue.increment(p.earned), ...(p.counted ? { scored: FieldValue.increment(p.scored) } : {}), ...record(p.side), ...seasonal, ...weeklyStreak(d, p.earned, won, lost, wk) });
     });
     teams.forEach((t, i) => { const side = i === 0 ? 'home' : 'away'; if (t?.exists) tx.update(t.ref, { rp: FieldValue.increment(earned[side]), ...record(side) }) });
     if (L) {
@@ -360,4 +374,4 @@ async function deleteAccountData(uid) {
   await d.recursiveDelete(d.doc(`users/${uid}`));
 }
 
-module.exports = { deleteAccountData, onUserCreated, onPayment, INVITE_GOAL, onFollowCreated, onPostCreated, onPostUpdated, onComment, onLeagueCreated, syncLeaguePlayers, onTeamUpdated, onLeagueMessage, onTeamInboxMessage, onGameCreated, onLeagueEntry, onLeagueUpdated, onKidAdded, WIN_POINTS, earnedFor, splitResult, seasonKey, awardResult, onGameUpdated, onDirectMessage, onTeamMessage, onTeamRequest, onReport, sendReminders, notify };
+module.exports = { deleteAccountData, onUserCreated, onPayment, INVITE_GOAL, onFollowCreated, onPostCreated, onPostUpdated, onComment, onLeagueCreated, syncLeaguePlayers, onTeamUpdated, onLeagueMessage, onTeamInboxMessage, onGameCreated, onLeagueEntry, onLeagueUpdated, onKidAdded, WIN_POINTS, earnedFor, splitResult, seasonKey, weekKey, weeklyStreak, awardResult, onGameUpdated, onDirectMessage, onTeamMessage, onTeamRequest, onReport, sendReminders, notify };

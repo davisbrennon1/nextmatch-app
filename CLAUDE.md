@@ -74,10 +74,29 @@ server (App Store, later) or the owner in the console; `onPayment` extends `paid
 in `inviteCodes/{code}`; a sign-up with a code counts for the inviter only once they start a paid plan
 (their first payment), and 10 paid sign-ups give the inviter 6 months free.
 
+## Speed, offline and swiping
+
+- `render()` redraws a page from scratch only when the tab changes; otherwise `morph()` updates just what
+  changed (no image reloads or screen jumps). Give list items `data-k` keys; `data-keep` protects the map.
+- Firestore keeps a copy on the phone (`persistentLocalCache`), and `firebase-messaging-sw.js` also saves the
+  app's files, so the app opens offline and queued scores and messages send later.
+- The feed draws 12 posts at a time (`data-more` + `watchMore`). Loading spots show gray shapes (`.loading`).
+- On phones, any page that isn't Today, Play, Feed, Map or Profile closes with a left-to-right swipe (the
+  "Swipes" block in app.js). The scoreboard, camera and editor are excluded.
+
+## Live scores, check-ins, weekly awards, weather
+
+- Scoreboard for a real game writes `live {h,a,by,at}` on the game (every 2 seconds at most, only on change).
+- "I'm here" check-ins: `places/{id}/here/{uid}`, shown for 3 hours (Today "At the courts now", place page).
+- Server keeps `games`, `streak`, `bestStreak`, `weekKey/weekRp`, `lastWeekKey/lastWeekRp` on players when a
+  game is final; these give Player of the week (Today) and badges (profiles).
+- Weather on upcoming games comes from Open-Meteo (`WEATHER` in config.js; the preview uses sample weather).
+- Rematch button on finished games; share button on every game (link `/#game/{id}`).
+
 ## Checks before saving to GitHub
 
 - `node --check public/app.js`
-- `npm test` runs 292 security-rule checks and 73 server-code checks (needs Java and
+- `npm test` runs 308 security-rule checks and 77 server-code checks (needs Java and
   `npm install` in the root and in `functions/`). GitHub Actions runs the same on every push.
 - Pushing to `main` publishes the live site once the owner has finished the README's
   "Automatic publishing" setup. Server code is published by hand: `firebase deploy --only functions`.

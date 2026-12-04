@@ -37,5 +37,8 @@ export const FEATURES = {
 // To offer only some, list them with the state, e.g. ["Austin, TX", "Dallas, TX"].
 export const CITIES = [];
 
+// Weather on upcoming games (Open-Meteo: free, no account needed). Set to null to turn it off.
+export const WEATHER = 'https://api.open-meteo.com/v1/forecast';
+
 // Set to true only while testing on your own computer with the Firebase emulators.
 export const USE_EMULATORS = false;

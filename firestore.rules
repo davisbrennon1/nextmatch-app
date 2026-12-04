@@ -191,6 +191,11 @@ service cloud.firestore {
     }
 
     // A parent's own kids across all youth teams ("My kids").
+    // Who's checked in at courts in your city right now (Today page).
+    match /{path=**}/here/{uid} {
+      allow read: if signedIn();
+    }
+
     match /{path=**}/kids/{kidId} {
       allow read: if signedIn() && resource.data.parentUid == me();
     }
@@ -316,6 +321,15 @@ service cloud.firestore {
             || (me() != resource.data.hostUid
                 && ((removed('home') == [me()].toSet() && same('away'))
                   || (removed('away') == [me()].toSet() && same('home'))))))
+        // Live score: a player in the game keeps the scoreboard, and friends watching see it update.
+        || (resource.data.status in ['open', 'disputed']
+          && changedOnly(['live'])
+          && (inGame('home') || inGame('away'))
+          && resource.data.when <= request.time + duration.value(30, 'm')
+          && data().live.keys().hasOnly(['h', 'a', 'by', 'at'])
+          && data().live.h is int && data().live.h >= 0 && data().live.h <= 999
+          && data().live.a is int && data().live.a >= 0 && data().live.a <= 999
+          && data().live.by == me() && data().live.at == request.time)
         // The challenged player (or the challenged team's captain) says no before anyone has taken the other side.
         || (resource.data.status == 'open'
           && changedOnly(['status', 'responseBy'])
@@ -418,6 +432,19 @@ service cloud.firestore {
         // Anyone can give a place its first cover picture.
         || (!('thumb' in resource.data) && changedOnly(['thumb']) && placeOk()));
       allow delete: if signedIn() && resource.data.addedBy == me();
+
+      // "Here now": a player checks in at a court or field so friends can see who's there.
+      // One per player; the app shows check-ins from the last 3 hours.
+      match /here/{uid} {
+        allow read: if signedIn();
+        allow create, update: if signedIn() && isMe(uid)
+          && exists(/databases/$(database)/documents/places/$(pid))
+          && data().keys().hasOnly(['uid', 'name', 'place', 'placeName', 'city', 'at'])
+          && data().uid == me() && str(data().name, 1, 40)
+          && data().place == pid && str(data().placeName, 1, 80) && str(data().city, 2, 40)
+          && data().at == request.time;
+        allow delete: if signedIn() && isMe(uid);
+      }
 
       // Pictures of the court or field: anyone can add; the person who added it (or the place's owner) can remove it.
       match /photos/{ph} {
