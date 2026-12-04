@@ -133,6 +133,9 @@ in `inviteCodes/{code}`; a sign-up with a code counts for the inviter only once 
 - Game ball: "Do you have a game ball?" when posting/challenging (required) and when accepting (`acceptChallenge`).
   Saved as `balls` (uids) on the game; `ballLine` on the game page shows who brings one, warns when no one does,
   and lets players toggle (`toggleBall`).
+- Feed tabs are For you and ▶ Reels (no Friends tab; friends' posts rank high in For you). On phones, feed posts run
+  edge to edge (`.feed-col`). On the Feed only, a right-to-left swipe from anywhere slides Reels in (swipe back closes
+  it); on every other main page the right-edge swipe opens Messages.
 - Sheets lock the page behind them (`lockPage`/`unlockPage`) and follow the keyboard (`--vvh`/`--vvt`), so iPhone
   keyboards don't scroll the feed.
 - Weather on upcoming games comes from Open-Meteo (`WEATHER` in config.js; the preview uses sample weather).

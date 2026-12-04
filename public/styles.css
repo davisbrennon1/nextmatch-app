@@ -1646,3 +1646,8 @@ html.is-offline .topbar::after{content:"Offline · scores and messages will send
 .ball-line>span:nth-child(2){flex:1;min-width:0}
 .ball-line.none{background:color-mix(in srgb,#e11d48 12%,transparent)}
 .ball-line .btn{flex-shrink:0}
+/* Feed on phones: posts run edge to edge, with a thin gap between them (like Facebook). */
+@media (max-width:639px){
+  .feed-col .post{margin:0 calc(-1 * max(16px,env(safe-area-inset-left,0px))) 8px;border-radius:0;border-left:0;border-right:0;box-shadow:none}
+  .feed-col .composer{margin-bottom:10px}
+}

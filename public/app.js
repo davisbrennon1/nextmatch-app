@@ -3093,11 +3093,13 @@ function refreshFeed() {
   addEventListener('touchend', () => { if (y0 === null) return; const el = $('#ptr'); if (el) { el.style.height = ''; el.classList.remove('go') } if (dy > 110) refreshFeed(); y0 = null }, { passive: true });
 })();
 function feed(inPlay = false) {
-  const segs = [['all', 'For you'], ['following', 'Friends'], ...(FEATURES.workouts ? [['training', 'Training']] : [])];
+  // Feed tabs: For you and Reels (Reels opens full screen; swiping left on the feed opens it too).
+  const segs = [['all', 'For you'], ['reels', 'Reels'], ...(FEATURES.workouts ? [['training', 'Training']] : [])];
+  if (S.feed === 'following') S.feed = 'all';
   let list = visiblePosts(S.posts).filter(p => S.feed === 'all' || (S.feed === 'training' ? p.kind === 'Training' : S.following.has(p.uid) || p.uid === S.uid)), fresh = 0;
   if (S.feed === 'all' && S.loaded.posts) { const r = forYou(list); list = r.list; fresh = r.fresh }
   const suggest = S.players.filter(p => p.id !== S.uid && !S.following.has(p.id) && ok(p.id)).slice(0, 5);
-  return `<div class="cols two"><div style="min-width:0"><div class="greet" ${inPlay ? 'style="margin:14px 0 10px"' : ''}>${inPlay ? '<span></span>' : '<h1>Feed</h1>'}<span style="display:flex;gap:8px"><button class="btn btn-ghost btn-sm" onclick="refreshFeed()" aria-label="Refresh the feed">↻</button><button class="btn btn-ghost btn-sm" onclick="openReels()">▶ Reels</button></span></div><div class="seg">${segs.map(([k, l]) => `<button class="${S.feed === k ? 'on' : ''}" onclick="S.feed='${k}';render()">${l}</button>`).join('')}</div><div class="ptr" id="ptr" aria-hidden="true"><i></i></div>${fresh ? `<button class="feed-new" onclick="refreshFeed()">↑ ${fresh} new post${fresh === 1 ? '' : 's'} · tap to see</button>` : ''}<div class="composer">${avatar(myName(), '', photoOf(S.uid))}<button onclick="newPost('Highlight')">Share a highlight, ${esc(first())}…</button></div>${!S.loaded.posts ? '<div class="loading">Loading posts…</div>' : (list.slice(0, S.feedN || 12).map(postCard).join('') + (list.length > (S.feedN || 12) ? '<div class="more-sentinel" data-more="feedN"><div class="loading">Loading more…</div></div>' : '')) || `<div class="empty">${S.feed === 'following' ? 'Follow players to fill this feed.' : 'Nothing here yet. Post the first one.'}</div>`}</div><aside class="rail"><section class="card"><div class="label">Players in ${esc(myCity())}</div>${suggest.map(p => `<div class="team-row">${avatar(p.name, '', photoOf(p.id) || p.photo)}<div style="min-width:0"><button onclick="openProfile('${p.id}')"><strong>${esc(p.name)}</strong></button><small>${esc((p.sports || []).join(' · '))}</small></div><button class="btn btn-sm btn-primary" onclick="follow('${p.id}')">Follow</button></div>`).join('') || '<p class="muted" style="font-size:13px;margin-top:8px">You’re following everyone here. Invite more friends.</p>'}<button class="btn btn-ghost btn-sm" style="margin-top:12px;width:100%" onclick="share()">Invite friends</button></section></aside></div>`;
+  return `<div class="cols two"><div class="feed-col" style="min-width:0"><div class="greet" ${inPlay ? 'style="margin:14px 0 10px"' : ''}>${inPlay ? '<span></span>' : '<h1>Feed</h1>'}<button class="btn btn-ghost btn-sm" onclick="refreshFeed()" aria-label="Refresh the feed">↻</button></div><div class="seg">${segs.map(([k, l]) => `<button class="${S.feed === k ? 'on' : ''}" onclick="${k === 'reels' ? 'openReels()' : `S.feed='${k}';render()`}">${k === 'reels' ? '▶ ' : ''}${l}</button>`).join('')}</div><div class="ptr" id="ptr" aria-hidden="true"><i></i></div>${fresh ? `<button class="feed-new" onclick="refreshFeed()">↑ ${fresh} new post${fresh === 1 ? '' : 's'} · tap to see</button>` : ''}<div class="composer">${avatar(myName(), '', photoOf(S.uid))}<button onclick="newPost('Highlight')">Share a highlight, ${esc(first())}…</button></div>${!S.loaded.posts ? '<div class="loading">Loading posts…</div>' : (list.slice(0, S.feedN || 12).map(postCard).join('') + (list.length > (S.feedN || 12) ? '<div class="more-sentinel" data-more="feedN"><div class="loading">Loading more…</div></div>' : '')) || `<div class="empty">${S.feed === 'following' ? 'Follow players to fill this feed.' : 'Nothing here yet. Post the first one.'}</div>`}</div><aside class="rail"><section class="card"><div class="label">Players in ${esc(myCity())}</div>${suggest.map(p => `<div class="team-row">${avatar(p.name, '', photoOf(p.id) || p.photo)}<div style="min-width:0"><button onclick="openProfile('${p.id}')"><strong>${esc(p.name)}</strong></button><small>${esc((p.sports || []).join(' · '))}</small></div><button class="btn btn-sm btn-primary" onclick="follow('${p.id}')">Follow</button></div>`).join('') || '<p class="muted" style="font-size:13px;margin-top:8px">You’re following everyone here. Invite more friends.</p>'}<button class="btn btn-ghost btn-sm" style="margin-top:12px;width:100%" onclick="share()">Invite friends</button></section></aside></div>`;
 }
 // Friends: "Add friend" saves your side; the other player accepts by adding you back.
 // friendState: 'friends' (both), 'requested' (you asked), 'incoming' (they asked you), or ''.
@@ -3356,6 +3358,9 @@ function swipeLayer(snap, cls) {
     if (e.touches.length !== 1 || innerWidth >= 960 || !S.uid || document.querySelector('.cam,.ed,#fab,.np-tagpick,.crp,#overlay > .sb')) return;
     const top = topLayer(), edge = t.clientX <= 28;
     if (top && top.el && (edge || (!e.target.closest(NO) && !sideScroller(e.target)))) st = { dir: 'back', top, x: t.clientX, y: t.clientY, t0: Date.now(), drag: false };
+    // On the Feed, swiping right to left (from anywhere) slides Reels in; swiping back closes it.
+    else if (!top && S.tab === 'feed' && (t.clientX >= innerWidth - 28 || (!e.target.closest(NO) && !sideScroller(e.target)))) st = { dir: 'in', reels: true, top: { el: $('#view'), close: () => { }, page: true }, x: t.clientX, y: t.clientY, t0: Date.now(), drag: false };
+    // Every other main page: from the right edge, Messages.
     else if (!top && t.clientX >= innerWidth - 28) st = { dir: 'in', top: { el: $('#view'), close: () => { S.thread = null; go('messages') }, page: true }, x: t.clientX, y: t.clientY, t0: Date.now(), drag: false };
   }, { passive: true });
   // p = how far along the swipe is, from 0 (just started) to 1 (done).
@@ -3375,7 +3380,8 @@ function swipeLayer(snap, cls) {
       st.drag = true; const el = st.top.el; el.style.transition = 'none'; el.style.willChange = 'transform';
       if (st.top.page) {
         el.classList.add('swiping');
-        if (st.dir === 'in') { st.layer = swipeLayer(SNAP.messages ? { ...SNAP.messages, y: 0, top: el.getBoundingClientRect().top + scrollY } : buildPage('messages'), 'over') }
+        if (st.reels) { openReels(); st.layer = document.querySelector('#overlay .reels'); if (!st.layer) { el.classList.remove('swiping'); el.style.transition = ''; st = null; return } st.layer.style.transition = 'none' }
+        else if (st.dir === 'in') { st.layer = swipeLayer(SNAP.messages ? { ...SNAP.messages, y: 0, top: el.getBoundingClientRect().top + scrollY } : buildPage('messages'), 'over') }
         else st.layer = swipeLayer(backSnap(), 'under');
       }
     }
@@ -3389,6 +3395,7 @@ function swipeLayer(snap, cls) {
     paint(s, done ? innerWidth : 0);
     setTimeout(() => {
       const clean = () => { el.style.transition = 'none'; el.style.transform = ''; el.style.willChange = ''; el.style.removeProperty('--dim'); el.classList.remove('swiping') };
+      if (s.reels) { clean(); if (done) { s.layer.style.transition = ''; s.layer.style.transform = '' } else closeOverlay(); return }
       if (!done) { clean(); s.layer?.remove(); const back = el.closest('.sheet-back'); if (back) back.style.background = ''; return }
       // Swap to the real page in the same moment the copy finishes, so nothing flashes.
       if (s.top.page) { clean(); s.top.close(); s.layer?.remove() } else s.top.close();
