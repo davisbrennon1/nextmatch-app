@@ -1294,13 +1294,13 @@ function openSearch(kind = SEARCH.kind, mode) {
 function closeSearch() { $('#spage')?.remove(); document.body.classList.remove('sp-open') }
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('#spage') && !$('#sb')) closeSearch() });
 
-const placeRow = (v, i) => `<button class="s-row" onclick="pickPlace(${i})"><span class="s-ic">${VENUE_ICON[v.kind] || '★'}</span><span><b>${esc(v.name)}</b><small>${esc(v.kind)}${v.park && !v.name.includes(v.park) ? ' · ' + esc(v.park) : ''}${v.lit ? ' · Lights' : ''}</small></span><em>›</em></button>`;
-const sPlayerRow = p => { SEARCH.seen[p.id] = p; return `<button class="s-row" onclick="pickPlayer('${p.id}')">${avatar(p.name, '', p.photo)}<span><b>${esc(p.name)}${p.id === S.uid ? ' (you)' : ''}</b><small>${esc(p.city || '')} · ${esc((p.sports || []).join(' · '))}</small></span><em class="mono">${(p.rp || 0).toLocaleString()} pts</em></button>` };
-const sTeamRow = t => { SEARCH.seen[t.id] = t; return `<button class="s-row ${sportCls(t.sport)}" onclick="pickTeam('${t.id}')"><span class="s-ic team">${ic('users')}</span><span><b>${esc(t.name)}</b><small>${esc(t.sport)} · ${esc(t.city)} · ${t.members.length} player${t.members.length === 1 ? '' : 's'}</small></span><em>›</em></button>` };
+const placeRow = (v, i) => `<button class="s-row pill-row" onclick="pickPlace(${i})"><span class="s-ic">${VENUE_ICON[v.kind] || '★'}</span><span><b>${esc(v.name)}</b><small>${esc(v.kind)}${v.park && !v.name.includes(v.park) ? ' · ' + esc(v.park) : ''}${v.lit ? ' · Lights' : ''}</small></span><em>›</em></button>`;
+const sPlayerRow = p => { SEARCH.seen[p.id] = p; return `<button class="s-row pill-row" onclick="pickPlayer('${p.id}')">${avatar(p.name, '', p.photo)}<span><b>${esc(p.name)}${p.id === S.uid ? ' (you)' : ''}</b><small>${esc(p.city || '')} · ${esc((p.sports || []).join(' · '))}</small></span><em class="mono">${(p.rp || 0).toLocaleString()} pts</em></button>` };
+const sTeamRow = t => { SEARCH.seen[t.id] = t; return `<button class="s-row pill-row ${sportCls(t.sport)}" onclick="pickTeam('${t.id}')"><span class="s-ic team">${ic('users')}</span><span><b>${esc(t.name)}</b><small>${esc(t.sport)} · ${esc(t.city)} · ${t.members.length} player${t.members.length === 1 ? '' : 's'}</small></span><em>›</em></button>` };
 const RECENT_LABEL = { q: 'Search', player: 'Player', team: 'Team', place: 'Court or field' };
 function recentRow(r, i) {
   const icon = r.t === 'player' ? avatar(r.name, '', S.users[r.id]?.photo) : `<span class="s-ic ${r.t === 'q' ? 'q' : ''}">${r.t === 'q' ? '◷' : r.t === 'team' ? ic('users') : VENUE_ICON[r.v?.kind] || '★'}</span>`;
-  return `<div class="s-row s-recent" role="button" tabindex="0" onclick="pickRecent(${i})" onkeydown="if(event.key==='Enter')pickRecent(${i})">${icon}<span><b>${esc(r.name)}</b><small>${RECENT_LABEL[r.t]}${r.sub ? ' · ' + esc(r.sub) : ''}</small></span><button class="s-x" aria-label="Remove ${esc(r.name)} from recent searches" onclick="removeRecent(${i},event)">✕</button></div>`;
+  return `<div class="s-row s-recent pill-row" role="button" tabindex="0" onclick="pickRecent(${i})" onkeydown="if(event.key==='Enter')pickRecent(${i})">${icon}<span><b>${esc(r.name)}</b><small>${RECENT_LABEL[r.t]}${r.sub ? ' · ' + esc(r.sub) : ''}</small></span><button class="s-x" aria-label="Remove ${esc(r.name)} from recent searches" onclick="removeRecent(${i},event)">✕</button></div>`;
 }
 
 async function drawSearch() {
@@ -1793,15 +1793,15 @@ function rankChart() {
   if (!S.loaded.players) return `<div class="sec"><h2>${esc(myCity())} rankings</h2></div><div class="loading">Loading rankings…</div>`;
   const all = S.players.filter(p => ok(p.id) && roleOf(p) === 'player').sort((a, b) => (b.rp || 0) - (a.rp || 0) || a.name.localeCompare(b.name));
   if (!all.length) return '';
-  const top = all.slice(0, 8), myRank = all.findIndex(p => p.id === S.uid), max = Math.max(1, all[0].rp || 0);
-  // With a profile picture, the rank number sits on its top-left corner, half outside the photo.
-  // Numbers are in an old-English style: gold for 1st, silver for 2nd, bronze for everyone else.
+  const list = all.slice(0, 100), myRank = all.findIndex(p => p.id === S.uid);
+  // Each player is a rounded pill. The box shows five at a time and scrolls. Your own pill sticks to the
+  // bottom (the 5th spot) until you scroll down to where you really are, so you always see your number.
   const row = (p, i) => {
-    const pts = p.rp || 0, me = p.id === S.uid, w = Math.max(pts > 0 ? 1.5 : 0, pts / max * 100), tip = `#${i + 1} · ${p.name} · ${pts.toLocaleString()} player points · ${p.wins || 0}–${p.losses || 0} · ${tierOf(pts, p.id).name}`;
-    return `<li><button class="rk-row ${me ? 'me' : ''}" onclick="openProfile('${p.id}')" aria-label="${esc(tip)}. Open profile.">${rankBadge(i, photoOf(p.id) || p.photo)}<span class="rk-name">${esc(p.name)}${me ? ' <em>You</em>' : ''}<small>${p.wins || 0}–${p.losses || 0} · ${tierOf(pts, p.id).name}</small></span><span class="rk-track" aria-hidden="true"><i style="width:${w.toFixed(1)}%"></i></span><span class="rk-val">${pts.toLocaleString()}</span><span class="rk-tip" role="tooltip">${esc(tip)}</span></button></li>`;
+    const pts = p.rp || 0, me = p.id === S.uid, tip = `#${i + 1} · ${p.name} · ${pts.toLocaleString()} player points · ${p.wins || 0}–${p.losses || 0} · ${tierOf(pts, p.id).name}`;
+    return `<li class="${me ? 'rk-me' : ''}" data-k="r${p.id}"><button class="pill-row rk-pill ${me ? 'me' : ''}" onclick="openProfile('${p.id}')" aria-label="${esc(tip)}. Open profile.">${rankBadge(i, photoOf(p.id) || p.photo)}<span class="rk-name">${esc(p.name)}${me ? ' <em>You</em>' : ''}<small>${p.wins || 0}–${p.losses || 0} · ${tierOf(pts, p.id).name}</small></span><span class="rk-val">${pts.toLocaleString()}<small>pts</small></span></button></li>`;
   };
-  const extra = myRank >= top.length ? `<li class="rk-gap" aria-hidden="true">···</li>${row(all[myRank], myRank)}` : '';
-  return `<div class="sec"><h2>${esc(myCity())} rankings <small class="sec-sub">All-time</small></h2><button class="link" onclick="S.rankScope='city';S.rankPeriod='all';S.rankSport='all';go('play',{play:'players'})">Full list →</button></div><section class="card rankchart" aria-label="Top players in ${esc(myCity())} by player points"><div class="rk-head"><span class="label">Player · record</span><span class="label">Player points</span></div><ol class="rk">${top.map(row).join('')}${extra}</ol><p class="muted rk-foot">${myRank >= 0 ? `You’re <b>#${myRank + 1}</b> of ${all.length} in ${esc(myCity())}. ` : ''}Win confirmed games to earn player points.</p></section>`;
+  const extra = myRank >= list.length ? row(all[myRank], myRank) : '';
+  return `<div class="sec"><h2>${esc(myCity())} rankings <small class="sec-sub">All-time</small></h2><button class="link" onclick="S.rankScope='city';S.rankPeriod='all';S.rankSport='all';go('play',{play:'players'})">Full list →</button></div><section class="rankpills" aria-label="Top players in ${esc(myCity())} by player points"><ol class="rk-scroll">${list.map(row).join('')}${extra}</ol><p class="muted rk-foot">${myRank >= 0 ? `You’re <b>#${myRank + 1}</b> of ${all.length} in ${esc(myCity())}. ` : ''}Scroll to see more players.</p></section>`;
 }
 
 /* ================= Play ================= */
@@ -1844,12 +1844,12 @@ function playPlayers() {
   const sport = S.rankSport || 'all', plays = p => sport === 'all' || (p.sports || []).includes(sport) || statsFor(p, 'all', sport).rp > 0;
   const rows = src.filter(p => ok(p.id) && roleOf(p) === 'player' && plays(p)).map(p => ({ p, s: statsFor(p, period, sport) })).filter(x => scope === 'city' || x.s.rp > 0 || x.p.id === S.uid)
     .sort((a, b) => b.s.rp - a.s.rp || a.p.name.localeCompare(b.p.name));
-  const row = ({ p, s }, i) => `<button class="lb-row ${p.id === S.uid ? 'me' : ''}" onclick="openProfile('${p.id}')">${rankBadge(i, photoOf(p.id) || p.photo)}<span style="min-width:0"><strong>${esc(p.name)}${p.id === S.uid ? ' · You' : ''}</strong><small>${scope === 'world' ? esc(p.city || '') + ' · ' : ''}${tierOf(p.rp || 0, p.id).name}</small></span><span class="pts">${s.rp.toLocaleString()}<small>${s.w}–${s.l}</small></span></button>`;
+  const row = ({ p, s }, i) => `<button class="lb-row pill-row ${p.id === S.uid ? 'me' : ''}" onclick="openProfile('${p.id}')">${rankBadge(i, photoOf(p.id) || p.photo)}<span style="min-width:0"><strong>${esc(p.name)}${p.id === S.uid ? ' · You' : ''}</strong><small>${scope === 'world' ? esc(p.city || '') + ' · ' : ''}${tierOf(p.rp || 0, p.id).name}</small></span><span class="pts">${s.rp.toLocaleString()}<small>${s.w}–${s.l}</small></span></button>`;
   const meIn = rows.some(x => x.p.id === S.uid), me = { p: { ...S.me, id: S.uid }, s: statsFor(S.me, period, sport) };
-  const extra = !meIn ? `<div class="rk-gap" aria-hidden="true">···</div>${row(me, null)}` : '';
+  const extra = !meIn ? row(me, null) : '';
   const note = period === 'season' ? `${SEASON.label} runs ${md(SEASON.start)} – ${md(new Date(SEASON.end - 864e5))}. Season points start over ${md(SEASON.end)}.` : 'All points since joining.';
   const where = (sport === 'all' ? '' : `in ${sport.toLowerCase()} `) + (scope === 'city' ? `in ${esc(myCity())}` : `worldwide${rows.length >= 100 ? ' (top 100)' : ''}`);
-  return `${filters}<div class="lb">${rows.map(row).join('') || `<div class="empty" style="border:0">No one has ${period === 'season' ? 'earned points this season' : 'earned points'} yet. Win a confirmed game to get on the board.</div>`}${extra}</div><p class="muted" style="font-size:13px;margin-top:12px">${rows.length} player${rows.length === 1 ? '' : 's'} ${where}, ranked by player points. ${note}${!meIn && scope === 'world' ? ' You’re not in the top 100 yet.' : ''}</p>`;
+  return `${filters}<div class="lb lb-pills">${rows.map(row).join('') || `<div class="empty" style="border:0">No one has ${period === 'season' ? 'earned points this season' : 'earned points'} yet. Win a confirmed game to get on the board.</div>`}${extra}</div><p class="muted" style="font-size:13px;margin-top:12px">${rows.length} player${rows.length === 1 ? '' : 's'} ${where}, ranked by player points. ${note}${!meIn && scope === 'world' ? ' You’re not in the top 100 yet.' : ''}</p>`;
 }
 function playTours() {
   const interested = new Set(S.me.tournamentInterest || []);
@@ -2233,6 +2233,7 @@ function newPost(kind = 'Highlight', prefill = '', file0 = null, result = null) 
   sheet(`<form id="np" class="np"><div class="pg-top np-top"><button type="button" class="sp-back" aria-label="Back" onclick="closeSheet()">‹</button><h2>${kind === 'Training' ? 'Log a workout' : 'Create post'}</h2><button class="btn btn-primary btn-sm" id="npgo">Post</button></div>
   <div class="np-who">${avatar(myName(), '', photoOf(S.uid))}<div><b>${esc(myName())}</b><span class="np-aud">Public · ${esc(myCity().split(',')[0])}</span></div></div>
   <textarea id="npc" class="np-text" maxlength="1000" placeholder="${kind === 'Training' ? 'What did you work on today?' : `What’s happening on the court, ${esc(first())}?`}">${esc(prefill)}</textarea>
+  <div class="np-mention" id="np-mention" hidden></div>
   <div id="np-media"></div><div class="np-tags" id="np-tags"></div>
   <div class="pg-sec"><div class="pg-h">Sport</div><div class="bubs" id="npsp">${SPORTS.map(s => `<button type="button" class="bub big ${sportCls(s)} ${s === sport0 ? 'on' : ''}" aria-pressed="${s === sport0}" data-s="${s}">${s}</button>`).join('')}</div></div>
   <p id="nperr" class="auth-err" hidden></p>
@@ -2254,12 +2255,35 @@ function newPost(kind = 'Highlight', prefill = '', file0 = null, result = null) 
   $('#np-tag').onclick = () => {
     const list = myFriends(); if (!list.length) return toast('Add friends first. Then you can tag them.');
     const box = document.createElement('div'); box.className = 'np-tagpick';
-    box.innerHTML = `<div class="np-tagpick-in"><div class="np-grab"></div><div class="pg-h">Tag friends</div>${list.map(u => `<label class="np-tagrow">${avatar(nameOf(u), 'sm', photoOf(u))}<span>${esc(nameOf(u))}</span><input type="checkbox" value="${u}" ${tags.has(u) ? 'checked' : ''}></label>`).join('')}<button type="button" class="btn btn-primary" style="width:100%;margin-top:10px">Done</button></div>`;
+    box.innerHTML = `<div class="np-tagpick-in"><div class="np-grab"></div><div class="pg-h">Tag friends</div>${list.map(u => `<label class="np-tagrow pill-row">${avatar(nameOf(u), 'sm', photoOf(u))}<span>${esc(nameOf(u))}</span><input type="checkbox" value="${u}" ${tags.has(u) ? 'checked' : ''}></label>`).join('')}<button type="button" class="btn btn-primary" style="width:100%;margin-top:10px">Done</button></div>`;
     box.querySelector('.btn').onclick = () => { tags.clear(); box.querySelectorAll('input:checked').forEach(i => tags.size < 10 && tags.add(i.value)); box.remove(); drawTags() };
     box.onclick = e => { if (e.target === box) box.remove() };
     document.body.appendChild(box); swipeDown(box.querySelector('.np-tagpick-in'), () => box.remove());
   };
   $('#np-lib').onclick = () => pickFile('image/*,video/*', false, f => openEditor(f, setMedia));
+  // Type @ to tag someone: names show right away (friends first), and narrow down as you type more letters.
+  // Tapping a name writes @Name in the post and tags that player (they get a notification).
+  const ta = $('#npc'), mbox = $('#np-mention');
+  const atWord = () => { const m = /(^|\s)@([^\s@]{0,24})$/.exec(ta.value.slice(0, ta.selectionStart)); return m ? m[2] : null };
+  const mentionList = q => {
+    const seen = new Set(), out = [], add = u => { if (!u || u === S.uid || seen.has(u) || !ok(u)) return; seen.add(u); out.push(u) };
+    myFriends().forEach(add); suggestedPlayers(20).forEach(x => add(x.u)); S.players.filter(p => roleOf(p) === 'player').sort((a, b) => (b.rp || 0) - (a.rp || 0)).forEach(p => add(p.id));
+    const n = norm(q || ''); return out.filter(u => !n || norm(nameOf(u)).split(/\s+/).some(w => w.startsWith(n)) || norm(nameOf(u)).startsWith(n)).slice(0, 8);
+  };
+  const drawMention = () => {
+    const q = atWord(); if (q === null) { mbox.hidden = true; return }
+    const list = mentionList(q);
+    mbox.hidden = !list.length;
+    mbox.innerHTML = list.map(u => `<button type="button" class="pill-row np-mrow" data-m="${u}">${avatar(nameOf(u), 'sm', photoOf(u))}<span><b>${esc(nameOf(u))}</b><small>${myFriends().includes(u) ? 'Friend' : esc((S.users[u]?.city || '').split(',')[0]) || 'Player'}${tags.has(u) ? ' · Tagged' : ''}</small></span></button>`).join('');
+  };
+  ta.addEventListener('input', drawMention); ta.addEventListener('click', drawMention); ta.addEventListener('keyup', e => { if (e.key.startsWith('Arrow')) drawMention() });
+  mbox.addEventListener('pointerdown', e => e.preventDefault()); // keep the keyboard open
+  mbox.onclick = e => {
+    const b = e.target.closest('[data-m]'); if (!b) return; const u = b.dataset.m, q = atWord() ?? '';
+    const pos = ta.selectionStart, start = pos - q.length - 1, ins = '@' + nameOf(u) + ' ';
+    ta.value = ta.value.slice(0, start) + ins + ta.value.slice(pos); ta.selectionStart = ta.selectionEnd = start + ins.length; ta.focus();
+    if (tags.size < 10) tags.add(u); else toast('You can tag up to 10 people.'); drawTags(); mbox.hidden = true;
+  };
   if (file0) setMedia(file0); // e.g. the result picture after a game
   // Result picture: pick a color theme and a layout right under it; it redraws on each tap.
   if (result) {
@@ -2828,7 +2852,7 @@ async function addFromList(uid, btn) {
   await follow(uid); setTimeout(() => { if (btn) btn.disabled = false; if ($('#spage')) drawSearch(); window._frDraw?.() }, 400);
 }
 const sugRow = ({ u, why }) => { const p = S.users[u] || S.players.find(x => x.id === u) || {}, st = friendState(u);
-  return `<div class="fr-row sug-row"><button class="fr-who" onclick="closeSheet();closeSearch();openProfile('${u}')"><span class="av-wrap">${avatar(nameOf(u), '', photoOf(u) || p.photo)}${isOnline(u) ? '<i class="online" aria-label="Online now"></i>' : ''}</span><span><b>${esc(nameOf(u))}</b><small>${esc(why)}${p.rp !== undefined ? ' · ' + tierOf(p.rp || 0, u).name : ''}</small></span></button><button class="btn ${st === 'incoming' ? 'btn-primary' : 'btn-ghost'} btn-sm" onclick="addFromList('${u}',this)">${st === 'incoming' ? '✓ Accept' : st === 'requested' ? 'Requested' : '＋ Add friend'}</button></div>` };
+  return `<div class="fr-row sug-row pill-row"><button class="fr-who" onclick="closeSheet();closeSearch();openProfile('${u}')"><span class="av-wrap">${avatar(nameOf(u), '', photoOf(u) || p.photo)}${isOnline(u) ? '<i class="online" aria-label="Online now"></i>' : ''}</span><span><b>${esc(nameOf(u))}</b><small>${esc(why)}${p.rp !== undefined ? ' · ' + tierOf(p.rp || 0, u).name : ''}</small></span></button><button class="btn ${st === 'incoming' ? 'btn-primary' : 'btn-ghost'} btn-sm" onclick="addFromList('${u}',this)">${st === 'incoming' ? '✓ Accept' : st === 'requested' ? 'Requested' : '＋ Add friend'}</button></div>` };
 const friendBtn = uid => { const st = friendState(uid); return `<button class="btn ${st === 'incoming' ? 'btn-primary' : 'btn-ghost'} btn-sm" onclick="follow('${uid}')">${st === 'friends' ? '✓ Friends' : st === 'requested' ? 'Requested' : st === 'incoming' ? '✓ Accept friend' : '＋ Add friend'}</button>` };
 // How many friends a player has (yours is live; others are counted when their profile opens).
 async function loadFriendCount(uid) {
@@ -2853,7 +2877,7 @@ async function openFriends() {
     const friends = ids.filter(u => S.followers.has(u) && match(u)).sort((a, b) => isOnline(b) - isOnline(a) || nameOf(a).localeCompare(nameOf(b)));
     const others = ids.filter(u => !S.followers.has(u) && match(u)), waiting = false;
     const row = (u, friend) => { const p = S.users[u] || {}, nm = nameOf(u).replace(/'/g, '&#39;');
-      return `<div class="fr-row"><button class="fr-who" onclick="closeSheet();openProfile('${u}')"><span class="av-wrap">${avatar(nameOf(u), '', photoOf(u))}${isOnline(u) ? '<i class="online" aria-label="Online now"></i>' : ''}</span><span><b>${esc(nameOf(u))}</b><small>${isOnline(u) ? '<em class="fr-on">Active now</em> · ' : ''}${esc((p.city || '').split(',')[0])}${p.rp !== undefined ? ' · ' + tierOf(p.rp || 0, u).name : ''}</small></span></button>
+      return `<div class="fr-row pill-row"><button class="fr-who" onclick="closeSheet();openProfile('${u}')"><span class="av-wrap">${avatar(nameOf(u), '', photoOf(u))}${isOnline(u) ? '<i class="online" aria-label="Online now"></i>' : ''}</span><span><b>${esc(nameOf(u))}</b><small>${isOnline(u) ? '<em class="fr-on">Active now</em> · ' : ''}${esc((p.city || '').split(',')[0])}${p.rp !== undefined ? ' · ' + tierOf(p.rp || 0, u).name : ''}</small></span></button>
       <button class="btn btn-primary btn-sm fr-ch" onclick="closeSheet();postGame('${esc(nm)}','','','${u}',{format:'1v1'})">${ic('swords')} ${friend ? 'Challenge' : 'Challenge'}</button><button class="icon-btn fr-msg" aria-label="Message ${esc(nameOf(u))}" onclick="closeSheet();openThread('${u}')">${ic('msg')}</button></div>` };
     const b = $('#fr-list'); if (!b) return;
     b.innerHTML = `<div class="pg-h">Friends · ${friends.length}</div>${friends.map(u => row(u, true)).join('') || `<p class="muted fr-empty">${waiting ? 'Checking who follows you back…' : q ? 'No friends match that name.' : 'No friends yet. Tap ＋ Add friend on a player’s profile. Once they accept, they show up here.'}</p>`}
