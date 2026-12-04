@@ -93,6 +93,9 @@ in `inviteCodes/{code}`; a sign-up with a code counts for the inviter only once 
 - Points by sport: `sp.b` / `sp.f` (basketball / flag football: { rp, w, l }) and `ssp` (this season, with `key`).
   Kept by `awardResult`; `backfillSportStats` (run by the 15-minute job, once, flag in `config/migrations`)
   rebuilt them from past games. Play → Rankings opens on all-time and can filter by sport.
+- Court check-in by location (Settings → Court check-in: Automatic / Ask me / Off, saved on the phone as
+  `nm_autoHere`, default Off): `courtCheck()` runs while the app is open (every 4 minutes and when it comes
+  back on screen), checks in within 120 m of a court and out past 350 m. It never asks for location by itself.
 - Suggested players (`suggestedPlayers()`) on Friends and Find players: people who added you, teammates,
   people you've played, players checked in at courts, and city players who share your sports.
 - Weather on upcoming games comes from Open-Meteo (`WEATHER` in config.js; the preview uses sample weather).

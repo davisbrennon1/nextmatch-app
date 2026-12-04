@@ -1380,3 +1380,13 @@ html.is-offline .topbar::after{content:"Offline · scores and messages will send
 .sug-row{grid-template-columns:minmax(0,1fr) auto}
 #sres .sug-row{padding:8px 0;border-bottom:1px solid var(--line)}
 .sec-sub{font:700 11px/1 var(--body);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin-left:8px;vertical-align:middle}
+
+/* Court check-in by location */
+.ah-opt{display:grid;gap:3px;text-align:left;padding:14px 16px;border-radius:var(--r);border:1.5px solid var(--line);background:var(--surface)}
+.ah-opt b{font-size:15px}.ah-opt small{color:var(--muted);font-size:13px;line-height:1.4}
+.ah-opt.on{border-color:var(--brand);background:color-mix(in srgb,var(--brand) 8%,var(--surface))}
+.here-ask{position:fixed;left:12px;right:12px;bottom:calc(86px + env(safe-area-inset-bottom,0px));z-index:60;display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;align-items:center;gap:10px;padding:12px 12px 12px 14px;border-radius:16px;background:var(--surface);border:1px solid var(--line);box-shadow:0 14px 34px -12px rgba(0,0,0,.35);animation:hereIn .25s ease-out}
+.here-ask>span{font-size:22px}.here-ask b{display:block;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.here-ask small{color:var(--muted);font-size:12.5px}
+.here-x{width:34px;height:34px;border-radius:50%;color:var(--muted);font-size:14px}
+@keyframes hereIn{from{transform:translateY(16px);opacity:0}}
+@media (min-width:960px){.here-ask{left:auto;right:24px;bottom:24px;width:380px}}
