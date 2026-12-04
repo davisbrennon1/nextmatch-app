@@ -69,13 +69,15 @@ Players ($3.49/week), scouts ($10.99/month) and viewers (free) pick their type a
 user). The paywall is off until the owner creates `config/app` with `{ paywall: true }` in Firestore; then
 playing needs an active player plan and messaging a player or scout plan (`canPlay`/`canMessage` in
 firestore.rules and app.js). `paidUntil` is only set by the server or the owner (App Store payments are
-not connected yet; they need the native App Store app). Invite codes live in `inviteCodes/{code}`; the
-server (`onUserCreated`) counts players who joined with a code and gives 6 months free at 10.
+not connected yet; they need the native App Store app). Paid time comes from `payments/{id}` documents ({ uid, days, source }), added by the
+server (App Store, later) or the owner in the console; `onPayment` extends `paidUntil`. Invite codes live
+in `inviteCodes/{code}`; a sign-up with a code counts for the inviter only once they start a paid plan
+(their first payment), and 10 paid sign-ups give the inviter 6 months free.
 
 ## Checks before saving to GitHub
 
 - `node --check public/app.js`
-- `npm test` runs 291 security-rule checks and 63 server-code checks (needs Java and
+- `npm test` runs 292 security-rule checks and 67 server-code checks (needs Java and
   `npm install` in the root and in `functions/`). GitHub Actions runs the same on every push.
 - Pushing to `main` publishes the live site once the owner has finished the README's
   "Automatic publishing" setup. Server code is published by hand: `firebase deploy --only functions`.

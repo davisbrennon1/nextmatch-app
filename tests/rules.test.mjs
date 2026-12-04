@@ -346,6 +346,7 @@ await t('strangers cannot read one kid’s stats', assertFails(getDoc(doc(B, 'le
 // ── Roles, paid plans and invite codes ──
 await t('sign up as a scout with an invite code', assertSucceeds(setDoc(doc(as('scot'), 'users/scot'), { ...user('Scot'), role: 'scout', invitedBy: 'ABC123' })));
 await t('made-up role refused', assertFails(setDoc(doc(as('rolo'), 'users/rolo'), { ...user('Rolo'), role: 'admin' })));
+await t('nobody can add a payment for themselves', assertFails(setDoc(doc(as('scot'), 'payments/fake'), { uid: 'scot', days: 365, source: 'apple' })));
 await t('nobody can give themselves a paid plan', assertFails(updateDoc(doc(as('scot'), 'users/scot'), { paidUntil: Timestamp.fromMillis(Date.now() + 9e9) })));
 await t('switch role to viewer', assertSucceeds(updateDoc(doc(as('scot'), 'users/scot'), { role: 'viewer' })));
 await updateDoc(doc(as('scot'), 'users/scot'), { role: 'scout' });

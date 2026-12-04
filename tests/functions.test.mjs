@@ -223,17 +223,26 @@ await addDoc(collection(as('erin'), 'posts/pf1/comments'), { uid: 'erin', name: 
 const cm = await waitFor(async () => (await notifs('dave')).find(n => n.type === 'comment'));
 check('a comment notifies the poster, linking to the comments', !!cm && cm.link === 'comments/pf1', JSON.stringify(cm));
 
-console.log('— Invite codes: 10 players unlock 6 months free');
+console.log('— Invite codes: only paid sign-ups count; 10 unlock 6 months free');
 await setDoc(doc(as('ivy'), 'users/ivy'), user('Ivy'));
 await setDoc(doc(as('ivy'), 'inviteCodes/IVY123'), { uid: 'ivy', at: serverTimestamp() });
-for (let i = 0; i < 9; i++) await setDoc(doc(as('inv' + i), 'users/inv' + i), { ...user('Inv' + i), role: 'player', invitedBy: 'IVY123' });
-await setDoc(doc(as('invv'), 'users/invv'), { ...user('Viewer'), role: 'viewer', invitedBy: 'IVY123' });
+for (let i = 0; i < 10; i++) await setDoc(doc(as('inv' + i), 'users/inv' + i), { ...user('Inv' + i), role: i === 9 ? 'scout' : 'player', invitedBy: 'IVY123' });
+const listed = await waitFor(async () => (await admin(db => getDocs(collection(db, 'users/ivy/invited')))).size === 10 || null);
+check('sign-ups are listed under the inviter', !!listed);
+await sleep(1500);
+check('signing up alone does not count', !(await read('users/ivy'))?.invites);
+for (let i = 0; i < 9; i++) await admin(db => setDoc(doc(db, 'payments/p' + i), { uid: 'inv' + i, days: 7, source: 'owner' }));
 const nine = await waitFor(async () => { const u = await read('users/ivy'); return u?.invites === 9 ? u : null });
-check('each player who joins counts (viewers don’t)', !!nine && !nine.paidUntil, JSON.stringify(nine));
-await setDoc(doc(as('inv9'), 'users/inv9'), { ...user('Inv9'), role: 'player', invitedBy: 'IVY123' });
+check('each paid plan counts', !!nine && !nine.paidUntil, JSON.stringify(nine));
+const paidU = await read('users/inv0');
+check('a payment gives that person paid time', !!paidU?.paidUntil && paidU.paidUntil.toMillis() > Date.now() + 6 * 864e5);
+await admin(db => setDoc(doc(db, 'payments/p0b'), { uid: 'inv0', days: 7, source: 'owner' }));
+await sleep(1500);
+check('paying again does not count twice', (await read('users/ivy'))?.invites === 9);
+await admin(db => setDoc(doc(db, 'payments/p9'), { uid: 'inv9', days: 30, source: 'owner' }));
 const ten = await waitFor(async () => { const u = await read('users/ivy'); return u?.paidUntil ? u : null });
 const days = ten ? (ten.paidUntil.toMillis() - Date.now()) / 864e5 : 0;
-check('10th player unlocks about 6 months free', !!ten && ten.inviteRewarded === true && days > 175 && days < 190, JSON.stringify(ten));
+check('10th paid sign-up (a scout counts too) unlocks about 6 months free', !!ten && ten.inviteRewarded === true && days > 175 && days < 190, JSON.stringify(ten));
 const rn = await waitFor(async () => (await notifs('ivy')).find(n => /6 months free/.test(n.title)));
 check('inviter is told about the reward', !!rn);
 

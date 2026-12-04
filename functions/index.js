@@ -32,6 +32,7 @@ exports.teamInboxMessage = onDocumentCreated('teamInbox/{cid}/messages/{mid}', e
 exports.leagueUpdated = onDocumentUpdated('leagues/{lid}', ev => lib.onLeagueUpdated(ev.params.lid, ev.data.before.data(), ev.data.after.data()));
 exports.kidAdded = onDocumentCreated('teams/{tid}/kids/{kidId}', ev => lib.onKidAdded(ev.params.tid, ev.params.kidId, ev.data.data()));
 
+exports.payment = onDocumentCreated('payments/{pid}', ev => lib.onPayment(ev.params.pid, ev.data.data()));
 exports.userCreated = onDocumentCreated('users/{uid}', ev => lib.onUserCreated(ev.params.uid, ev.data.data()));
 exports.followCreated = onDocumentCreated('users/{uid}/following/{other}', ev => lib.onFollowCreated(ev.params.uid, ev.params.other));
 exports.postCreated = onDocumentCreated('posts/{pid}', ev => lib.onPostCreated(ev.params.pid, ev.data.data()));

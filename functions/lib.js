@@ -290,29 +290,50 @@ async function onLeagueCreated(lid, l) {
   await notify(to, { type: 'tournament', title: `New tournament near you: ${l.name}`, body: `${l.sport} · ${l.format}${l.entryFee > 0 ? ` · $${l.entryFee} entry` : ' · free to enter'}. Tap to see it.`, link: `league/${lid}` });
 }
 
-// ───────── Invites ─────────
-// A new player who signed up with someone's invite code counts toward that person's 10. At 10 players,
-// the inviter gets 6 months of their plan free (added on top of any time they already have). Once only.
+// ───────── Invites and payments ─────────
+// Someone who signs up with an invite code is listed under the inviter right away, but only counts once
+// they start a paid plan (player or scout). At 10 paid sign-ups the inviter gets 6 months free (added on
+// top of any time they already have). Once only.
+// Payments: every paid plan is a document in payments/{id} { uid, days (or until), source }. App Store
+// purchases will add these automatically; until then the owner can add one in the Firebase console to give
+// someone paid time. Free time from invites is not a payment, so it never counts as an invite.
 const INVITE_GOAL = 10, INVITE_FREE_DAYS = 182;
+async function inviterOf(uid, u) {
+  const code = String(u?.invitedBy || '');
+  if (!/^[A-Z0-9]{6}$/.test(code)) return null;
+  const c = (await db().doc(`inviteCodes/${code}`).get()).data();
+  return c && c.uid !== uid ? c.uid : null;
+}
 async function onUserCreated(uid, u) {
-  const code = String(u.invitedBy || '');
-  if (!/^[A-Z0-9]{6}$/.test(code)) return;
-  const c = (await db().doc(`inviteCodes/${code}`).get()).data(); if (!c || c.uid === uid) return;
-  const inviter = c.uid, ref = db().doc(`users/${inviter}`);
-  await db().doc(`users/${inviter}/invited/${uid}`).set({ name: u.name || '', role: u.role || 'player', at: FieldValue.serverTimestamp() });
-  const players = (await db().collection(`users/${inviter}/invited`).get()).docs.filter(d => (d.data().role || 'player') === 'player').length;
-  let rewarded = false;
+  const inviter = await inviterOf(uid, u); if (!inviter) return;
+  await db().doc(`users/${inviter}/invited/${uid}`).set({ name: u.name || '', role: u.role || 'player', paid: false, at: FieldValue.serverTimestamp() });
+  await notify([inviter], { type: 'friend', title: `${u.name || 'Someone'} signed up with your invite`, body: `They count toward your ${INVITE_GOAL} once they start a paid plan.`, link: 'notifications', item: `profile/${uid}` });
+}
+async function onPayment(pid, pay) {
+  const uid = pay?.uid; if (!uid || pay.done) return;
+  const ref = db().doc(`users/${uid}`), u = (await ref.get()).data(); if (!u) return;
+  const base = Math.max(Date.now(), u.paidUntil ? u.paidUntil.toMillis() : 0);
+  const until = pay.until?.toMillis ? pay.until.toMillis() : base + (Number(pay.days) || 7) * 864e5;
+  await ref.update({ paidUntil: Timestamp.fromMillis(Math.max(until, u.paidUntil ? u.paidUntil.toMillis() : 0)), paidSource: pay.source || 'owner' });
+  await db().doc(`payments/${pid}`).update({ done: true, at: FieldValue.serverTimestamp() });
+  // First paid plan from someone you invited: it counts.
+  const inviter = await inviterOf(uid, u); if (!inviter) return;
+  const inv = db().doc(`users/${inviter}/invited/${uid}`), d = (await inv.get()).data();
+  if (d?.paid) return;
+  await inv.set({ name: u.name || '', role: u.role || 'player', paid: true, paidAt: FieldValue.serverTimestamp() }, { merge: true });
+  const paid = (await db().collection(`users/${inviter}/invited`).where('paid', '==', true).get()).size;
+  const iref = db().doc(`users/${inviter}`); let rewarded = false;
   await db().runTransaction(async tx => {
-    const snap = await tx.get(ref), me = snap.data(); if (!me) return;
-    const upd = { invites: players };
-    if (players >= INVITE_GOAL && !me.inviteRewarded) {
-      const base = Math.max(Date.now(), me.paidUntil ? me.paidUntil.toMillis() : 0);
-      Object.assign(upd, { inviteRewarded: true, paidUntil: Timestamp.fromMillis(base + INVITE_FREE_DAYS * 864e5), paidSource: 'invite' }); rewarded = true;
+    const me = (await tx.get(iref)).data(); if (!me) return;
+    const upd = { invites: paid };
+    if (paid >= INVITE_GOAL && !me.inviteRewarded) {
+      const b = Math.max(Date.now(), me.paidUntil ? me.paidUntil.toMillis() : 0);
+      Object.assign(upd, { inviteRewarded: true, paidUntil: Timestamp.fromMillis(b + INVITE_FREE_DAYS * 864e5), paidSource: 'invite' }); rewarded = true;
     }
-    tx.update(ref, upd);
+    tx.update(iref, upd);
   });
-  if (rewarded) return notify([inviter], { type: 'friend', title: 'You unlocked 6 months free!', body: `${INVITE_GOAL} players joined with your invite code. Enjoy NextMatch on us.`, link: 'notifications' });
-  if ((u.role || 'player') === 'player') return notify([inviter], { type: 'friend', title: `${u.name || 'A player'} joined with your invite`, body: `${Math.min(players, INVITE_GOAL)} of ${INVITE_GOAL} players. Get to ${INVITE_GOAL} for 6 months free.`, link: 'notifications', item: `profile/${uid}` });
+  if (rewarded) return notify([inviter], { type: 'friend', title: 'You unlocked 6 months free!', body: `${INVITE_GOAL} people you invited started a paid plan. Enjoy NextMatch on us.`, link: 'notifications' });
+  return notify([inviter], { type: 'friend', title: `${u.name || 'Someone you invited'} started a paid plan`, body: `${Math.min(paid, INVITE_GOAL)} of ${INVITE_GOAL}. Get to ${INVITE_GOAL} for 6 months free.`, link: 'notifications', item: `profile/${uid}` });
 }
 
-module.exports = { onUserCreated, INVITE_GOAL, onFollowCreated, onPostCreated, onPostUpdated, onComment, onLeagueCreated, syncLeaguePlayers, onTeamUpdated, onLeagueMessage, onTeamInboxMessage, onGameCreated, onLeagueEntry, onLeagueUpdated, onKidAdded, WIN_POINTS, earnedFor, splitResult, seasonKey, awardResult, onGameUpdated, onDirectMessage, onTeamMessage, onTeamRequest, onReport, sendReminders, notify };
+module.exports = { onUserCreated, onPayment, INVITE_GOAL, onFollowCreated, onPostCreated, onPostUpdated, onComment, onLeagueCreated, syncLeaguePlayers, onTeamUpdated, onLeagueMessage, onTeamInboxMessage, onGameCreated, onLeagueEntry, onLeagueUpdated, onKidAdded, WIN_POINTS, earnedFor, splitResult, seasonKey, awardResult, onGameUpdated, onDirectMessage, onTeamMessage, onTeamRequest, onReport, sendReminders, notify };
