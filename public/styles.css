@@ -1494,3 +1494,35 @@ html.is-offline .topbar::after{content:"Offline · scores and messages will send
 .pg-ladder small{display:block;font-size:12px;color:var(--muted);margin-top:2px}
 .pg-fine{font-size:12px;margin-top:12px;line-height:1.45}
 .pg-tk{font-style:normal;font-size:12px;margin-left:2px}
+
+/* ===== Golden ticket: you're in a Proving Ground tournament ===== */
+.pg-today{margin:0 0 22px}
+.gt-row{display:grid;gap:10px;margin-top:12px;cursor:pointer}
+.pg-today .gt-row{margin-top:0}
+.gt{--n:9px;position:relative;display:grid;grid-template-columns:86px minmax(0,1fr);min-height:104px;border-radius:14px;color:#3b2a06;overflow:hidden;isolation:isolate;
+  background:linear-gradient(115deg,#a8771c 0%,#f6d77a 22%,#fff4c7 36%,#e9b949 52%,#fbe39a 70%,#b8862a 100%);
+  box-shadow:0 12px 26px -14px #6b4a0b,inset 0 1px 0 #fff9,inset 0 -1px 0 #7a5a1255;
+  -webkit-mask:radial-gradient(circle var(--n) at 86px 0,#0000 98%,#000) top/100% 51% no-repeat,radial-gradient(circle var(--n) at 86px 100%,#0000 98%,#000) bottom/100% 51% no-repeat;
+  mask:radial-gradient(circle var(--n) at 86px 0,#0000 98%,#000) top/100% 51% no-repeat,radial-gradient(circle var(--n) at 86px 100%,#0000 98%,#000) bottom/100% 51% no-repeat}
+.gt::after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(105deg,transparent 35%,#fff8 48%,transparent 60%);background-size:250% 100%;animation:gtShine 4.5s ease-in-out infinite}
+@keyframes gtShine{0%,55%{background-position:130% 0}100%{background-position:-130% 0}}
+@media (prefers-reduced-motion:reduce){.gt::after{animation:none}}
+.gt-stub{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;border-right:2px dashed #7a5a1280;text-align:center;padding:8px 4px}
+.gt-stub span{font:700 9px var(--body);letter-spacing:.14em;text-transform:uppercase;color:#6b4f12}
+.gt-stub b{font:900 26px/1 var(--display);letter-spacing:.02em}
+.gt-main{display:flex;flex-direction:column;justify-content:center;gap:2px;padding:12px 16px;min-width:0}
+.gt-k{font:700 10px var(--body);letter-spacing:.14em;text-transform:uppercase;color:#6b4f12}
+.gt-name{font:900 28px/1 var(--display);text-transform:uppercase;letter-spacing:.3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gt-sub{font-size:12.5px;font-weight:700;color:#4a360a}
+.gt-foot{font:600 11px var(--mono);color:#6b4f12;margin-top:4px}
+.gt.locked{background:linear-gradient(115deg,#8a96a3 0%,#d9e1e8 25%,#f5f8fa 38%,#b7c3ce 55%,#e3e9ee 72%,#8b97a4 100%);color:#2b3640;box-shadow:0 12px 26px -16px #1f2d3a}
+.gt.locked .gt-stub{border-right-color:#41505e66}
+.gt.locked .gt-stub span,.gt.locked .gt-k,.gt.locked .gt-foot{color:#4b5a68}
+.gt.locked .gt-sub{color:#33414e}
+.gt.locked::after{opacity:.5}
+.gt-bar{margin-top:10px;background:var(--surface-2)}
+.gt-hint{font-size:12.5px;margin-top:8px}
+.mini-tk{display:inline-block;vertical-align:1px;margin-left:6px;padding:1px 7px 1px 9px;font:800 9.5px/1.5 var(--body);letter-spacing:.06em;text-transform:uppercase;font-style:normal;color:#3b2a06;border-radius:4px;
+  background:linear-gradient(115deg,#c9962f,#fbe39a 40%,#e9b949 70%,#c9962f);
+  -webkit-mask:radial-gradient(circle 3px at 0 50%,#0000 95%,#000);mask:radial-gradient(circle 3px at 0 50%,#0000 95%,#000)}
+.pf-head .gt-row,.profile .gt-row{max-width:520px}

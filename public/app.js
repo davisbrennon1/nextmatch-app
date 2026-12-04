@@ -1664,7 +1664,20 @@ const PG = {
 const STATES = { AL: 'Alabama', AK: 'Alaska', AZ: 'Arizona', AR: 'Arkansas', CA: 'California', CO: 'Colorado', CT: 'Connecticut', DE: 'Delaware', DC: 'D.C.', FL: 'Florida', GA: 'Georgia', HI: 'Hawaii', ID: 'Idaho', IL: 'Illinois', IN: 'Indiana', IA: 'Iowa', KS: 'Kansas', KY: 'Kentucky', LA: 'Louisiana', ME: 'Maine', MD: 'Maryland', MA: 'Massachusetts', MI: 'Michigan', MN: 'Minnesota', MS: 'Mississippi', MO: 'Missouri', MT: 'Montana', NE: 'Nebraska', NV: 'Nevada', NH: 'New Hampshire', NJ: 'New Jersey', NM: 'New Mexico', NY: 'New York', NC: 'North Carolina', ND: 'North Dakota', OH: 'Ohio', OK: 'Oklahoma', OR: 'Oregon', PA: 'Pennsylvania', RI: 'Rhode Island', SC: 'South Carolina', SD: 'South Dakota', TN: 'Tennessee', TX: 'Texas', UT: 'Utah', VT: 'Vermont', VA: 'Virginia', WA: 'Washington', WV: 'West Virginia', WI: 'Wisconsin', WY: 'Wyoming' };
 const myState = () => STATES[(myCity().split(',')[1] || '').trim().toUpperCase()] || 'Texas';
 const pgQualified = (p = S.me) => roleOf(p) === 'player' && (p.rp || 0) >= PG.min;
-const pgTicket = p => pgQualified(p) ? ' <i class="pg-tk" title="Qualified for Proving Ground">🎟</i>' : '';
+const pgEntries = p => PG.events.filter(e => (p.tournamentInterest || []).includes(e.id) && (p.rp || 0) >= e.min);
+const tkNo = (uid, id) => String([...(uid + id)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 9973, 7)).padStart(4, '0');
+// Small gold ticket next to a name in the rankings: the tournament they're in, or "Qualified".
+const pgTicket = p => { if (!pgQualified(p)) return ''; const e = pgEntries(p); return ` <i class="mini-tk" title="${e.length ? 'In ' + e.map(x => x.name).join(', ') : 'Qualified for ' + PG.name}">${e.length ? esc(e[0].name) + (e.length > 1 ? ' +' + (e.length - 1) : '') : 'Qualified'}</i>` };
+// The golden ticket: stub on the left (admit one, free entry), the tournament on the right.
+// locked = not there yet: shown in silver with how many points to go.
+function goldTicket(p, e, { locked = false, left = 0 } = {}) {
+  const uid = p.id || S.uid;
+  return `<div class="gt ${locked ? 'locked' : ''}" role="img" aria-label="${locked ? 'Locked ticket' : 'Golden ticket'}: ${esc(PG.name)} ${esc(e.name)} ${e.format}"><div class="gt-stub"><span>Admit one</span><b>${locked ? '🔒' : 'FREE'}</b><span>${locked ? 'Locked' : 'Entry'}</span></div><div class="gt-main"><span class="gt-k">NextMatch · ${PG.name}</span><b class="gt-name">${esc(e.name)}</b><span class="gt-sub">${e.format} ${e.sport === 'Basketball' ? 'basketball' : 'flag football'} · ${esc((p.city || myCity()).split(',')[0])}</span><span class="gt-foot">${locked ? `${left.toLocaleString()} pts to unlock` : `${esc(p.name || myName())} · No. ${tkNo(uid, e.id)}`}</span></div></div>`;
+}
+function ticketsOf(p) {
+  if (!pgQualified(p)) return ''; const e = pgEntries(p); if (!e.length) return '';
+  return `<div class="gt-row">${e.map(x => goldTicket(p, x)).join('')}</div>`;
+}
 function pgProgress(min = PG.min) {
   const rp = S.me.rp || 0, pct = Math.min(100, Math.round(rp / min * 100));
   return { rp, pct, left: Math.max(0, min - rp), ok: rp >= min };
@@ -1672,15 +1685,18 @@ function pgProgress(min = PG.min) {
 // Small card on Today (players only): how close you are to free entry.
 function pgCard() {
   if (roleOf() !== 'player') return '';
-  const g = pgProgress();
-  return `<button class="pg-card" onclick="go('play',{play:'tours'})"><span class="pg-ic">🏆</span><span class="pg-ct"><span class="label">${PG.name} · Cash-prize tournaments</span><b>${g.ok ? 'You’re qualified. Free entry!' : `${g.left.toLocaleString()} pts until free entry`}</b><span class="pg-bar"><i style="width:${g.pct}%"></i></span></span><em>›</em></button>`;
+  const g = pgProgress(), me = { ...S.me, id: S.uid }, mine = pgEntries(me);
+  const head = `<div class="sec" style="margin-top:0"><h2>Your tournament ticket</h2><button class="link" onclick="go('play',{play:'tours'})">Tournaments →</button></div>`;
+  if (mine.length) return `<div class="pg-today">${head}<div class="gt-row" onclick="go('play',{play:'tours'})">${mine.map(e => goldTicket(me, e)).join('')}</div></div>`;
+  if (g.ok) return `<div class="pg-today">${head}<button class="pg-card" onclick="go('play',{play:'tours'})"><span class="pg-ic">🎟</span><span class="pg-ct"><span class="label">${PG.name} · You qualify</span><b>Claim your golden ticket: pick a tournament</b></span><em>›</em></button></div>`;
+  return `<div class="pg-today">${head}<div onclick="go('play',{play:'tours'})">${goldTicket(me, PG.events[0], { locked: true, left: g.left })}<span class="pg-bar gt-bar"><i style="width:${g.pct}%"></i></span><p class="muted gt-hint">Reach ${PG.min.toLocaleString()} player points for free entry into ${PG.name} cash-prize tournaments.</p></div></div>`;
 }
 function pgSection() {
   const g = pgProgress(), mine = new Set(S.me.tournamentInterest || []), player = roleOf() === 'player';
   const ev = e => { const q = (S.me.rp || 0) >= e.min, on = mine.has(e.id);
     return `<div class="pg-ev ${sportCls(e.sport)}" data-k="${e.id}"><div class="pg-ev-top"><span class="pg-fmt">${e.format}</span><span class="pg-sport">${e.sport === 'Basketball' ? '🏀' : '🏈'} ${e.sport}</span></div><b class="pg-ev-name">${e.name}</b><small>${e.blurb}</small>
     <div class="pg-ev-req ${q ? 'ok' : ''}">${q ? '✓ You qualify · Free entry' : `Free entry at ${e.min.toLocaleString()} pts${player ? ` · ${(e.min - (S.me.rp || 0)).toLocaleString()} to go` : ''}`}</div>
-    ${player ? `<button class="btn btn-sm ${on ? 'btn-ghost' : 'btn-primary'}" onclick="interest('${e.id}')">${on ? '✓ You’re on the list' : 'Count me in'}</button>` : ''}</div>` };
+    ${player ? `<button class="btn btn-sm ${on ? 'btn-ghost' : 'btn-primary'}" onclick="interest('${e.id}')">${on ? (q ? '🎟 Ticket claimed' : '✓ You’re on the list') : q ? 'Claim my ticket' : 'Count me in'}</button>` : ''}</div>` };
   return `<section class="pg-hero"><div class="label">NextMatch tournaments · Coming soon</div><h2>${PG.name}</h2><p>Earn your way in. <b>Free entry</b> for players who reach the points level. <b>Play for cash prizes.</b></p>
     ${player ? `<div class="pg-me"><div><b>${g.ok ? 'You’re qualified 🎟' : `${g.rp.toLocaleString()} / ${PG.min.toLocaleString()} pts`}</b><small>${g.ok ? 'You get in free when entries open.' : 'Win confirmed games and Player of the week (+250) to get there.'}</small></div><span class="pg-bar big"><i style="width:${g.pct}%"></i></span></div>` : ''}</section>
   <div class="pg-evs">${PG.events.map(ev).join('')}</div>
@@ -3285,7 +3301,7 @@ function pfHeader(p, me, buttons) {
   return `<section class="pf-head"><div class="pf-cover ${sportCls((p.sports || [])[0])} ${cover ? 'has-img' : ''}">${cover ? `<img src="${esc(cover)}" alt="${esc(p.name)}’s cover photo">` : COURT_ART}<span class="pf-tier">${isScout(p) ? '◎ Scout' : roleOf(p) === 'viewer' ? 'Fan' : '★ ' + tierOf(rp, p.id).name}</span>${me ? `<button class="pf-edit-cover" onclick="changePhoto('cover')">${ic('camera')}<span>${cover ? 'Edit cover photo' : 'Add cover photo'}</span></button>` : ''}</div>
   <div class="pf-id"><div class="pf-pic-wrap">${avatar(p.name, 'pf-pic', photo)}${me ? `<button class="pf-pic-btn" aria-label="${photo ? 'Change' : 'Add'} profile picture" onclick="changePhoto('photo')">${ic('camera')}</button>` : ''}</div><h1>${esc(p.name)}</h1>
   ${p.bio ? `<p class="pf-bio">${esc(p.bio)}</p>` : me ? `<button class="link pf-bio-add" onclick="editMe()">＋ Add a bio</button>` : ''}
-  ${(fc => `<div class="pf-statbox"><div><b>${rp.toLocaleString()}</b><span>Points</span></div><div><b>${p.wins || 0}–${p.losses || 0}</b><span>Record</span></div><div><b>${rank || '—'}</b><span>${esc((p.city || '').split(',')[0]) || 'City'} rank</span></div>${me ? `<button onclick="openFriends()"><b>${fc ?? 0}</b><span>Friends</span></button>` : `<div><b>${fc ?? '–'}</b><span>Friends</span></div>`}</div>`)((me || loadFriendCount(p.id), friendCountOf(p.id)))}${badgesOf(p)}
+  ${(fc => `<div class="pf-statbox"><div><b>${rp.toLocaleString()}</b><span>Points</span></div><div><b>${p.wins || 0}–${p.losses || 0}</b><span>Record</span></div><div><b>${rank || '—'}</b><span>${esc((p.city || '').split(',')[0]) || 'City'} rank</span></div>${me ? `<button onclick="openFriends()"><b>${fc ?? 0}</b><span>Friends</span></button>` : `<div><b>${fc ?? '–'}</b><span>Friends</span></div>`}</div>`)((me || loadFriendCount(p.id), friendCountOf(p.id)))}${badgesOf(p)}${ticketsOf({ ...p, id: p.id || S.profile })}
   <p class="pf-sub">${[p.position, p.showSchool === false ? '' : p.schoolName, heightText(p.heightIn), p.weightLb ? p.weightLb + ' lb' : ''].filter(Boolean).map(esc).join(' · ') || `${esc(p.city || '')} · ${esc((p.sports || []).join(' · '))}`}</p>
   <div class="pf-btns">${buttons}</div></div>
   <div class="pf-tabs" role="tablist">${[['posts', 'Posts'], ['about', 'About'], ['games', 'Games'], ['teams', 'Teams']].map(([k, l]) => `<button role="tab" aria-selected="${S.pfTab === k}" class="${S.pfTab === k ? 'on' : ''}" onclick="pfTab('${k}')">${l}</button>`).join('')}</div></section>`;

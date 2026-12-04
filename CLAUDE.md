@@ -110,8 +110,9 @@ in `inviteCodes/{code}`; a sign-up with a code counts for the inviter only once 
 - NextMatch cash-prize tournaments, "coming soon": `PG` in app.js (Proving Ground: Iso Kings 1v1, Half-Court Heist
   3v3, Full-Court Classic 5v5, Gridiron Seven 7v7, each with its own `min` points for free entry; sample 2,500).
   Ladder: Proving Ground → {state} Takeover (`myState()`) → Last One Standing. Shown at the top of Play → Tournaments
-  (`pgSection`), on Today (`pgCard`), and 🎟 next to qualified players in rankings (`pgTicket`). "Count me in" saves
-  the event id in `tournamentInterest`. No dates or prize amounts until the owner sets them.
+  (`pgSection`), on Today (`pgCard`: a silver locked ticket with progress, or your golden ticket(s)), on profiles
+  (`ticketsOf`), and a small gold ticket with the event name next to players in rankings (`pgTicket`). "Count me in" /
+  "Claim my ticket" saves the event id in `tournamentInterest`; qualified + signed up = golden ticket (`goldTicket`). No dates or prize amounts until the owner sets them.
 - Weather on upcoming games comes from Open-Meteo (`WEATHER` in config.js; the preview uses sample weather).
 - Rematch button on finished games; share button on every game (link `/#game/{id}`).
 

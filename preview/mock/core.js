@@ -394,7 +394,7 @@ function seed() {
       games: wins + losses, streak: [3, 5, 0, 2, 1, 0, 4, 1][name.length % 8], bestStreak: [6, 7, 3, 4, 5, 2, 6, 3][name.length % 8],
       ...(() => { const split = (n, wn, ln) => sports.length > 1 ? [{ rp: Math.round(n * 0.6), w: Math.round(wn * 0.6), l: Math.round(ln * 0.6) }, { rp: n - Math.round(n * 0.6), w: wn - Math.round(wn * 0.6), l: ln - Math.round(ln * 0.6) }] : [{ rp: n, w: wn, l: ln }];
         const mk = (n, wn, ln) => Object.fromEntries(split(n, wn, ln).map((x, i) => [SPK[sports[i]], x])); return { sp: mk(rp, wins, losses), ssp: { key: seasonKey(new Date(now)), ...mk(sp, sw, sl) } } })(),
-      weekKey: weekKey(new Date(now)), weekRp: Math.round(sp * 0.18), lastWeekKey: weekKey(new Date(now - 7 * D)), lastWeekRp: id === 'devin' ? 486 : Math.round(sp * 0.3) });
+      tournamentInterest: { marcus: ['pg-iso', 'pg-heist'], isaiah: ['pg-classic'] }[id] || [], weekKey: weekKey(new Date(now)), weekRp: Math.round(sp * 0.18), lastWeekKey: weekKey(new Date(now - 7 * D)), lastWeekRp: id === 'devin' ? 486 : Math.round(sp * 0.3) });
     accounts.set((id === 'you' ? 'jordan' : id) + '@example.com', { uid: id, password: '' });
   }
   const team = (id, name, sport, captainUid, members, rp, wins, losses) => put('teams/' + id, { name, sport, city: 'Austin, TX', captainUid, members, rp, wins, losses, createdAt: ts(now - 30 * D) });
