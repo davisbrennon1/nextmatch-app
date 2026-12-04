@@ -1648,11 +1648,52 @@ async function addPlace(prefill = null, editId = '') {
 // marks the prize as handed over. The bracket is single elimination; the organizer taps each game's winner.
 const money = n => '$' + Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 2 });
 const feeText = l => l.entryFee > 0 ? `${money(l.entryFee)} per team` : 'Free to enter';
+/* ================= NextMatch tournaments (coming soon) ================= */
+// Cash-prize tournaments run by NextMatch. Free entry for players who reach each event's points level.
+// No dates, prize amounts or rules yet: those get announced before each event (keep the wording that way
+// until the owner has the money set aside and the rules checked). Interest is saved in tournamentInterest.
+const PG = {
+  name: 'Proving Ground', min: 2500,
+  events: [
+    { id: 'pg-iso', name: 'Iso Kings', format: '1v1', sport: 'Basketball', min: 2500, blurb: 'Just you, one ball, one defender.' },
+    { id: 'pg-heist', name: 'Half-Court Heist', format: '3v3', sport: 'Basketball', min: 2500, blurb: 'Three on three, half court, winners stay.' },
+    { id: 'pg-classic', name: 'Full-Court Classic', format: '5v5', sport: 'Basketball', min: 2500, blurb: 'Bring your five. Full court, full refs.' },
+    { id: 'pg-seven', name: 'Gridiron Seven', format: '7v7', sport: 'Flag football', min: 2500, blurb: 'Seven on seven flag. Best squad in the state.' }
+  ]
+};
+const STATES = { AL: 'Alabama', AK: 'Alaska', AZ: 'Arizona', AR: 'Arkansas', CA: 'California', CO: 'Colorado', CT: 'Connecticut', DE: 'Delaware', DC: 'D.C.', FL: 'Florida', GA: 'Georgia', HI: 'Hawaii', ID: 'Idaho', IL: 'Illinois', IN: 'Indiana', IA: 'Iowa', KS: 'Kansas', KY: 'Kentucky', LA: 'Louisiana', ME: 'Maine', MD: 'Maryland', MA: 'Massachusetts', MI: 'Michigan', MN: 'Minnesota', MS: 'Mississippi', MO: 'Missouri', MT: 'Montana', NE: 'Nebraska', NV: 'Nevada', NH: 'New Hampshire', NJ: 'New Jersey', NM: 'New Mexico', NY: 'New York', NC: 'North Carolina', ND: 'North Dakota', OH: 'Ohio', OK: 'Oklahoma', OR: 'Oregon', PA: 'Pennsylvania', RI: 'Rhode Island', SC: 'South Carolina', SD: 'South Dakota', TN: 'Tennessee', TX: 'Texas', UT: 'Utah', VT: 'Vermont', VA: 'Virginia', WA: 'Washington', WV: 'West Virginia', WI: 'Wisconsin', WY: 'Wyoming' };
+const myState = () => STATES[(myCity().split(',')[1] || '').trim().toUpperCase()] || 'Texas';
+const pgQualified = (p = S.me) => roleOf(p) === 'player' && (p.rp || 0) >= PG.min;
+const pgTicket = p => pgQualified(p) ? ' <i class="pg-tk" title="Qualified for Proving Ground">🎟</i>' : '';
+function pgProgress(min = PG.min) {
+  const rp = S.me.rp || 0, pct = Math.min(100, Math.round(rp / min * 100));
+  return { rp, pct, left: Math.max(0, min - rp), ok: rp >= min };
+}
+// Small card on Today (players only): how close you are to free entry.
+function pgCard() {
+  if (roleOf() !== 'player') return '';
+  const g = pgProgress();
+  return `<button class="pg-card" onclick="go('play',{play:'tours'})"><span class="pg-ic">🏆</span><span class="pg-ct"><span class="label">${PG.name} · Cash-prize tournaments</span><b>${g.ok ? 'You’re qualified. Free entry!' : `${g.left.toLocaleString()} pts until free entry`}</b><span class="pg-bar"><i style="width:${g.pct}%"></i></span></span><em>›</em></button>`;
+}
+function pgSection() {
+  const g = pgProgress(), mine = new Set(S.me.tournamentInterest || []), player = roleOf() === 'player';
+  const ev = e => { const q = (S.me.rp || 0) >= e.min, on = mine.has(e.id);
+    return `<div class="pg-ev ${sportCls(e.sport)}" data-k="${e.id}"><div class="pg-ev-top"><span class="pg-fmt">${e.format}</span><span class="pg-sport">${e.sport === 'Basketball' ? '🏀' : '🏈'} ${e.sport}</span></div><b class="pg-ev-name">${e.name}</b><small>${e.blurb}</small>
+    <div class="pg-ev-req ${q ? 'ok' : ''}">${q ? '✓ You qualify · Free entry' : `Free entry at ${e.min.toLocaleString()} pts${player ? ` · ${(e.min - (S.me.rp || 0)).toLocaleString()} to go` : ''}`}</div>
+    ${player ? `<button class="btn btn-sm ${on ? 'btn-ghost' : 'btn-primary'}" onclick="interest('${e.id}')">${on ? '✓ You’re on the list' : 'Count me in'}</button>` : ''}</div>` };
+  return `<section class="pg-hero"><div class="label">NextMatch tournaments · Coming soon</div><h2>${PG.name}</h2><p>Earn your way in. <b>Free entry</b> for players who reach the points level. <b>Play for cash prizes.</b></p>
+    ${player ? `<div class="pg-me"><div><b>${g.ok ? 'You’re qualified 🎟' : `${g.rp.toLocaleString()} / ${PG.min.toLocaleString()} pts`}</b><small>${g.ok ? 'You get in free when entries open.' : 'Win confirmed games and Player of the week (+250) to get there.'}</small></div><span class="pg-bar big"><i style="width:${g.pct}%"></i></span></div>` : ''}</section>
+  <div class="pg-evs">${PG.events.map(ev).join('')}</div>
+  <div class="label" style="margin:20px 0 8px">The road to the top</div>
+  <ol class="pg-ladder"><li><span>1</span><div><b>${PG.name}</b><small>Local tournaments all year. Reach the level, get in free.</small></div></li><li><span>2</span><div><b>${esc(myState())} Takeover</b><small>The state championship. Top ${PG.name} players and teams get invited.</small></div></li><li><span>3</span><div><b>Last One Standing</b><small>The season finale. The best of the best, one champion.</small></div></li></ol>
+  <p class="muted pg-fine">Dates, places, prizes and full rules are announced before each event. Points levels can be different for each tournament. 🎟 next to a name means that player already qualifies.</p>
+  <div class="label" style="margin:22px 0 8px">Player-run tournaments</div>`;
+}
 function playTournaments() {
   if (!S.loaded.leagues) return '<div class="loading">Loading tournaments…</div>';
   const mine = myLeagues().filter(l => l.type === 'tournament'), ids = new Set(mine.map(l => l.id));
   const others = S.leagues.filter(l => l.type === 'tournament' && !ids.has(l.id) && leagueStatus(l) !== 'Finished').sort((a, b) => toDate(a.start) - toDate(b.start));
-  return `
+  return `${pgSection()}
   ${mine.length ? `<div class="label" style="margin:4px 0 8px">Yours</div><div class="league-grid">${mine.map(leagueCard).join('')}</div>` : ''}
   <div class="label" style="margin:18px 0 8px">In ${esc(myCity())}</div><div class="league-grid">${others.map(leagueCard).join('') || '<div class="empty">No tournaments here yet. Start one: tap “＋ Create a tournament”.</div>'}</div>`;
 }
@@ -1773,7 +1814,7 @@ function today() {
   let ticket;
   if (next) { const w = toDate(next.when); ticket = `<section class="ticket ${sportCls(next.sport)}" aria-label="Your next game"><div class="main"><div class="label">Next up · ${esc(next.format)} ${esc(next.sport)}</div><h2>${esc(gameTitle(next))}</h2><div class="meta"><span>◷ ${dayLabel(w)}, ${timeOf(w)}</span><span>⌖ ${esc(next.venue)}</span><span>${next.players.length} in</span>${wxLine(next, true)}</div>${liveOf(next) ? `<div class="tk-live"><span class="live-tag">Live</span> ${liveOf(next).h}–${liveOf(next).a}</div>` : ''}<div class="row"><button class="btn btn-primary btn-sm" onclick="startGame('${next.id}')">${ic('whistle', false, 'width="16" height="16"')} Open scoreboard</button><a class="btn btn-ghost btn-sm" href="${mapsLink(next)}" target="_blank" rel="noopener">Directions ↗</a><button class="btn btn-ghost btn-sm" onclick="openGame('${next.id}')">Details</button></div></div><div class="stub cd" data-when="${w.getTime()}" aria-label="Time until tip-off">${cdHTML(w.getTime())}</div></section>` }
   else ticket = `<section class="ticket"><div class="main"><div class="label">Next up</div><h2>No game on your <em>calendar.</em></h2><div class="meta"><span>Join a game below or post your own and see who shows up.</span></div><div class="row"><button class="btn btn-primary btn-sm" onclick="postGame()">＋ Post a game</button><button class="btn btn-ghost btn-sm" onclick="go('play',{play:'games'})">Browse games</button></div></div><div class="stub"><b style="font-family:var(--display)">0</b><small>Games booked</small></div></section>`;
-  return `<div class="cols two"><div style="min-width:0"><div class="greet"><div><div class="label">${now.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}${FEATURES.winter ? '<span class="winter-pill">❄ Winter Season</span>' : ''}</div><h1 style="margin-top:6px">${hi}, <span>${esc(first())}.</span></h1></div></div>${roleOf() === 'player' ? `<div style="margin-bottom:18px">${ticket}</div><div style="margin-bottom:22px">${seasonCard()}</div>${potwCard()}${hereCard()}${actionItems()}${challengesCard()}` : `${potwCard()}${hereCard()}<section class="card role-banner">${isScout() ? `<div><b>Scouting ${esc(myCity().split(',')[0])}</b><small>Open any player to see their scout report, or check your watch list.</small></div><button class="btn btn-primary btn-sm" onclick="openWatchlist()">Watch list</button>` : `<div><b>Want to play?</b><small>Switch to a player account to join games, challenge people and earn points.</small></div><button class="btn btn-primary btn-sm" onclick="openPlans()">Become a player</button>`}</section>`}
+  return `<div class="cols two"><div style="min-width:0"><div class="greet"><div><div class="label">${now.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}${FEATURES.winter ? '<span class="winter-pill">❄ Winter Season</span>' : ''}</div><h1 style="margin-top:6px">${hi}, <span>${esc(first())}.</span></h1></div></div>${roleOf() === 'player' ? `<div style="margin-bottom:18px">${ticket}</div><div style="margin-bottom:22px">${seasonCard()}</div>${potwCard()}${pgCard()}${hereCard()}${actionItems()}${challengesCard()}` : `${potwCard()}${hereCard()}<section class="card role-banner">${isScout() ? `<div><b>Scouting ${esc(myCity().split(',')[0])}</b><small>Open any player to see their scout report, or check your watch list.</small></div><button class="btn btn-primary btn-sm" onclick="openWatchlist()">Watch list</button>` : `<div><b>Want to play?</b><small>Switch to a player account to join games, challenge people and earn points.</small></div><button class="btn btn-primary btn-sm" onclick="openPlans()">Become a player</button>`}</section>`}
   ${roleOf() === 'player' ? quickCard() : ''}
   <div class="sec"><h2>Today in ${esc(myCity())}</h2><button class="link" onclick="go('play',{play:'games'})">All games →</button></div>${!S.loaded.games ? '<div class="loading">Loading games…</div>' : `<div class="games">${todays.map(gameRow).join('') || '<div class="empty">No open games left today. Post one and see who shows up.</div>'}</div>`}
   ${rankChart()}
@@ -1798,7 +1839,7 @@ function rankChart() {
   // bottom (the 5th spot) until you scroll down to where you really are, so you always see your number.
   const row = (p, i) => {
     const pts = p.rp || 0, me = p.id === S.uid, tip = `#${i + 1} · ${p.name} · ${pts.toLocaleString()} player points · ${p.wins || 0}–${p.losses || 0} · ${tierOf(pts, p.id).name}`;
-    return `<li class="${me ? 'rk-me' : ''}" data-k="r${p.id}"><button class="pill-row rk-pill ${me ? 'me' : ''}" onclick="openProfile('${p.id}')" aria-label="${esc(tip)}. Open profile.">${rankBadge(i, photoOf(p.id) || p.photo)}<span class="rk-name">${esc(p.name)}${me ? ' <em>You</em>' : ''}<small>${p.wins || 0}–${p.losses || 0} · ${tierOf(pts, p.id).name}</small></span><span class="rk-val">${pts.toLocaleString()}<small>pts</small></span></button></li>`;
+    return `<li class="${me ? 'rk-me' : ''}" data-k="r${p.id}"><button class="pill-row rk-pill ${me ? 'me' : ''}" onclick="openProfile('${p.id}')" aria-label="${esc(tip)}. Open profile.">${rankBadge(i, photoOf(p.id) || p.photo)}<span class="rk-name">${esc(p.name)}${pgTicket(p)}${me ? ' <em>You</em>' : ''}<small>${p.wins || 0}–${p.losses || 0} · ${tierOf(pts, p.id).name}</small></span><span class="rk-val">${pts.toLocaleString()}<small>pts</small></span></button></li>`;
   };
   const extra = myRank >= list.length ? row(all[myRank], myRank) : '';
   return `<div class="sec"><h2>${esc(myCity())} rankings <small class="sec-sub">All-time</small></h2><button class="link" onclick="S.rankScope='city';S.rankPeriod='all';S.rankSport='all';go('play',{play:'players'})">Full list →</button></div><section class="rankpills" aria-label="Top players in ${esc(myCity())} by player points"><ol class="rk-scroll">${list.map(row).join('')}${extra}</ol><p class="muted rk-foot">${myRank >= 0 ? `You’re <b>#${myRank + 1}</b> of ${all.length} in ${esc(myCity())}. ` : ''}Scroll to see more players.</p></section>`;
@@ -1844,7 +1885,7 @@ function playPlayers() {
   const sport = S.rankSport || 'all', plays = p => sport === 'all' || (p.sports || []).includes(sport) || statsFor(p, 'all', sport).rp > 0;
   const rows = src.filter(p => ok(p.id) && roleOf(p) === 'player' && plays(p)).map(p => ({ p, s: statsFor(p, period, sport) })).filter(x => scope === 'city' || x.s.rp > 0 || x.p.id === S.uid)
     .sort((a, b) => b.s.rp - a.s.rp || a.p.name.localeCompare(b.p.name));
-  const row = ({ p, s }, i) => `<button class="lb-row pill-row ${p.id === S.uid ? 'me' : ''}" onclick="openProfile('${p.id}')">${rankBadge(i, photoOf(p.id) || p.photo)}<span style="min-width:0"><strong>${esc(p.name)}${p.id === S.uid ? ' · You' : ''}</strong><small>${scope === 'world' ? esc(p.city || '') + ' · ' : ''}${tierOf(p.rp || 0, p.id).name}</small></span><span class="pts">${s.rp.toLocaleString()}<small>${s.w}–${s.l}</small></span></button>`;
+  const row = ({ p, s }, i) => `<button class="lb-row pill-row ${p.id === S.uid ? 'me' : ''}" onclick="openProfile('${p.id}')">${rankBadge(i, photoOf(p.id) || p.photo)}<span style="min-width:0"><strong>${esc(p.name)}${pgTicket(p.id === S.uid ? S.me : p)}${p.id === S.uid ? ' · You' : ''}</strong><small>${scope === 'world' ? esc(p.city || '') + ' · ' : ''}${tierOf(p.rp || 0, p.id).name}</small></span><span class="pts">${s.rp.toLocaleString()}<small>${s.w}–${s.l}</small></span></button>`;
   const myIdx = rows.findIndex(x => x.p.id === S.uid), meIn = myIdx >= 0 && myIdx < 100, me = myIdx >= 0 ? rows[myIdx] : { p: { ...S.me, id: S.uid }, s: statsFor(S.me, period, sport) };
   const extra = !meIn ? row(me, myIdx >= 0 ? myIdx : null) : '';
   const note = period === 'season' ? `${SEASON.label} runs ${md(SEASON.start)} – ${md(new Date(SEASON.end - 864e5))}. Season points start over ${md(SEASON.end)}.` : 'All points since joining.';

@@ -370,7 +370,7 @@ function seed() {
   const at = (days, hour, min = 0) => { const d = new Date(now + days * D); d.setHours(hour, min, 0, 0); return ts(d.getTime()) };
   const soon = () => { const d = new Date(now + 3 * H); d.setMinutes(0, 0, 0); return ts(d.getTime()) };
   const users = {
-    you: ['Jordan Davis', ['Basketball'], 1240, 12, 4], marcus: ['Marcus Williams', ['Basketball'], 2480, 24, 6], devin: ['Devin Carter', ['Basketball'], 1985, 18, 7],
+    you: ['Jordan Davis', ['Basketball'], 1240, 12, 4], marcus: ['Marcus Williams', ['Basketball'], 2620, 24, 6], devin: ['Devin Carter', ['Basketball'], 1985, 18, 7],
     chris: ['Chris Evans', ['Flag football', 'Basketball'], 1180, 10, 6], tyler: ['Tyler Brooks', ['Basketball'], 960, 8, 6], andre: ['Andre Johnson', ['Flag football'], 1410, 11, 7],
     riley: ['Riley Ortiz', ['Flag football'], 1560, 13, 4], sam: ['Sam Patel', ['Basketball'], 640, 5, 5],
     kendra: ['Kendra Reed', ['Basketball'], 1720, 15, 5, 'Dallas, TX'], jaylen: ['Jaylen Brooks', ['Basketball'], 1330, 11, 6, 'Dallas, TX'],
@@ -379,7 +379,7 @@ function seed() {
     caleb: ['Caleb Wright', ['Flag football'], 2960, 24, 7, 'Chicago, IL'], sofia: ['Sofia Ramirez', ['Basketball'], 2705, 22, 10, 'Miami, FL'],
     malik: ['Malik Greene', ['Basketball'], 2350, 19, 9, 'Atlanta, GA'], hana: ['Hana Kim', ['Basketball', 'Flag football'], 1890, 15, 8, 'Seattle, WA'],
     // More Austin players, so the rankings have a full list to scroll through.
-    isaiah: ['Isaiah Moore', ['Basketball'], 2310, 21, 6], brandon: ['Brandon Lee', ['Basketball'], 2195, 20, 8], xavier: ['Xavier Grant', ['Flag football'], 2120, 19, 7],
+    isaiah: ['Isaiah Moore', ['Basketball'], 2540, 21, 6], brandon: ['Brandon Lee', ['Basketball'], 2195, 20, 8], xavier: ['Xavier Grant', ['Flag football'], 2120, 19, 7],
     terrell: ['Terrell Owens Jr', ['Flag football', 'Basketball'], 2040, 18, 6], miguel: ['Miguel Santos', ['Basketball'], 1930, 17, 8], darius: ['Darius King', ['Basketball'], 1870, 16, 7],
     aaliyah: ['Aaliyah Price', ['Basketball'], 1815, 16, 6], jamal: ['Jamal Carter', ['Flag football'], 1760, 15, 9], noah: ['Noah Bennett', ['Basketball'], 1690, 14, 8],
     trey: ['Trey Robinson', ['Basketball', 'Flag football'], 1625, 14, 7], kevin: ['Kevin Nguyen', ['Basketball'], 1480, 12, 8], elijah: ['Elijah Scott', ['Flag football'], 1365, 11, 7],
