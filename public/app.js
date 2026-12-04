@@ -2224,10 +2224,31 @@ function teamPage() {
   const games = [...S.games, ...S.myGames].filter((g, i, a) => a.findIndex(x => x.id === g.id) === i && (g.homeTeamId === t.id || g.awayTeamId === t.id)).sort((a, b) => toDate(b.when) - toDate(a.when)).slice(0, 8);
   const btns = member ? `${cap ? `<button class="btn btn-primary btn-sm" onclick="postGame('','')">${ic('swords')} Post a team game</button><button class="btn btn-ghost btn-sm" onclick="renameTeam()">Rename</button>` : `<button class="btn btn-ghost btn-sm" onclick="leaveTeam()">Leave team</button>`}<button class="btn btn-ghost btn-sm" onclick="shareTeam()">Invite players</button>` : `${req ? '<button class="btn btn-ghost btn-sm" onclick="cancelRequest()">Request sent · Cancel</button>' : `<button class="btn btn-primary btn-sm" onclick="requestJoin()">${t.youth ? 'Ask to join as a coach' : 'Ask to join'}</button>`}${S.myTeams.some(m => m.sport === t.sport && m.captainUid === S.uid) ? `<button class="btn btn-ghost btn-sm" onclick="postGame('${esc(t.name).replace(/'/g, '&#39;')}','${t.id}')">${ic('swords')} Challenge</button>` : ''}<button class="btn btn-ghost btn-sm" onclick="moreMenu('team','${t.id}','${t.captainUid}')">⋯</button>`;
   return `<button class="back-btn" style="margin-bottom:14px" onclick="go('play',{play:'teams'})">‹ Back to teams</button><div class="cols two"><div style="min-width:0">
-  <section class="pcard"><div class="stripe"></div><div class="label">${esc(t.city)} · ${esc(t.sport)} · Team</div><h1>${esc(t.name)}</h1><span class="tier">★ ${tierOf(t.rp || 0).name}</span><div class="pc-stats"><div><b>${(t.rp || 0).toLocaleString()}</b><span>Player pts</span></div><div><b>${t.wins || 0}–${t.losses || 0}</b><span>Record</span></div><div><b>${t.members.length}</b><span>Players</span></div><div><b>${games.filter(g => g.status !== 'final' && toDate(g.when) > new Date()).length}</b><span>Upcoming</span></div></div><div class="row">${btns}</div></section>
+  ${teamCard(t, games, btns)}
   ${cap && S.teamReqs.length ? `<div class="sec"><h2>Join requests</h2></div><section class="card">${S.teamReqs.filter(r => ok(r.id)).map(r => `<div class="team-row">${avatar(r.name, '', photoOf(r.id))}<div style="min-width:0"><button onclick="openProfile('${r.id}')"><strong>${esc(r.name)}</strong></button><small>Wants to join</small></div><span style="display:flex;gap:6px"><button class="btn btn-sm btn-primary" onclick="approve('${r.id}')">Approve</button><button class="btn btn-sm btn-ghost" onclick="decline('${r.id}')">Decline</button></span></div>`).join('')}</section>` : ''}
   ${member ? `<div class="sec"><h2>Team chat</h2></div><section class="card team-chat"><div class="bubbles" id="teamchat" onscroll="this.dataset.user=this.scrollTop+this.clientHeight<this.scrollHeight-40?'1':''">${S.teamMsgs.filter(m => ok(m.uid)).map(m => `<div class="bubble ${m.uid === S.uid ? 'me' : ''}">${m.uid === S.uid ? '' : `<b class="who">${esc(m.name)}</b>`}${esc(m.text)}<small>${m.at ? dayLabel(toDate(m.at)) + ', ' + timeOf(toDate(m.at)) : 'Sending…'}</small></div>`).join('') || '<p class="muted" style="text-align:center;margin:auto;font-size:13px">Start the team chat. Set up your next run.</p>'}</div><form class="compose" id="tc"><input id="tci" maxlength="1000" placeholder="Message ${esc(t.name)}…" aria-label="Team message" autocomplete="off"><button class="btn btn-primary btn-sm">Send</button></form></section>` : `<div class="empty" style="margin-top:20px">Team chat is for members. ${req ? 'Your request is waiting for the captain.' : 'Ask to join to chat with the team.'}</div>`}
   </div><aside class="rail">${teamSide(t, games)}</aside>${window.innerWidth < 960 ? `<div style="display:grid;gap:18px">${teamSide(t, games)}</div>` : ''}</div>`;
+}
+// A team's own card, in the same metal colors and titles as player cards, from the team's points: every point
+// the team has earned in team games, all-time (it stays with the team when players leave). The #1 team in its
+// city for its sport is "Best in the City" (gold).
+function teamCard(t, games, btns) {
+  const rp = t.rp || 0, w = t.wins || 0, l = t.losses || 0, base = tierOf(rp);
+  const peers = (S.teams || []).filter(x => x.city === t.city && x.sport === t.sport);
+  const rank = peers.some(x => x.id === t.id) ? peers.filter(x => (x.rp || 0) > rp).length + 1 : 0;
+  const tier = rank === 1 && rp > 0 ? { ...base, name: 'Best in the City', best: true } : base;
+  const metal = tier.best ? 'best' : tier.name.toLowerCase().replace(/[^a-z]/g, '');
+  let lvl = 0; TIERS.forEach((x, j) => { if (rp >= x[1]) lvl = j }); const nx = TIERS[lvl + 1];
+  const pct = nx ? Math.round((rp - TIERS[lvl][1]) / (nx[1] - TIERS[lvl][1]) * 100) : 100;
+  const upcoming = games.filter(g => g.status !== 'final' && toDate(g.when) > new Date()).length;
+  return `<section class="card season metal team-metal m-${metal}"><div class="season-top"><div><div class="label">${esc(t.city)} · ${esc(t.sport)} · Team</div><h1 class="tm-name">${esc(t.name)}</h1></div><span class="tier">★ ${tier.name}</span></div>
+  <div class="big">${rp.toLocaleString()}<small>team player points · all-time</small></div>
+  <div class="tt">${tier.best ? `<div class="tt-best">Best in ${esc((t.city || '').split(',')[0])}: the #1 ${esc(t.sport.toLowerCase())} team in the city</div>` : ''}
+  <div class="tt-ends"><span>${TIERS[lvl][0]}</span><span>${nx ? `${nx[0]} · ${nx[1].toLocaleString()}` : 'Max'}</span></div>
+  <div class="tt-bar" role="progressbar" aria-valuemin="${TIERS[lvl][1]}" aria-valuemax="${nx ? nx[1] : rp}" aria-valuenow="${rp}" aria-label="Team points toward ${nx ? nx[0] : 'the top title'}"><i style="width:${pct}%"></i></div>
+  <p class="tt-msg">${nx ? `<b>${(nx[1] - rp).toLocaleString()}</b> points to <b>${nx[0]}</b> <span>· ${pct}% there</span>` : '<b>Top title reached.</b> A Legend team.'}</p></div>
+  <div class="kv tm-kv"><div><b>${w}–${l}</b><span>All-time record</span></div><div><b>${w + l ? Math.round(w / (w + l) * 100) + '%' : '—'}</b><span>Win rate</span></div><div><b>${rank ? '#' + rank : '—'}</b><span>City rank</span></div><div><b>${t.members.length}</b><span>Players</span></div></div>
+  ${upcoming ? `<p class="tm-up">${upcoming} upcoming game${upcoming === 1 ? '' : 's'}</p>` : ''}<div class="row tm-btns">${btns}</div></section>`;
 }
 function teamSide(t, games) {
   const cap = t.captainUid === S.uid;

@@ -1614,3 +1614,15 @@ html.is-offline .topbar::after{content:"Offline · scores and messages will send
   box-shadow:inset 0 0 0 1px rgba(120,80,10,.35)}
 .pg-ic .tk-ic{width:28px;height:18px}
 .pg-fine .mini-tk{margin-left:2px}
+/* Team card: same metal colors and titles as player cards */
+.team-metal{display:grid;gap:14px}
+.team-metal .tm-name{font-size:40px;line-height:1;margin:8px 0 0;color:var(--mi);overflow-wrap:anywhere}
+.team-metal .big{font-size:44px;color:var(--mi)}
+.team-metal .tm-kv{grid-template-columns:repeat(4,1fr);gap:6px}
+.team-metal .tm-kv b{color:var(--mi);font-size:20px}
+.team-metal .tm-up{margin:-4px 0 0;font-size:13px;font-weight:700;color:var(--ms)}
+.team-metal .tm-btns{display:flex;gap:8px;flex-wrap:wrap}
+.team-metal .tm-btns .btn-ghost{color:var(--mi);border-color:var(--mt);background:var(--mt)}
+.team-metal .tm-btns .btn-primary{background:var(--mi);color:var(--mbt,var(--m1));border-color:var(--mi)}
+.team-metal.m-contender,.team-metal.m-legend{--mbt:#fff}.team-metal.m-best{--mbt:#fff4c2}
+@media (max-width:420px){.team-metal .tm-name{font-size:32px}.team-metal .tm-kv b{font-size:17px}}

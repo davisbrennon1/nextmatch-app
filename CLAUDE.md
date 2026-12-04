@@ -120,6 +120,8 @@ in `inviteCodes/{code}`; a sign-up with a code counts for the inviter only once 
   own). Each event in `PG.events` has city (first events: Dallas, TX), venue, date and `cap` (Iso Kings: 150; 0 = no limit yet). The server
   (`onPgClaim`, limits in `PG_EVENTS` in functions/lib.js, keep in step) removes a claim if the player is short on points
   or the event is full (first come by claim time) and tells them. "Choose your tournament" sheet: `pgChoose()`.
+- Team pages use `teamCard()`: the player-card metal colors and titles (`TIERS`) from the team's own `rp` (all points
+  earned in team games, kept when players leave), all-time record, win rate, city rank; #1 in city + sport = Best in the City.
 - Owner's tournament lists (Settings → Tournament lists, `pgAdmin()`): shown only to accounts listed in `config/app`
   `admins` (emails or user ids, added by the owner in the console). Per event: claimed spots and players who tapped
   "Count me in" (`tournamentInterest`), closest to qualifying first, with Copy list (spreadsheet format).

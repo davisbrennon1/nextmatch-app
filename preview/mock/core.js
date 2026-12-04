@@ -405,6 +405,11 @@ function seed() {
   team('eastside', 'Eastside Buckets', 'Basketball', 'you', ['you', 'tyler', 'sam'], 1840, 16, 6);
   team('northloop', 'North Loop Ballers', 'Basketball', 'marcus', ['marcus', 'devin'], 2210, 20, 5);
   team('outlaws', 'ATX Outlaws', 'Flag football', 'riley', ['riley', 'andre', 'chris'], 1560, 13, 4);
+  // More teams so every card color shows: Legend (silver, #1 = gold), All-City (bronze), Starter (green). Riverside Runners is the Rookie (black).
+  team('barton', 'Barton Springs Legends', 'Basketball', 'trey', ['trey', 'kevin', 'marcusj', 'damon'], 11240, 88, 21);
+  team('mueller', 'Mueller Mob', 'Basketball', 'jasmine', ['jasmine', 'cam'], 5620, 47, 19);
+  team('socokings', 'South Congress Kings', 'Basketball', 'josh', ['josh', 'ben'], 3050, 27, 15);
+  team('hydepark', 'Hyde Park Hawks', 'Flag football', 'elijah', ['elijah', 'luis', 'ty'], 820, 7, 5);
   put('teams/eastside/messages/m1', { uid: 'tyler', name: 'Tyler Brooks', text: 'Who’s got the ball Thursday?', at: ts(now - 5 * H) });
   put('teams/eastside/messages/m2', { uid: 'sam', name: 'Sam Patel', text: 'I got it. Court’s booked for 6.', at: ts(now - 4 * H) });
   put('teams/eastside/requests/chris', { name: 'Chris Evans', at: ts(now - 3 * H) });
