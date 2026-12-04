@@ -277,7 +277,10 @@ function openThemes() {
   const cur = currentLook(), mini = t => { const tk = t.ticket || 'linear-gradient(135deg,#0d5a92,#2b8fd2 60%,#5ab8ec)', bgc = t.bg || 'radial-gradient(400px 200px at 50% -60px,#d6ecfa,transparent 70%),#f2f8fc'; return `<span class="lk-mini" style="background:${bgc}"><i class="lk-top" style="background:${t.top}"></i><i class="lk-tk" style="background:${tk}"></i><i class="lk-card" style="background:${(t.v || '').match(/--surface:([^;]+)/)?.[1] || '#fff'}"></i><i class="lk-tab" style="background:${t.tab || '#fff'}"><b style="background:${t.sw[1]}"></b></i></span>` };
   const group = g => `<div class="pg-h" style="margin-top:16px">${g}</div><div class="lk-grid">${LOOKS.filter(t => t.group === g).map(t => `<button class="lk ${t.id === cur ? 'on' : ''}" aria-pressed="${t.id === cur}" data-look="${t.id}">${mini(t)}<span class="lk-name">${t.id === cur ? '✓ ' : ''}${esc(t.name)}</span></button>`).join('')}</div>`;
   sheet(`<div class="pg-top"><button type="button" class="sp-back" aria-label="Back" onclick="openSettings()">‹</button><div><div class="label">Settings</div><h2>App theme</h2></div></div><p class="pg-sub">Pick how NextMatch looks on this phone. It changes right away, and you can switch any time.</p>${['Colors', 'Styles', 'Gaming'].map(group).join('')}<div style="height:30px"></div>`, 'postgame');
-  $('#sheetbody').onclick = e => { const b = e.target.closest('button[data-look]'); if (!b) return; applyLook(b.dataset.look); render(); openThemes(); toast(LOOKS.find(x => x.id === b.dataset.look).name + ' is on.') };
+  $('#sheetbody').onclick = e => { const b = e.target.closest('button[data-look]'); if (!b) return; applyLook(b.dataset.look); render();
+    // Mark the new pick in place (no redraw of the page, so it doesn't jump or slide).
+    $('#sheetbody').querySelectorAll('button[data-look]').forEach(x => { const on = x === b, nm = x.querySelector('.lk-name'); x.classList.toggle('on', on); x.setAttribute('aria-pressed', on); if (nm) nm.textContent = (on ? '✓ ' : '') + LOOKS.find(t => t.id === x.dataset.look).name });
+    toast(LOOKS.find(x => x.id === b.dataset.look).name + ' is on.') };
 }
 /* Falling snow behind the app and on the sign-in screen (FEATURES.winter). */
 function addSnow(parent, n) {
