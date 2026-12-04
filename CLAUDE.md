@@ -137,6 +137,8 @@ in `inviteCodes/{code}`; a sign-up with a code counts for the inviter only once 
 - Notifications (`openNotifs`): pills; friend requests in `.nf-rqbox` (3 visible, scrolls inside itself); the rest
   grouped Today / Yesterday / Last 7 days / Last 30 days / Earlier (`nfGroup`).
 - Messages chat list (`.chat-list`): each chat and team/tournament chat is a pill, also in search results.
+- Start-up: `applyLook` saves the finished look as `nm-look-cache`; a small script in index.html paints it before
+  app.js loads, so the winter look never flashes first. The preview build copies that script.
 - Themes: Retro Handheld was removed at the owner's request; a saved look that no longer exists falls back to Winter.
 - Game ball: "Do you have a game ball?" when posting/challenging (required) and when accepting (`acceptChallenge`).
   Saved as `balls` (uids) on the game; `ballLine` on the game page shows who brings one, warns when no one does,

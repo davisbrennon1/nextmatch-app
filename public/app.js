@@ -264,7 +264,9 @@ function applyLook(id) {
   if (t.font && !document.querySelector(`link[data-look="${t.id}"]`)) { const l = document.createElement('link'); l.rel = 'stylesheet'; l.dataset.look = t.id; l.href = `https://fonts.googleapis.com/css2?${t.font}&display=swap`; document.head.appendChild(l) }
   document.documentElement.dataset.look = t.id;
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', t.top || '#f2f8fc');
-  try { localStorage.setItem('nm-look', t.id) } catch { }
+  // Also keep the finished look on the phone, so index.html can paint it before the app loads (no flash of
+  // the default winter look at start-up).
+  try { localStorage.setItem('nm-look', t.id); localStorage.setItem('nm-look-cache', JSON.stringify({ id: t.id, css: st.textContent, font: t.font ? `https://fonts.googleapis.com/css2?${t.font}&display=swap` : '', top: t.top || '#f2f8fc' })) } catch { }
 }
 // A saved look that's no longer offered (Retro Handheld was removed) falls back to the default.
 const currentLook = () => { try { const id = localStorage.getItem('nm-look'); return LOOKS.some(x => x.id === id) ? id : 'winter' } catch { return 'winter' } };

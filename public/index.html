@@ -17,6 +17,8 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@700;800;900&family=Figtree:ital,wght@0,400;0,500;0,600;0,700;0,800;1,900&family=IBM+Plex+Mono:wght@500;600&family=Pirata+One&display=swap">
 <link rel="stylesheet" href="styles.css">
 <link rel="stylesheet" href="auth.css">
+<script>/* Paint the look you picked right away, before the app loads, so the default winter look never flashes first. app.js saves it (applyLook). */
+try { var lk = JSON.parse(localStorage.getItem('nm-look-cache') || 'null'); if (lk && lk.id && lk.id !== 'winter') { var st = document.createElement('style'); st.id = 'look-css'; st.textContent = lk.css || ''; document.head.appendChild(st); if (lk.font) { var l = document.createElement('link'); l.rel = 'stylesheet'; l.href = lk.font; l.setAttribute('data-look', lk.id); document.head.appendChild(l) } document.documentElement.setAttribute('data-look', lk.id); var m = document.querySelector('meta[name="theme-color"]'); if (m && lk.top) m.setAttribute('content', lk.top) } } catch (e) { }</script>
 </head>
 <body>
 <div class="app" id="app" hidden>

@@ -16,6 +16,8 @@ export const WEATHER = 'sample'; // the preview can't reach the weather service,
 const html = fs.readFileSync(root + 'public/index.html', 'utf8');
 const body = html.match(/<body>([\s\S]*)<\/body>/)[1].replace(/<script type="module" src="app.js"><\/script>/, '').trim();
 const fonts = html.match(/<link rel="stylesheet" href="https:\/\/fonts[^>]*>/)[0];
+// The early script that paints your saved theme before the app loads (same as the live site).
+const early = (html.match(/<script>\/\* Paint the look[\s\S]*?<\/script>/) || [''])[0];
 const V = '10.12.2', map = { imports: Object.fromEntries(['app', 'auth', 'firestore', 'functions'].map(m => [`https://www.gstatic.com/firebasejs/${V}/firebase-${m}.js`, `./mock/firebase-${m}.js`])) };
 fs.writeFileSync(out + 'index.html', `<title>NextMatch Sports Preview</title>
 <meta name="description" content="Live preview of the NextMatch Sports app with sample players.">
@@ -24,6 +26,7 @@ fs.writeFileSync(out + 'index.html', `<title>NextMatch Sports Preview</title>
 ${fonts}
 <link rel="stylesheet" href="styles.css">
 <link rel="stylesheet" href="auth.css">
+${early}
 ${body}
 <script type="importmap">${JSON.stringify(map)}</script>
 <script type="module" src="mock/core.js"></script>
