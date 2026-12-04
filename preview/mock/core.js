@@ -3,6 +3,7 @@
 // preview link shows exactly what players will see. Nothing here is saved; reload to reset.
 // It also plays the server's part (points, notifications) and makes sample players
 // respond: they confirm scores you report, approve your team requests and reply to messages.
+import { FACES } from './faces.js';
 
 /* ───────── Timestamps and field helpers ───────── */
 export class Timestamp {
@@ -392,7 +393,7 @@ function seed() {
   for (const [id, [name, sports, rp, wins, losses, city = 'Austin, TX']] of Object.entries(users)) {
     // This season: about a third of all-time, so the two rankings differ.
     const sp = Math.round(rp * [0.34, 0.41, 0.22, 0.47, 0.29, 0.38, 0.25, 0.44][name.length % 8]), sw = Math.max(1, Math.round(wins / 3)), sl = Math.round(losses / 3);
-    put('users/' + id, { name, city, sports, rp, wins, losses, school: name.length % 3 ? 'Out of school' : 'In school', scored: Math.round(rp * 0.31), seasonKey: seasonKey(new Date(now)), seasonRp: sp, seasonWins: sw, seasonLosses: sl, adult: true, createdAt: ts(now - 40 * D),
+    put('users/' + id, { ...(FACES[id] ? { photo: FACES[id] } : {}), name, city, sports, rp, wins, losses, school: name.length % 3 ? 'Out of school' : 'In school', scored: Math.round(rp * 0.31), seasonKey: seasonKey(new Date(now)), seasonRp: sp, seasonWins: sw, seasonLosses: sl, adult: true, createdAt: ts(now - 40 * D),
       games: wins + losses, streak: [3, 5, 0, 2, 1, 0, 4, 1][name.length % 8], bestStreak: [6, 7, 3, 4, 5, 2, 6, 3][name.length % 8],
       ...(() => { const split = (n, wn, ln) => sports.length > 1 ? [{ rp: Math.round(n * 0.6), w: Math.round(wn * 0.6), l: Math.round(ln * 0.6) }, { rp: n - Math.round(n * 0.6), w: wn - Math.round(wn * 0.6), l: ln - Math.round(ln * 0.6) }] : [{ rp: n, w: wn, l: ln }];
         const mk = (n, wn, ln) => Object.fromEntries(split(n, wn, ln).map((x, i) => [SPK[sports[i]], x])); return { sp: mk(rp, wins, losses), ssp: { key: seasonKey(new Date(now)), ...mk(sp, sw, sl) } } })(),
@@ -435,7 +436,7 @@ function seed() {
   const svgURL = svg => 'data:image/svg+xml;utf8,' + encodeURIComponent(svg);
   const marcusPic = svgURL('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffb26b"/><stop offset="1" stop-color="#e2632c"/></linearGradient></defs><rect width="200" height="200" fill="url(#g)"/><circle cx="100" cy="82" r="38" fill="#5b3a29"/><path d="M30 200c4-48 34-74 70-74s66 26 70 74z" fill="#1672b6"/><text x="100" y="186" font-family="Arial" font-weight="900" font-size="30" text-anchor="middle" fill="#fff">23</text></svg>');
   const marcusCover = svgURL('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 400"><defs><linearGradient id="s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f6a35c"/><stop offset="1" stop-color="#fbd38d"/></linearGradient></defs><rect width="1040" height="400" fill="url(#s)"/><circle cx="820" cy="120" r="60" fill="#fff3c4"/><path d="M0 260h1040v140H0z" fill="#b45a2f"/><g fill="none" stroke="#fff" stroke-width="6"><path d="M120 400 260 270h520l140 130"/><ellipse cx="520" cy="330" rx="90" ry="26"/></g><g transform="translate(470 110)"><rect x="-8" y="0" width="16" height="160" fill="#38424a"/><rect x="-70" y="-10" width="140" height="84" fill="#fff" stroke="#38424a" stroke-width="5"/><ellipse cx="0" cy="80" rx="34" ry="8" fill="none" stroke="#e2632c" stroke-width="8"/></g></svg>');
-  put('users/marcus', { ...get('users/marcus'), photo: marcusPic, bio: 'Point guard. Runs Pease every Saturday. Losers buy the Gatorade.', position: 'Point guard, Shooting guard', schoolName: 'UT Rec League', school: 'Out of school', heightIn: 74, weightLb: 185 });
+  put('users/marcus', { ...get('users/marcus'), photo: FACES.marcus || marcusPic, bio: 'Point guard. Runs Pease every Saturday. Losers buy the Gatorade.', position: 'Point guard, Shooting guard', schoolName: 'UT Rec League', school: 'Out of school', heightIn: 74, weightLb: 185 });
   put('covers/marcus', { data: marcusCover, at: ts(now - 3 * D) });
   // Challenges waiting for you on the Today page: one to you by name, one to your team.
   game('chal-marcus', { hostUid: 'marcus', hostName: 'Marcus Williams', format: '1v1', mode: 'b11', need: 'Challenge: Jordan Davis', venue: 'Pease Park Courts', when: at(1, 18, 30), home: ['marcus'], challengedUid: 'you', createdAt: ts(now - 2 * H) });

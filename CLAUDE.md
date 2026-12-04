@@ -16,7 +16,7 @@ It runs the real `public/app.js` on an in-browser stand-in for Firebase with sam
 2. Publish with the Artifact tool, passing `url` = the preview link above, `file_path` =
    `preview/dist/index.html`, `root` = the absolute path of `preview/dist`, and `files` mapping each of `app.js`, `us-cities.js`, `config.js`, `styles.css`,
    `auth.css`, `mock/core.js`, `mock/firebase-app.js`, `mock/firebase-auth.js`,
-   `mock/firebase-firestore.js`, `mock/firebase-functions.js` to itself (e.g. `"app.js": "app.js"`). Read the artifact first
+   `mock/firebase-firestore.js`, `mock/firebase-functions.js`, `mock/faces.js` to itself (e.g. `"app.js": "app.js"`). Read the artifact first
    if this session hasn't read or published it.
 3. Give the owner the link and say in plain words what changed.
 
