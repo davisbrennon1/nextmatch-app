@@ -1675,40 +1675,43 @@ function goldTicket(p, e, { locked = false, left = 0 } = {}) {
   return `<div class="gt ${locked ? 'locked' : ''}" role="img" aria-label="${locked ? 'Locked ticket' : 'Golden ticket'}: ${esc(PG.name)} ${esc(e.name)} ${e.format}"><div class="gt-stub"><span>Admit one</span><b>${locked ? '🔒' : 'FREE'}</b><span>${locked ? 'Locked' : 'Entry'}</span></div><div class="gt-main"><span class="gt-k">NextMatch · ${PG.name}</span><b class="gt-name">${esc(e.name)}</b><span class="gt-sub">${e.sport === 'all' ? e.format : `${e.format} ${e.sport === 'Basketball' ? 'basketball' : 'flag football'}`} · ${esc((p.city || myCity()).split(',')[0])}</span><span class="gt-foot">${locked ? `${left.toLocaleString()} pts to unlock` : `${esc(p.name || myName())} · No. ${tkNo(uid, e.id)}`}</span></div></div>`;
 }
 // The unlock moment: the first time you have enough points (live, or the next time you open the app), the
-// screen shakes, a treasure chest bursts open in front of gold light, and your golden ticket rises out of it
-// with diamonds. Shown once per phone (nm_pgUnlocked_{uid} in localStorage). pgCelebrate(true) plays a preview from the locked ticket.
+// black and gold vault with the NM shield rattles and swings open, the screen shakes, and your golden ticket
+// rises out of it on a beam of light with diamonds. Shown once per phone (nm_pgUnlocked_{uid} in localStorage). pgCelebrate(true) plays a preview from the locked ticket.
 function pgWatch() {
   if (!S.me || roleOf() !== 'player' || !pgQualified()) return;
   const k = 'pgUnlocked_' + S.uid; if (ls.get(k, false)) return; ls.set(k, true);
   setTimeout(() => pgCelebrate(false), 1200);
 }
+// The NextMatch shield (gold "cut letters" NM). Drawn on a 200×220 grid; also used on the vault.
+const NM_SHIELD = `<clipPath id="nmsh"><path d="M10 10 H190 V110 Q190 175 100 210 Q10 175 10 110 Z"/></clipPath>
+  <g clip-path="url(#nmsh)"><rect width="200" height="220" fill="#0b0c0f"/><path d="M18 0 H48 L72 118 V0 H96 V230 H66 L42 112 V230 H18 Z" fill="url(#nmgv)"/><path d="M104 0 H134 L143 74 L152 0 H182 V230 H158 V96 L147 168 H139 L128 96 V230 H104 Z" fill="url(#nmgv)"/></g>
+  <path d="M10 10 H190 V110 Q190 175 100 210 Q10 175 10 110 Z" fill="none" stroke="#0b0c0f" stroke-width="10"/><path d="M2 2 H198 V112 Q198 182 100 220 Q2 182 2 112 Z" fill="none" stroke="url(#nmgl)" stroke-width="3"/>`;
+const NM_GOLD = `<linearGradient id="nmgl" x1="0" x2="1" y1="0" y2="1"><stop offset="0" stop-color="#fff3c4"/><stop offset=".35" stop-color="#e9c46a"/><stop offset=".7" stop-color="#b8862a"/><stop offset="1" stop-color="#f6d77a"/></linearGradient><linearGradient id="nmgv" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#fff3c4"/><stop offset=".45" stop-color="#e2b955"/><stop offset="1" stop-color="#9a6b16"/></linearGradient>`;
 function pgCelebrate(preview = false) {
   if (document.querySelector('.pgc')) return;
   const me = { ...S.me, id: S.uid }, e = { id: 'pg-all', name: PG.name, format: '1v1 · 3v3 · 5v5 · 7v7', sport: 'all' };
-  const gem = (x, y, d, s) => `<svg class="pgc-gem" style="--x:${x}px;--y:${y}px;--d:${d}s;--s:${s}" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12l4 6-10 12L2 9z" fill="#bfe9ff"/><path d="M2 9h20L12 21z" fill="#7fd3ff"/><path d="M6 3l3 6h6l3-6M9 9l3 12 3-12" fill="none" stroke="#fff" stroke-width=".8" opacity=".8"/></svg>`;
-  const coin = i => { const a = (i / 18) * Math.PI * 2, r = 120 + (i % 4) * 30; return `<i class="pgc-coin" style="--x:${Math.round(Math.cos(a) * r)}px;--y:${Math.round(Math.sin(a) * r * 0.8 - 60)}px;--d:${(0.95 + (i % 5) * 0.04).toFixed(2)}s"></i>` };
+  const defs = `<defs>${NM_GOLD}<linearGradient id="vbk" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#2a2e36"/><stop offset=".55" stop-color="#16181d"/><stop offset="1" stop-color="#0b0c0f"/></linearGradient><linearGradient id="vsh" x1="0" x2="1"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".07"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient><linearGradient id="vvl" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#7a1424"/><stop offset="1" stop-color="#3a0710"/></linearGradient><radialGradient id="vwg"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient></defs>`;
+  const svg = (h, body) => `<svg viewBox="0 0 250 ${h}" preserveAspectRatio="none" aria-hidden="true">${defs}${body}</svg>`;
+  const front = `<rect width="250" height="150" rx="6" fill="url(#vbk)"/><rect width="250" height="150" fill="url(#vsh)"/><rect x="6" y="6" width="238" height="138" rx="4" fill="none" stroke="url(#nmgl)" stroke-width="1.5"/><rect x="14" y="14" width="222" height="122" rx="3" fill="none" stroke="#e9c46a" stroke-opacity=".25"/>${[[6, 6], [244, 6], [6, 144], [244, 144]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="5" fill="url(#nmgl)"/>`).join('')}<g transform="translate(77 21) scale(.48)">${NM_SHIELD}</g>`;
+  const lid = `<path d="M0 72 V14 Q0 2 12 2 H238 Q250 2 250 14 V72Z" fill="url(#vbk)"/><path d="M0 72 V14 Q0 2 12 2 H238 Q250 2 250 14 V72Z" fill="url(#vsh)"/><path d="M6 72 V16 Q6 8 14 8 H236 Q244 8 244 16 V72" fill="none" stroke="url(#nmgl)" stroke-width="1.5"/><rect y="64" width="250" height="8" fill="url(#nmgl)" opacity=".9"/><rect x="105" y="60" width="40" height="16" rx="3" fill="url(#nmgl)"/>`;
+  const lidin = `<path d="M6 110 V14 Q6 4 16 4 H234 Q244 4 244 14 V110Z" fill="#4a0d16"/><path d="M6 110 V14 Q6 4 16 4 H234 Q244 4 244 14 V110Z" fill="none" stroke="url(#nmgl)" stroke-width="2"/><path d="M20 20 H230 V100 H20Z" fill="none" stroke="#e9c46a" stroke-opacity=".3"/>`;
+  const inside = `<rect x="4" y="36" width="242" height="34" fill="url(#vvl)"/><ellipse cx="125" cy="44" rx="110" ry="34" fill="url(#vwg)" opacity=".85"/><rect x="70" y="42" width="110" height="5" rx="2" fill="#1a0306"/>`;
+  const gem = `<svg viewBox="0 0 40 36" aria-hidden="true"><path d="M8 2h24l8 10L20 34 0 12z" fill="#b8ecff"/><path d="M8 2l5 10h14l5-10z" fill="#fff" opacity=".55"/><path d="M0 12h40L20 34z" fill="#5cc8ff"/><path d="M13 12l7 22 7-22z" fill="#fff" opacity=".25"/></svg>`;
+  const star = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 0C11 7 13 9 20 10 13 11 11 13 10 20 9 13 7 11 0 10 7 9 9 7 10 0z" fill="#fff"/></svg>';
+  const gems = [[-135, -270, 30, 1.9, -12], [128, -300, 24, 2.0, 10], [-120, -150, 20, 2.1, 8], [140, -165, 26, 2.05, -8]].map(([x, y, s, d, r]) => `<span class="pgc-gem" style="--x:${x}px;--y:${y}px;--s:${s}px;--d:${d}s;--r:${r}deg">${gem}</span>`).join('');
+  const stars = [[-90, -330], [95, -350], [-150, -210], [150, -230], [0, -380], [-40, -120], [60, -130]].map(([x, y], i) => `<span class="pgc-star" style="--x:${x}px;--y:${y}px;--d:${(2 + i * .23).toFixed(2)}s;--s:${14 + (i % 3) * 6}px">${star}</span>`).join('');
+  const motes = Array.from({ length: 22 }, (_, i) => `<i class="pgc-mote" style="--x:${(i - 11) * 9}px;--d:${(1.3 + (i % 7) * .35).toFixed(2)}s"></i>`).join('');
   const el = document.createElement('div'); el.className = 'pgc'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'You unlocked a golden ticket');
-  el.innerHTML = `<div class="pgc-rays"></div><div class="pgc-stage">
-    <div class="pgc-coins">${Array.from({ length: 18 }, (_, i) => coin(i)).join('')}</div>
-    <div class="pgc-gems">${gem(-130, -250, 1.9, 1.1)}${gem(120, -280, 2.0, .8)}${gem(-150, -120, 2.1, .7)}${gem(150, -150, 2.05, 1)}${gem(-60, -330, 2.2, .6)}${gem(70, -340, 2.15, .9)}</div>
-    <svg class="pgc-chest" viewBox="0 0 200 150" aria-hidden="true">
-      <defs><linearGradient id="pgw" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#8b5a2b"/><stop offset="1" stop-color="#5a3517"/></linearGradient>
-      <linearGradient id="pgg" x1="0" x2="1"><stop offset="0" stop-color="#b8862a"/><stop offset=".5" stop-color="#ffe9a3"/><stop offset="1" stop-color="#b8862a"/></linearGradient>
-      <radialGradient id="pgc" cx=".35" cy=".3"><stop offset="0" stop-color="#fff7cf"/><stop offset=".5" stop-color="#f4cf6b"/><stop offset="1" stop-color="#b8862a"/></radialGradient><radialGradient id="pgl" cx=".5" cy="1"><stop offset="0" stop-color="#fff6c8"/><stop offset=".6" stop-color="#f4cf6b" stop-opacity=".7"/><stop offset="1" stop-color="#f4cf6b" stop-opacity="0"/></radialGradient></defs>
-      <ellipse class="pgc-glow" cx="100" cy="62" rx="90" ry="40" fill="url(#pgl)"/>
-      <g class="pgc-pile"><circle cx="40" cy="60" r="9" fill="url(#pgc)" stroke="#9a6b16" stroke-width=".8"/><circle cx="58" cy="56" r="10" fill="url(#pgc)" stroke="#9a6b16" stroke-width=".8"/><circle cx="78" cy="50" r="11" fill="url(#pgc)" stroke="#9a6b16" stroke-width=".8"/><circle cx="100" cy="46" r="12" fill="url(#pgc)" stroke="#9a6b16" stroke-width=".8"/><circle cx="122" cy="50" r="11" fill="url(#pgc)" stroke="#9a6b16" stroke-width=".8"/><circle cx="142" cy="56" r="10" fill="url(#pgc)" stroke="#9a6b16" stroke-width=".8"/><circle cx="160" cy="60" r="9" fill="url(#pgc)" stroke="#9a6b16" stroke-width=".8"/><circle cx="66" cy="62" r="9" fill="url(#pgc)" stroke="#9a6b16" stroke-width=".8"/><circle cx="90" cy="58" r="10" fill="url(#pgc)" stroke="#9a6b16" stroke-width=".8"/><circle cx="112" cy="58" r="10" fill="url(#pgc)" stroke="#9a6b16" stroke-width=".8"/><circle cx="134" cy="62" r="9" fill="url(#pgc)" stroke="#9a6b16" stroke-width=".8"/><circle cx="100" cy="62" r="8" fill="url(#pgc)" stroke="#9a6b16" stroke-width=".8"/></g>
-      <rect x="20" y="62" width="160" height="78" rx="8" fill="url(#pgw)"/><rect x="20" y="62" width="160" height="10" fill="url(#pgg)"/><rect x="20" y="128" width="160" height="12" rx="4" fill="url(#pgg)"/>
-      <rect x="34" y="62" width="12" height="78" fill="url(#pgg)"/><rect x="154" y="62" width="12" height="78" fill="url(#pgg)"/>
-      <rect x="88" y="72" width="24" height="28" rx="4" fill="url(#pgg)"/><circle cx="100" cy="84" r="4" fill="#5a3517"/><rect x="98.5" y="84" width="3" height="9" fill="#5a3517"/>
-      <g class="pgc-lid"><path d="M20 62 V40 Q100 0 180 40 V62 Z" fill="url(#pgw)"/><path d="M20 62 V54 H180 V62 Z" fill="url(#pgg)"/><path d="M34 62 V37 Q40 33 46 31 V62 Z" fill="url(#pgg)"/><path d="M154 31 Q160 33 166 37 V62 H154 Z" fill="url(#pgg)"/></g>
-    </svg>
-    <div class="pgc-ticket">${goldTicket(me, e)}</div></div>
+  el.innerHTML = `<div class="pgc-stage"><div class="pgc-beam"></div><div class="pgc-shadow"></div>
+    <div class="pgc-chest"><div class="pgc-lidin">${svg(110, lidin)}</div><div class="pgc-inside">${svg(70, inside)}</div><div class="pgc-tk">${goldTicket(me, e)}</div>
+    <div class="pgc-front">${svg(150, front)}</div><div class="pgc-lid">${svg(72, lid)}</div><div class="pgc-seam"></div></div>
+    <div class="pgc-fx">${motes}${gems}${stars}</div></div><div class="pgc-flash"></div>
     <div class="pgc-text"><div class="label">${preview ? 'Here’s what you’re playing for' : 'Unlocked'}</div><h2>You’re eligible!</h2><p>${preview ? `Reach ${PG.min.toLocaleString()} player points and this golden ticket is yours: free entry into ${PG.name} cash-prize tournaments.` : `You reached ${PG.min.toLocaleString()} player points. Free entry into ${PG.name} cash-prize tournaments is yours.`}</p>
     <div class="pgc-btns">${preview ? '<button class="btn btn-primary" data-x>Let’s get it</button>' : `<button class="btn btn-primary" data-go>Claim my ticket</button><button class="btn btn-ghost" data-x>Later</button>`}</div></div>`;
   document.body.appendChild(el);
-  const app = $('#app'); app?.classList.remove('pgc-shake'); void app?.offsetWidth; app?.classList.add('pgc-shake'); el.classList.add('go');
-  if (navigator.vibrate) navigator.vibrate([30, 40, 30, 40, 60, 300, 120]);
-  const close = () => { el.classList.add('out'); setTimeout(() => el.remove(), 260); app?.classList.remove('pgc-shake') };
+  setTimeout(() => { el.querySelector('.pgc-stage')?.classList.add('shake'); if (navigator.vibrate) navigator.vibrate([40, 30, 80]) }, 1180);
+  if (navigator.vibrate) setTimeout(() => navigator.vibrate([12, 60, 12]), 700);
+  const close = () => { el.classList.add('out'); setTimeout(() => el.remove(), 260) };
   el.querySelector('[data-x]')?.addEventListener('click', close);
   el.querySelector('[data-go]')?.addEventListener('click', () => { close(); go('play', { play: 'tours' }) });
 }
