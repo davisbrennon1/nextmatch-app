@@ -208,6 +208,26 @@ check('if the map is down, the old saved list is used', later.source === 'saved'
 let unknown = null; try { await V.getVenues('Atlantis, TX', { fetchElements: fake }) } catch (e) { unknown = e.code }
 check('unknown cities are refused', unknown === 'invalid-argument');
 
+console.log('— Launch courts (Dallas)');
+const L = require('../functions/launch.js');
+const dalList = [
+  { name: 'Reverchon Park', kind: 'Park', lat: 32.80, lng: -96.81 },
+  { name: 'Reverchon Park courts', kind: 'Basketball court', park: 'Reverchon Park', lat: 32.8011, lng: -96.8122 },
+  { name: 'Kiest Park', kind: 'Park', lat: 32.72, lng: -96.86 },
+  { name: 'Fretz Park fields', kind: 'Field', park: 'Fretz Park', lat: 32.953, lng: -96.784 },
+];
+check('finds the court inside the park', JSON.stringify(L.findSpot(L.LAUNCH_PLACES[0], dalList)) === JSON.stringify({ lat: 32.8011, lng: -96.8122 }));
+check('falls back to the park when no court is mapped', L.findSpot(L.LAUNCH_PLACES.find(p => p.id === 'dal-kiest'), dalList)?.lat === 32.72);
+check('a park missing from the map gives nothing', L.findSpot(L.LAUNCH_PLACES.find(p => p.id === 'dal-tietze'), dalList) === null);
+const fakeVenues = async city => ({ venues: city === 'Dallas, TX' ? dalList : [] });
+const addedFirst = await L.seedLaunchPlaces({ getVenues: fakeVenues });
+const rev = await read('places/dal-reverchon');
+check('launch courts are added with their map spot', addedFirst === 3 && rev?.lat === 32.8011 && rev.addedBy === 'nextmatch' && rev.city === 'Dallas, TX' && rev.cost === 'Free', JSON.stringify({ addedFirst, rev }));
+check('courts the map can’t find wait for the next run', !(await read('config/migrations'))?.launchPlaces && !(await read('places/dal-tietze')));
+const allMapped = async city => ({ venues: [...dalList, { name: 'Tietze Park', kind: 'Park', lat: 32.82, lng: -96.76 }, { name: 'Gussie Field Watterworth Park', kind: 'Park', lat: 32.93, lng: -96.88 }, { name: 'Trinity View Park', kind: 'Park', lat: 32.83, lng: -96.99 }] });
+const addedNext = await L.seedLaunchPlaces({ getVenues: allMapped });
+check('the rest are added later, and only once', addedNext === 3 && (await read('config/migrations'))?.launchPlaces === L.LAUNCH_VERSION && (await L.seedLaunchPlaces({ getVenues: allMapped })) === 0);
+
 console.log('— Friend requests, likes, comments, tags');
 await setDoc(doc(as('dave'), 'users/dave/following/erin'), { at: serverTimestamp(), to: 'erin', from: 'dave' });
 const fr = await waitFor(async () => (await notifs('erin')).find(n => n.type === 'friendreq'));

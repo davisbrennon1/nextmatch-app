@@ -8,6 +8,7 @@ const { initializeApp } = require('firebase-admin/app');
 initializeApp();
 const lib = require('./lib');
 const venues = require('./venues');
+const launch = require('./launch');
 
 setGlobalOptions({ region: 'us-central1', maxInstances: 10 });
 
@@ -48,6 +49,8 @@ exports.gameReminders = onSchedule({ schedule: 'every 15 minutes', timeZone: 'Am
   await lib.backfillSportStats().catch(e => console.error('sport stats', e));
   // Also once: comment counts for recent posts.
   await lib.backfillCommentCounts().catch(e => console.error('comment counts', e));
+  // Launch courts for new cities (Dallas first), placed once on the Map.
+  await launch.seedLaunchPlaces().catch(e => console.error('launch places', e));
   // Once a week (first run after Monday starts): 250 bonus points for each city's Player of the week.
   await lib.awardPlayerOfWeek().catch(e => console.error('player of the week', e));
   return lib.sendReminders();

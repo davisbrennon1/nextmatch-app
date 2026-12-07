@@ -342,6 +342,8 @@ const SAMPLE_VENUES = {
   'Dallas, TX': [
     v('Reverchon Park courts', 'Basketball court', B, 32.7998, -96.8139, { park: 'Reverchon Park', lit: true }),
     v('Kiest Park courts', 'Basketball court', B, 32.7140, -96.8590, { park: 'Kiest Park' }),
+    v('Tietze Park courts', 'Basketball court', B, 32.8230, -96.7650, { park: 'Tietze Park' }),
+    v('Fretz Park fields', 'Field', F, 32.9530, -96.7840, { park: 'Fretz Park', count: 2 }),
     v('Fair Park fields', 'Field', F, 32.7792, -96.7600, { park: 'Fair Park', count: 2 }),
     v('White Rock Lake Park fields', 'Field', F, 32.8270, -96.7290, { park: 'White Rock Lake Park' }),
     v('MLK Jr. Recreation Center', 'Rec center', BF, 32.7650, -96.7700, { address: '2901 Pennsylvania Ave' }),
@@ -377,6 +379,12 @@ function seed() {
     chris: ['Chris Evans', ['Flag football', 'Basketball'], 1180, 10, 6], tyler: ['Tyler Brooks', ['Basketball'], 960, 8, 6], andre: ['Andre Johnson', ['Flag football'], 1410, 11, 7],
     riley: ['Riley Ortiz', ['Flag football'], 1560, 13, 4], sam: ['Sam Patel', ['Basketball'], 640, 5, 5],
     kendra: ['Kendra Reed', ['Basketball'], 1720, 15, 5, 'Dallas, TX'], jaylen: ['Jaylen Brooks', ['Basketball'], 1330, 11, 6, 'Dallas, TX'],
+    // Dallas, so switching your city to Dallas shows a busy launch city (rankings, games, courts).
+    tremaine: ['Tremaine Jackson', ['Basketball'], 2880, 25, 6, 'Dallas, TX'], deshawn: ['DeShawn Harris', ['Basketball'], 2410, 21, 7, 'Dallas, TX'],
+    imani: ['Imani Wallace', ['Basketball'], 2010, 18, 7, 'Dallas, TX'], carlos: ['Carlos Mendoza', ['Flag football'], 1960, 17, 6, 'Dallas, TX'],
+    rashad: ['Rashad Coleman', ['Flag football', 'Basketball'], 1640, 14, 7, 'Dallas, TX'], bryce: ['Bryce Thompson', ['Basketball'], 1210, 10, 8, 'Dallas, TX'],
+    tasha: ['Tasha Green', ['Flag football'], 1105, 9, 6, 'Dallas, TX'], mateo: ['Mateo Garcia', ['Flag football'], 940, 8, 7, 'Dallas, TX'],
+    zion: ['Zion Parker', ['Basketball'], 720, 6, 7, 'Dallas, TX'],
     omar: ['Omar Haddad', ['Flag football'], 1490, 12, 5, 'Houston, TX'], lucia: ['Lucia Flores', ['Basketball', 'Flag football'], 880, 7, 6, 'Houston, TX'],
     dre: ['Dre Mitchell', ['Basketball'], 3920, 33, 8, 'Los Angeles, CA'], nia: ['Nia Thompson', ['Basketball'], 3410, 29, 9, 'Brooklyn, NY'],
     caleb: ['Caleb Wright', ['Flag football'], 2960, 24, 7, 'Chicago, IL'], sofia: ['Sofia Ramirez', ['Basketball'], 2705, 22, 10, 'Miami, FL'],
@@ -446,6 +454,28 @@ function seed() {
   [['marcus', 'Marcus Williams', 20], ['devin', 'Devin Carter', 35], ['sam', 'Sam Patel', 50]].forEach(([u, n, m]) => put(`places/pease/here/${u}`, { uid: u, name: n, place: 'pease', placeName: 'Pease Park Courts', city: 'Austin, TX', at: ts(now - m * 60000) }));
   put('places/zilker/here/riley', { uid: 'riley', name: 'Riley Ortiz', place: 'zilker', placeName: 'Zilker Park Great Lawn', city: 'Austin, TX', at: ts(now - 15 * 60000) });
   game('devin2v2', { hostUid: 'devin', hostName: 'Devin Carter', format: '2v2', need: 'Open challenge', venue: 'Givens District Park', when: at(3, 18), home: ['devin'] });
+  // Dallas launch: the courts NextMatch adds on launch (functions/launch.js), games, check-ins, teams and posts.
+  const dal = (id, d, photos) => place(id, { city: 'Dallas, TX', access: 'Public', cost: 'Free', addedBy: 'nextmatch', addedByName: 'NextMatch', launch: true, ...d }, photos);
+  dal('dal-reverchon', { name: 'Reverchon Park Courts', kind: 'Basketball court', sports: ['Basketball'], address: '3505 Maple Ave, Dallas, TX 75219', notes: 'One of the most popular pickup runs in Dallas, with several full courts.', lat: 32.7998, lng: -96.8139 },
+    [[pic('#8fd0f5', '#3d6fa8', '#fff', 'court', 0), 'tremaine', 'Tremaine Jackson'], [pic('#f6c48f', '#3d6fa8', '#fff', 'court', 1), 'deshawn', 'DeShawn Harris']]);
+  dal('dal-kiest', { name: 'Kiest Park Courts', kind: 'Basketball court', sports: ['Basketball'], address: '3080 S Hampton Rd, Dallas, TX 75224', notes: 'Big Oak Cliff run with lit courts and a recreation center on site.', lat: 32.7140, lng: -96.8590 },
+    [[pic('#b9d9f0', '#c9774a', '#fff', 'court', 2), 'kendra', 'Kendra Reed']]);
+  dal('dal-tietze', { name: 'Tietze Park Courts', kind: 'Basketball court', sports: ['Basketball'], address: '6000 Velasco Ave, Dallas, TX 75214', notes: 'Neighborhood courts in East Dallas.', lat: 32.8230, lng: -96.7650 },
+    [[pic('#d9e4ec', '#4f7fae', '#fff', 'court', 1), 'bryce', 'Bryce Thompson']]);
+  dal('dal-fretz', { name: 'Fretz Park Fields', kind: 'Field', sports: ['Flag football'], address: '6950 Belt Line Rd, Dallas, TX 75254', notes: 'Adult flag football leagues play here on weeknights.', lat: 32.9530, lng: -96.7840 },
+    [[pic('#9fd6f7', '#5fae5a', '#fff', 'field', 0), 'carlos', 'Carlos Mendoza']]);
+  const dteam = (id, name, sport, captainUid, members, rp, wins, losses) => put('teams/' + id, { name, sport, city: 'Dallas, TX', captainUid, members, rp, wins, losses, createdAt: ts(now - 20 * D) });
+  dteam('oakcliff', 'Oak Cliff Kings', 'Basketball', 'tremaine', ['tremaine', 'deshawn', 'zion'], 3240, 28, 9);
+  dteam('uptownrun', 'Uptown Run Club', 'Basketball', 'imani', ['imani', 'bryce', 'jaylen'], 1680, 14, 8);
+  dteam('fretzflag', 'Fretz Flag Club', 'Flag football', 'carlos', ['carlos', 'rashad', 'tasha', 'mateo'], 2150, 18, 5);
+  const dgame = (id, g) => game(id, { city: 'Dallas, TX', ...g });
+  dgame('dal-tonight', { hostUid: 'tremaine', hostName: 'Tremaine Jackson', format: '3v3', mode: 'b21', need: 'Need players', venue: 'Reverchon Park Courts', placeId: 'dal-reverchon', when: soon(), home: ['tremaine', 'deshawn'], away: ['bryce'] });
+  dgame('dal-live', { hostUid: 'imani', hostName: 'Imani Wallace', format: '2v2', mode: 'b21', need: 'Need players', venue: 'Reverchon Park Courts', placeId: 'dal-reverchon', when: ts(now - 20 * 60000), home: ['imani', 'jaylen'], away: ['zion', 'rashad'], live: { h: 16, a: 13, by: 'imani', at: ts(now - 30000) } });
+  dgame('dal-kiest1v1', { hostUid: 'kendra', hostName: 'Kendra Reed', format: '1v1', mode: 'b11', need: 'Open challenge', venue: 'Kiest Park Courts', placeId: 'dal-kiest', when: at(1, 18, 30), home: ['kendra'] });
+  dgame('dal-fretz7', { sport: 'Flag football', hostUid: 'carlos', hostName: 'Carlos Mendoza', format: '7v7', need: 'Need players', venue: 'Fretz Park Fields', placeId: 'dal-fretz', when: at(2, 19), home: ['carlos', 'rashad', 'tasha'], away: ['mateo'] });
+  dgame('dal-tietze', { hostUid: 'bryce', hostName: 'Bryce Thompson', format: '5v5', need: 'Need players', venue: 'Tietze Park Courts', placeId: 'dal-tietze', when: at(3, 10), home: ['bryce', 'zion'] });
+  [['tremaine', 'Tremaine Jackson', 10], ['deshawn', 'DeShawn Harris', 25], ['imani', 'Imani Wallace', 30], ['jaylen', 'Jaylen Brooks', 40]].forEach(([u, n, m]) => put(`places/dal-reverchon/here/${u}`, { uid: u, name: n, place: 'dal-reverchon', placeName: 'Reverchon Park Courts', city: 'Dallas, TX', at: ts(now - m * 60000) }));
+  put('places/dal-kiest/here/kendra', { uid: 'kendra', name: 'Kendra Reed', place: 'dal-kiest', placeName: 'Kiest Park Courts', city: 'Dallas, TX', at: ts(now - 15 * 60000) });
   game('dallas1', { city: 'Dallas, TX', hostUid: 'kendra', hostName: 'Kendra Reed', format: '2v2', need: 'Need players', venue: 'Fair Park Courts', when: at(1, 18), home: ['kendra', 'jaylen'] });
   game('houston1', { city: 'Houston, TX', sport: 'Flag football', hostUid: 'omar', hostName: 'Omar Haddad', format: '5v5', need: 'Open challenge', venue: 'Memorial Park', when: at(2, 10), home: ['omar', 'lucia'] });
   game('lastnight', { hostUid: 'you', hostName: 'Jordan Davis', format: '1v1', need: 'Open challenge', venue: 'Mueller Lake Park', when: ts(now - 2 * H), home: ['you'], away: ['chris'] });
@@ -458,6 +488,9 @@ function seed() {
   post('p2', 'riley', 'Highlight', 'Sunday is our kind of day. One team, one more rep. #ATXOutlaws', 'football', ['andre', 'you'], 5 * H);
   post('p3', 'you', 'Training', 'Leg day. Game-day foundation. Three rounds, controlled reps.', 'train', ['tyler'], D);
   post('p4', 'devin', 'Training', 'Ball handling, footwork and finishing. The details that show up late in games.', 'ball', ['marcus'], 26 * H);
+  post('d1', 'tremaine', 'Highlight', 'Reverchon was packed tonight. Dallas has a leaderboard now. Come take my spot. #DallasHoops', 'court', ['deshawn', 'imani', 'kendra'], 3 * H);
+  post('d2', 'carlos', 'Highlight', 'Fretz Flag Club stays undefeated on Mondays. 7v7 Thursday, who wants it? #DFWFlag', 'football', ['rashad', 'tasha'], 9 * H);
+  ['d1', 'd2'].forEach(id => put('posts/' + id, { ...get('posts/' + id), city: 'Dallas, TX' }));
   post('p5', 'chris', 'Highlight', 'Flag pull of the year at Zilker. Still thinking about it.', 'football', [], 2 * D);
   post('p6', 'devin', 'Highlight', 'Ran it back with @Tyler Brooks at Pan Am. He hit three straight from the logo.', 'court', ['you'], 3 * H, ['tyler']);
   put('posts/p1/comments/c1', { uid: 'devin', name: 'Devin Carter', text: 'Saturday. You and me.', at: ts(now - H) });

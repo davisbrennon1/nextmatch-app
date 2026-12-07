@@ -46,6 +46,10 @@ loaded when the Map opens; its CSS is inlined in `styles.css`. Street map pictur
 `MAP_TILES` in `public/config.js` (OpenStreetMap); the preview sets it to `null` because artifacts
 can't load outside images, so pins show on a plain grid there. Places or pictures reported by 3
 people are hidden by the server (`onReport`).
+Launch courts: `functions/launch.js` (`LAUNCH_PLACES`, run once per `LAUNCH_VERSION` by the 15-minute job) adds named
+courts for a launch city (Dallas first: Reverchon, Kiest, Tietze, Fretz, Gussie Field, Trinity View) as `places/{id}` with
+`addedBy: 'nextmatch'`, placing each at its OpenStreetMap spot (matched by park name; missing ones retry). The preview
+has the same Dallas courts plus Dallas players, teams, games and posts (switch your city to Dallas).
 
 ## Profile pictures and cover photos
 
@@ -154,7 +158,7 @@ in `inviteCodes/{code}`; a sign-up with a code counts for the inviter only once 
 ## Checks before saving to GitHub
 
 - `node --check public/app.js`
-- `npm test` runs 332 security-rule checks and 86 server-code checks (needs Java and
+- `npm test` runs 332 security-rule checks and 92 server-code checks (needs Java and
   `npm install` in the root and in `functions/`). GitHub Actions runs the same on every push.
 - Pushing to `main` publishes the live site once the owner has finished the README's
   "Automatic publishing" setup. Server code is published by hand: `firebase deploy --only functions`.
