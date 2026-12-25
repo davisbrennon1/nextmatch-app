@@ -160,7 +160,7 @@ in `inviteCodes/{code}`; a sign-up with a code counts for the inviter only once 
 `mobile/` packages `public/` as an iPhone app with Capacitor 9 (Swift Package Manager, Node 24 for the CLI:
 `cd mobile && npx -p node@24 cap sync ios`). Bundle ID `com.nextmatch.sports`, iPhone only, portrait.
 `.github/workflows/ios.yml` builds it on a cloud Mac: a test build on every push that touches `mobile/` or `public/`,
-and a signed TestFlight upload on **Run workflow** (secrets listed in the file; owner steps in `mobile/APP-STORE.md`).
+and a signed TestFlight upload on **Run workflow** (secrets listed in the file; owner steps in `mobile/APP-STORE.md`). Signing: `mobile/scripts/asc-sign.py` makes a distribution certificate + App Store profile through the App Store Connect API each run and removes them after upload (Xcode automatic signing needs a registered device, so it is not used).
 In app.js, `NATIVE` is true inside the app: location/vibration go through native plugins (`cap()`), Google/Apple
 sign-in use the native sheets + `signInWithCredential`, push uses `FirebaseMessaging` tokens saved in
 `users/{uid}/tokens` like web tokens (server `pushTo` adds `data.link` for taps), shared links use `SITE` (the live
