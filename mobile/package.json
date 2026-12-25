@@ -1,0 +1,20 @@
+{
+  "name": "nextmatch-mobile",
+  "private": true,
+  "description": "The NextMatch iPhone app: the site in ../public packaged with Capacitor. Built in the cloud by .github/workflows/ios.yml.",
+  "scripts": {
+    "sync": "cap sync ios"
+  },
+  "dependencies": {
+    "@capacitor-firebase/authentication": "^9.0.0",
+    "@capacitor-firebase/messaging": "^9.0.0",
+    "@capacitor/app": "^9.0.3",
+    "@capacitor/cli": "^9.2.1",
+    "@capacitor/core": "^9.2.1",
+    "@capacitor/geolocation": "^9.0.1",
+    "@capacitor/haptics": "^9.0.0",
+    "@capacitor/ios": "^9.2.1",
+    "@capacitor/splash-screen": "^9.0.3",
+    "@capacitor/status-bar": "^9.0.3"
+  }
+}

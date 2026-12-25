@@ -154,6 +154,9 @@ async function pushTo(uids, n) {
       const res = await getMessaging().sendEachForMulticast({
         tokens: snap.docs.map(d => d.id),
         notification: { title: n.title, body: n.body },
+        // The iPhone app opens this link (game, post, chat) when the notification is tapped.
+        data: { link: String(n.link || '') },
+        apns: { payload: { aps: { sound: 'default' } } },
         webpush: { fcmOptions: { link: `${SITE()}/#${n.link || ''}` }, notification: { icon: '/icon-192.png', badge: '/icon-192.png' } }
       });
       await Promise.all(res.responses.map((r, i) => !r.success && BAD_TOKEN.includes(r.error?.code) ? snap.docs[i].ref.delete() : null));

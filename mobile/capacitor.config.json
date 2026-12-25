@@ -1,0 +1,43 @@
+{
+  "appId": "com.nextmatch.sports",
+  "appName": "NextMatch",
+  "webDir": "../public",
+  "ios": {
+    "contentInset": "never",
+    "backgroundColor": "#f2f8fc",
+    "scheme": "NextMatch"
+  },
+  "plugins": {
+    "FirebaseAuthentication": {
+      "skipNativeAuth": true,
+      "providers": [
+        "google.com",
+        "apple.com"
+      ]
+    },
+    "FirebaseMessaging": {
+      "presentationOptions": [
+        "badge",
+        "sound",
+        "alert"
+      ]
+    },
+    "SplashScreen": {
+      "launchShowDuration": 600,
+      "backgroundColor": "#f2f8fc",
+      "showSpinner": false
+    }
+  },
+  "experimental": {
+    "ios": {
+      "spm": {
+        "swiftToolsVersion": "6.1",
+        "packageTraits": {
+          "@capacitor-firebase/authentication": [
+            "Google"
+          ]
+        }
+      }
+    }
+  }
+}

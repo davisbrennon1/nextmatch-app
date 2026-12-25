@@ -149,8 +149,9 @@ export async function signInWithEmailAndPassword(a, email, password) {
 export async function sendPasswordResetEmail() { }
 export async function signInWithPopup() { setUser({ uid: 'you', email: 'jordan@example.com', displayName: 'Jordan Davis' }); return { user: auth.currentUser } }
 export async function signOut() { setUser(null) }
-export class GoogleAuthProvider { setCustomParameters() { } }
-export class OAuthProvider { constructor(id) { this.providerId = id } addScope() { } }
+export class GoogleAuthProvider { setCustomParameters() { } static credential() { return {} } }
+export class OAuthProvider { constructor(id) { this.providerId = id } addScope() { } credential() { return {} } }
+export const signInWithCredential = signInWithPopup;
 export const initializeApp = () => ({ name: 'preview' });
 
 /* ───────── Server behaviour (mirrors functions/lib.js) ───────── */

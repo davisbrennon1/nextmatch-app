@@ -2,7 +2,7 @@ import { firebaseConfig, FEATURES, CITIES, USE_EMULATORS, MAP_TILES, WEATHER } f
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
 import {
   getAuth, onAuthStateChanged, createUserWithEmailAndPassword, signInWithEmailAndPassword,
-  sendPasswordResetEmail, GoogleAuthProvider, OAuthProvider, signInWithPopup, signOut, connectAuthEmulator
+  sendPasswordResetEmail, GoogleAuthProvider, OAuthProvider, signInWithPopup, signInWithCredential, signOut, connectAuthEmulator
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
 import {
   initializeFirestore, persistentLocalCache, persistentMultipleTabManager, doc, getDoc, getDocs, setDoc, updateDoc, addDoc, deleteDoc, collection, query, where,
@@ -17,6 +17,23 @@ const esc = t => String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 // people share and pages like the privacy policy must point at the live site instead.
 const NATIVE = !!window.Capacitor?.isNativePlatform?.();
 const SITE = NATIVE ? 'https://nextmatch-9a6eb.web.app' : location.origin;
+/* ───────── iPhone app (Capacitor, mobile/) ─────────
+   Inside the App Store app the phone's own features take over: location and vibration go through native plugins
+   (one permission prompt that names NextMatch), sign-in uses the iPhone's Google and Apple sheets, and push uses
+   Apple notifications through Firebase Messaging. On the website none of this runs. */
+const cap = (plugin, method, opts = {}) => window.Capacitor.nativePromise(plugin, method, opts);
+if (NATIVE) {
+  const geo = {
+    getCurrentPosition(ok, no, o = {}) {
+      cap('Geolocation', 'getCurrentPosition', { enableHighAccuracy: !!o.enableHighAccuracy, timeout: o.timeout || 15000, maximumAge: o.maximumAge || 0 })
+        .then(p => ok(p), e => no && no({ code: /denied|permission/i.test(e?.message || '') ? 1 : 2, message: e?.message || String(e) }));
+    },
+    watchPosition() { return 0 }, clearWatch() { }
+  };
+  try { Object.defineProperty(navigator, 'geolocation', { value: geo, configurable: true }) } catch { }
+  navigator.vibrate = p => { const ms = Array.isArray(p) ? p.reduce((a, b) => a + b, 0) : +p || 0; cap('Haptics', 'impact', { style: ms > 60 ? 'MEDIUM' : 'LIGHT' }).catch(() => { }); return true };
+  document.documentElement.classList.add('native');
+}
 const ls = { get(k, d) { try { const v = localStorage.getItem('nm_' + k); return v == null ? d : JSON.parse(v) } catch { return d } }, set(k, v) { try { localStorage.setItem('nm_' + k, JSON.stringify(v)) } catch { } } };
 const toDate = t => t?.toDate ? t.toDate() : t instanceof Date ? t : new Date();
 function toast(t) { const e = $('#toast'); e.textContent = t; e.hidden = false; clearTimeout(window._t); window._t = setTimeout(() => e.hidden = true, 3200) }
@@ -268,6 +285,7 @@ function applyLook(id) {
   if (t.font && !document.querySelector(`link[data-look="${t.id}"]`)) { const l = document.createElement('link'); l.rel = 'stylesheet'; l.dataset.look = t.id; l.href = `https://fonts.googleapis.com/css2?${t.font}&display=swap`; document.head.appendChild(l) }
   document.documentElement.dataset.look = t.id;
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', t.top || '#f2f8fc');
+  if (NATIVE) { const h = (t.top || '#f2f8fc').replace('#', ''), v = parseInt(h.length === 3 ? h.replace(/./g, '$&$&') : h.slice(0, 6), 16), lum = ((v >> 16) * 299 + ((v >> 8) & 255) * 587 + (v & 255) * 114) / 1000; cap('StatusBar', 'setStyle', { style: lum > 140 ? 'LIGHT' : 'DARK' }).catch(() => { }) }
   // Also keep the finished look on the phone, so index.html can paint it before the app loads (no flash of
   // the default winter look at start-up).
   try { localStorage.setItem('nm-look', t.id); localStorage.setItem('nm-look-cache', JSON.stringify({ id: t.id, css: st.textContent, font: t.font ? `https://fonts.googleapis.com/css2?${t.font}&display=swap` : '', top: t.top || '#f2f8fc' })) } catch { }
@@ -489,8 +507,14 @@ async function sso(kind, btn) {
     let provider;
     if (kind === 'google') { provider = new GoogleAuthProvider(); provider.setCustomParameters({ prompt: 'select_account' }) }
     else { provider = new OAuthProvider('apple.com'); provider.addScope('email'); provider.addScope('name') }
-    await signInWithPopup(auth, provider);
-  } catch (err) { renderGate(authMsg(err)) }
+    if (NATIVE) {
+      // The iPhone's own Google / Apple sign-in sheet, then the same Firebase account as on the website.
+      const r = await cap('FirebaseAuthentication', kind === 'google' ? 'signInWithGoogle' : 'signInWithApple', { scopes: kind === 'google' ? [] : ['email', 'name'] }), c = r?.credential || {};
+      await signInWithCredential(auth, kind === 'google' ? GoogleAuthProvider.credential(c.idToken, c.accessToken) : new OAuthProvider('apple.com').credential({ idToken: c.idToken, rawNonce: c.nonce }));
+      const nm = [r?.additionalUserInfo?.profile?.given_name, r?.additionalUserInfo?.profile?.family_name].filter(Boolean).join(' ') || r?.user?.displayName;
+      if (nm && !OB.name) OB.name = nm.slice(0, 40);
+    } else await signInWithPopup(auth, provider);
+  } catch (err) { if (NATIVE && /cancel/i.test(err?.message || '')) { btn.disabled = false; return } renderGate(authMsg(err)) }
 }
 
 /* ================= Delete account ================= */
@@ -515,6 +539,8 @@ function deleteAccountSheet() {
 // The paywall only applies when the owner turns it on (config/app { paywall: true }); until then everyone
 // can do everything. Payments go through the App Store once the app is there; invites give free time now.
 const PLANS = { player: { name: 'Player', price: '$3.49', per: 'week' }, scout: { name: 'Scout', price: '$10.99', per: 'month' }, viewer: { name: 'Viewer', price: 'Free', per: '' } };
+// The App Store app shows no prices until plans are sold through Apple (in-app purchase); everything is free at launch.
+if (NATIVE) for (const k in PLANS) Object.assign(PLANS[k], { price: 'Free', per: '' });
 const INVITE_GOAL = 10;
 const roleOf = (p = S.me) => p?.role || 'player';
 const paidUntil = () => S.me?.paidUntil ? toDate(S.me.paidUntil) : null;
@@ -535,7 +561,7 @@ function openPlans(kind = 'play') {
     <div class="plan-free"><b>Get 6 months free</b><p>Invite people with your code. When ${INVITE_GOAL} of them start a paid plan, yours is free for 6 months.</p><button class="btn btn-ghost btn-sm" onclick="openInvite()">Get my invite code</button></div>`);
 }
 // Payments: through the App Store once NextMatch is there. Until then, say so.
-function subscribe(k) { toast(`${PLANS[k].name} plans open when NextMatch is in the App Store. Invite friends with your code: when ${INVITE_GOAL} start a paid plan, you get 6 months free.`) }
+function subscribe(k) { if (NATIVE) return toast('NextMatch is free during launch. Enjoy!'); toast(`${PLANS[k].name} plans open when NextMatch is in the App Store. Invite friends with your code: when ${INVITE_GOAL} start a paid plan, you get 6 months free.`) }
 async function setRole(k) {
   if (!PLANS[k] || roleOf() === k) return;
   try { await updateDoc(doc(db, 'users', S.uid), { role: k }); S.me.role = k; toast(`You’re now a ${PLANS[k].name.toLowerCase()}.`); closeSheet(); render() } catch (e) { console.error(e); toast('Couldn’t switch. Try again.') }
@@ -754,7 +780,7 @@ function enterApp(user, data) {
   subs.push(onSnapshot(query(collectionGroup(db, 'kids'), where('parentUid', '==', S.uid)), q => { S.myKids = q.docs.map(d => ({ id: d.id, teamId: d.ref.parent.parent.id, ...d.data() })); renderSoon() }, fail('your kids')));
   render();
   route();
-  if (FEATURES.pushKey && 'Notification' in window && Notification.permission === 'granted') enablePush(true);
+  if (FEATURES.pushKey && (NATIVE ? nativePerm === 'granted' : 'Notification' in window && Notification.permission === 'granted')) enablePush(true);
 }
 function subscribeCity() {
   citySubs.forEach(u => u()); citySubs = []; S.loaded.games = S.loaded.players = false;
@@ -3498,19 +3524,23 @@ function openNotifs(markRead = true) {
   if (markRead) { const unread = list.filter(n => !n.read); if (unread.length) { const b = writeBatch(db); unread.forEach(n => b.update(doc(db, 'users', S.uid, 'notifications', n.id), { read: true })); b.commit().catch(e => console.error(e)) } }
 }
 async function clearNotifs() { const b = writeBatch(db); S.notifs.forEach(n => b.delete(doc(db, 'users', S.uid, 'notifications', n.id))); try { await b.commit() } catch (e) { console.error(e) } }
-const pushSupported = () => FEATURES.pushKey && 'serviceWorker' in navigator && 'Notification' in window && 'PushManager' in window;
+const pushSupported = () => FEATURES.pushKey && (NATIVE || ('serviceWorker' in navigator && 'Notification' in window && 'PushManager' in window));
+// 'granted' | 'denied' | 'default'. In the iPhone app this comes from iOS (checked at start, see below).
+let nativePerm = 'default';
+const pushPerm = () => NATIVE ? nativePerm : 'Notification' in window ? Notification.permission : 'default';
 const isIOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent);
 const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone;
 function pushBanner() {
   if (!FEATURES.pushKey) return '';
-  if (pushSupported() && Notification.permission === 'granted') return '';
-  if (isIOS() && !standalone()) return `<div class="push-banner">To get alerts on iPhone: tap <b>Share</b> → <b>Add to Home Screen</b>, open NextMatch from your home screen, then turn on notifications.</div>`;
+  if (pushSupported() && pushPerm() === 'granted') return '';
+  if (isIOS() && !standalone() && !NATIVE) return `<div class="push-banner">To get alerts on iPhone: tap <b>Share</b> → <b>Add to Home Screen</b>, open NextMatch from your home screen, then turn on notifications.</div>`;
   if (!pushSupported()) return '';
-  if (Notification.permission === 'denied') return '<div class="push-banner">Notifications are blocked for this site. Allow them in your browser’s site settings to get game reminders.</div>';
+  if (pushPerm() === 'denied') return `<div class="push-banner">${NATIVE ? 'Notifications are off for NextMatch. Turn them on in your iPhone’s Settings → NextMatch → Notifications.' : 'Notifications are blocked for this site. Allow them in your browser’s site settings to get game reminders.'}</div>`;
   return `<div class="push-banner"><span>Get game reminders and messages on this device.</span><button class="btn btn-primary btn-sm" onclick="enablePush()">Turn on</button></div>`;
 }
 async function enablePush(quiet = false) {
   if (!pushSupported()) { if (!quiet) toast(isIOS() && !standalone() ? 'Add NextMatch to your Home Screen first, then try again.' : 'This browser doesn’t support notifications.'); return }
+  if (NATIVE) return enableNativePush(quiet);
   try {
     if (Notification.permission !== 'granted' && (await Notification.requestPermission()) !== 'granted') { if (!quiet) toast('Notifications stay off. You can change this in your browser settings.'); return }
     const reg = await navigator.serviceWorker.register('/firebase-messaging-sw.js?config=' + encodeURIComponent(JSON.stringify(firebaseConfig)));
@@ -3524,6 +3554,29 @@ async function enablePush(quiet = false) {
     m.onMessage(messaging, p => toast((p.notification?.title || '') + (p.notification?.body ? ': ' + p.notification.body : '')));
     if (!quiet) { toast('Notifications are on for this device.'); if ($('#notifsheet')) openNotifs(false); renderSoon() }
   } catch (e) { console.error(e); if (!quiet) toast('Couldn’t turn on notifications. Try again later.') }
+}
+
+// iPhone app: ask iOS, get this phone's Firebase Messaging code, save it like the website does (users/{uid}/tokens).
+async function saveToken(token) {
+  if (!token || !S.uid) return;
+  const r = doc(db, 'users', S.uid, 'tokens', token);
+  if (!(await getDoc(r)).exists()) await setDoc(r, { at: serverTimestamp(), ua: (NATIVE ? 'NextMatch iOS app · ' : '') + navigator.userAgent.slice(0, 180) });
+  ls.set('pushToken', token);
+}
+async function enableNativePush(quiet) {
+  try {
+    const p = await cap('FirebaseMessaging', 'requestPermissions'); nativePerm = p.receive === 'granted' ? 'granted' : p.receive === 'denied' ? 'denied' : 'default';
+    if (nativePerm !== 'granted') { if (!quiet) toast('Notifications stay off. You can turn them on in your iPhone’s Settings → NextMatch.'); renderSoon(); return }
+    const { token } = await cap('FirebaseMessaging', 'getToken'); if (!token) throw new Error('no token');
+    await saveToken(token);
+    if (!quiet) { toast('Notifications are on for this phone.'); if ($('#notifsheet')) openNotifs(false); renderSoon() }
+  } catch (e) { console.error(e); if (!quiet) toast('Couldn’t turn on notifications. Try again later.') }
+}
+if (NATIVE) {
+  cap('FirebaseMessaging', 'checkPermissions').then(p => { nativePerm = p.receive === 'granted' ? 'granted' : p.receive === 'denied' ? 'denied' : 'default'; if (nativePerm === 'granted' && S.uid) enablePush(true); renderSoon() }).catch(() => { });
+  // Tapping a notification opens the game, post or chat it's about (same links as the website's #routes).
+  window.Capacitor.addListener('FirebaseMessaging', 'notificationActionPerformed', e => { const l = e?.notification?.data?.link; if (l) location.hash = String(l).replace(/^.*#/, '') });
+  window.Capacitor.addListener('FirebaseMessaging', 'tokenReceived', e => saveToken(e?.token).catch(() => { }));
 }
 
 /* ================= Safety: report and block ================= */
@@ -3693,7 +3746,7 @@ function myKidsCard() {
 // Shared by the Settings card on the Me page and the ⚙ button at the top right.
 function settingsRows() {
   const legal = `<div class="setrow"><div><strong>Privacy and terms</strong><small><a class="link" href="${SITE}/privacy.html" target="_blank" rel="noopener">Privacy Policy</a> · <a class="link" href="${SITE}/terms.html" target="_blank" rel="noopener">Terms of Use</a></small></div></div>`;
-  const pushOn = pushSupported() && Notification.permission === 'granted' && ls.get('pushToken', '');
+  const pushOn = pushSupported() && pushPerm() === 'granted' && ls.get('pushToken', '');
   return `<div class="setrow" style="margin-top:6px"><div><strong>Signed in as</strong><small>${esc(auth.currentUser?.email || 'Google or Apple account')}</small></div></div>${FEATURES.pushKey ? `<div class="setrow"><div><strong>Notifications on this device</strong><small>${pushOn ? 'On: reminders, scores and messages' : 'Game reminders, scores and messages'}</small></div>${pushOn ? '<span class="label">On</span>' : '<button class="btn btn-ghost btn-sm" onclick="enablePush()">Turn on</button>'}</div>` : ''}<div class="setrow"><div><strong>Blocked players</strong><small>${S.blocked.size ? [...S.blocked].map(u => esc(nameOf(u))).join(', ') : 'No one'}</small></div>${S.blocked.size ? '<button class="btn btn-ghost btn-sm" onclick="manageBlocked()">Manage</button>' : ''}</div><div class="setrow"><div><strong>Sign out</strong><small>You can sign back in any time</small></div><button class="btn btn-ghost btn-sm" onclick="doSignOut()">Sign out</button></div><div class="setrow"><div><strong class="danger-txt">Delete account</strong><small>Removes your profile and posts for good</small></div><button class="btn btn-ghost btn-sm danger-btn" onclick="deleteAccountSheet()">Delete</button></div>${legal}`;
 }
 function openSettings() {
@@ -3743,7 +3796,7 @@ function editMe() {
 async function doSignOut() {
   closeSheet(); S.tab = 'today';
   const t = ls.get('pushToken', ''); if (t) { try { await deleteDoc(doc(db, 'users', S.uid, 'tokens', t)) } catch { } ls.set('pushToken', '') }
-  signOut(auth);
+  signOut(auth); if (NATIVE) cap('FirebaseAuthentication', 'signOut').catch(() => { });
 }
 async function openProfile(uid) {
   closeSheet(); if (uid === S.uid) return go('me');
@@ -3979,7 +4032,8 @@ let courtBusy = false;
 async function courtCheck(force = false) {
   const mode = autoHereMode(); if (mode === 'off' || !S.uid || !navigator.geolocation || courtBusy || document.visibilityState !== 'visible') return;
   // Never pop up the phone's location question by itself; only once you've turned this on in Settings.
-  if (!force && navigator.permissions) { try { if ((await navigator.permissions.query({ name: 'geolocation' })).state !== 'granted') return } catch { } }
+  if (!force && NATIVE) { try { if ((await cap('Geolocation', 'checkPermissions')).location !== 'granted') return } catch { return } }
+  else if (!force && navigator.permissions) { try { if ((await navigator.permissions.query({ name: 'geolocation' })).state !== 'granted') return } catch { } }
   courtBusy = true;
   try {
     const pos = await new Promise((ok, no) => navigator.geolocation.getCurrentPosition(ok, no, { enableHighAccuracy: true, timeout: 15000, maximumAge: 15000 }));
@@ -4005,7 +4059,7 @@ function autoHereSheet() {
   const m = autoHereMode(), opt = (k, t, d) => `<button class="ah-opt ${m === k ? 'on' : ''}" aria-pressed="${m === k}" onclick="setAutoHere('${k}')"><b>${t}</b><small>${d}</small></button>`;
   sheet(`<h2>Court check-in</h2><p class="muted" style="font-size:14px;margin:6px 0 14px">Uses your phone’s location while NextMatch is open. Friends only see the court’s name, never where you are. Check-ins end by themselves after 3 hours.</p>
   <div style="display:grid;gap:10px">${opt('auto', 'Automatic', 'Checks you in when you get to a court, and out when you leave.')}${opt('ask', 'Ask me', 'Asks “Check in?” when you’re at a court. Checks you out when you leave.')}${opt('off', 'Off', 'Only when you tap “I’m here” on a court. Doesn’t use location.')}</div>
-  <p class="muted" style="font-size:12px;margin-top:12px">With the App Store version, this will also work while the app is closed.</p><div class="actions"><button class="btn btn-ghost" onclick="openSettings()">Done</button></div>`);
+<div class="actions"><button class="btn btn-ghost" onclick="openSettings()">Done</button></div>`);
 }
 function setAutoHere(k) { ls.set('autoHere', k); autoHereSheet(); if (k !== 'off') courtCheck(true) }
 document.addEventListener('submit', async e => {
