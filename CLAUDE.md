@@ -43,7 +43,9 @@ are `FEATURES.winter` in `public/config.js`. Delete the block (and restore
 Courts and fields players add live in `places` (pictures in `places/{id}/photos`, shrunk to JPEG on the
 phone and stored in the database, so Firebase Storage isn't needed). The map uses Leaflet from cdnjs,
 loaded when the Map opens; its CSS is inlined in `styles.css`. Street map pictures come from
-`MAP_TILES` in `public/config.js` (OpenStreetMap); the preview sets it to `null` because artifacts
+`MAP_TILES` in `public/config.js` (OpenStreetMap). On Apple devices (and Settings → Maps app = Apple) the street map is Apple Maps
+(MapKit JS, `appleUnder()` draws it under Leaflet and keeps it lined up); its key is `public/apple-maps.js`, empty in git and filled in
+by `scripts/apple-maps-token.mjs` in both GitHub jobs from the `MAPKIT_KEY_ID`/`MAPKIT_KEY` secrets (OpenStreetMap until then). the preview sets it to `null` because artifacts
 can't load outside images, so pins show on a plain grid there. Places or pictures reported by 3
 people are hidden by the server (`onReport`).
 Launch courts: `functions/launch.js` (`LAUNCH_PLACES`, run once per `LAUNCH_VERSION` by the 15-minute job) adds named

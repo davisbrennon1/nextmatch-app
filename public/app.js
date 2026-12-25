@@ -1450,9 +1450,51 @@ function loadLeaflet() {
   });
 }
 async function cityCenter() { const list = await loadCities().catch(() => []); const c = list.find(x => x.name === myCity()); return c ? [c.lat, c.lng] : [30.2672, -97.7431] }
+// Street map under the pins. On Apple devices (the iPhone app, Safari on iPhone/Mac) it's Apple Maps (MapKit JS),
+// drawn under Leaflet and kept lined up with it, so pins, taps and zoom work the same; everywhere else, or if
+// Apple Maps can't load (no key yet, no signal), it's OpenStreetMap. Settings → Maps app also picks the map.
+const appleMapOn = () => !!MAP_TILES?.url && (mapsApp() === 'auto' ? appleDevice() : mapsApp() === 'apple');
+let MAPKIT = null;
+function loadMapKit() {
+  return MAPKIT ??= (async () => {
+    const { APPLE_MAPS_TOKEN: t } = await import('./apple-maps.js').catch(() => ({}));
+    if (!t) throw new Error('no Apple Maps key');
+    if (!window.mapkit) await new Promise((ok, bad) => { const s = document.createElement('script'); s.src = 'https://cdn.apple-mapkit.com/mk/5.x.x/mapkit.js'; s.crossOrigin = 'anonymous'; s.onload = ok; s.onerror = bad; document.head.appendChild(s) });
+    const mk = window.mapkit;
+    mk.init({ authorizationCallback: done => done(t), language: 'en' });
+    return mk;
+  })().catch(e => { MAPKIT = null; throw e });
+}
 function addTiles(L, m) {
-  if (MAP_TILES?.url) L.tileLayer(MAP_TILES.url, { maxZoom: 19, attribution: MAP_TILES.attribution || '' }).addTo(m);
-  else m.getContainer().classList.add('no-tiles');
+  if (!MAP_TILES?.url) return m.getContainer().classList.add('no-tiles');
+  const osm = () => { if (m._nmOsm) return; m._nmOsm = L.tileLayer(MAP_TILES.url, { maxZoom: 19, attribution: MAP_TILES.attribution || '' }).addTo(m); if (m.attributionControl) m.attributionControl.addTo(m) };
+  if (!appleMapOn()) return osm();
+  if (m.attributionControl) m.attributionControl.remove();
+  const slow = setTimeout(osm, 8000);   // Apple Maps didn't show up in time: use the street map instead
+  loadMapKit().then(mk => { if (!m._nmOsm) appleUnder(L, m, mk, () => { clearTimeout(slow); osm() }, () => clearTimeout(slow)) }).catch(() => { clearTimeout(slow); osm() });
+}
+function appleUnder(L, m, mk, fallback, shown) {
+  const el = m.getContainer(), box = L.DomUtil.create('div', 'mk-under', el);
+  let am;
+  const fail = () => { try { am?.destroy() } catch { } box.remove(); el.classList.remove('apple-map'); fallback() };
+  try {
+    am = new mk.Map(box, { showsCompass: mk.FeatureVisibility.Hidden, showsScale: mk.FeatureVisibility.Hidden, showsZoomControl: false,
+      showsMapTypeControl: false, showsUserLocationControl: false, isRotationEnabled: false, isScrollEnabled: false, isZoomEnabled: false,
+      colorScheme: matchMedia('(prefers-color-scheme: dark)').matches ? mk.Map.ColorSchemes.Dark : mk.Map.ColorSchemes.Light });
+  } catch { return fail() }
+  el.classList.add('apple-map');
+  // Leaflet and MapKit use the same square world, so the area Leaflet shows maps straight onto MapKit's 0–1 world rectangle.
+  const rect = (center, zoom) => {
+    const sc = m.options.crs.scale(zoom), c = m.options.crs.latLngToPoint(L.latLng(center), zoom), sz = m.getSize();
+    return new mk.MapRect((c.x - sz.x / 2) / sc, (c.y - sz.y / 2) / sc, sz.x / sc, sz.y / sc);
+  };
+  const sync = (center = m.getCenter(), zoom = m.getZoom()) => { if (m.getSize().x) am.setVisibleMapRectAnimated(rect(center, zoom), false) };
+  m.on('move zoom resize viewreset', () => sync());
+  m.on('zoomanim', e => sync(e.center, e.zoom));
+  const onErr = e => { if (/Unauthorized|Too Many|Malformed/i.test(e?.status || '')) { mk.removeEventListener('error', onErr); fail() } };
+  mk.addEventListener('error', onErr);
+  am.addEventListener('region-change-end', function once() { am.removeEventListener('region-change-end', once); shown() });
+  sync(); setTimeout(() => sync(), 300);
 }
 // Pins: places a player has confirmed (added) show as a basketball court 🏀 or a football field 🏈 in color.
 // Places only found on the map, that no player has confirmed yet, keep their icon but are grayed out.

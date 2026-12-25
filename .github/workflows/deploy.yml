@@ -50,6 +50,13 @@ jobs:
             }
             console.log("Publishing key looks good (" + k.client_email + ").");
           ' "$RUNNER_TEMP/sa.json"
+      # Apple Maps for the Map tab on iPhones. Skipped (OpenStreetMap stays) until the MAPKIT_KEY_ID and MAPKIT_KEY secrets exist.
+      - name: Apple Maps key
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          MAPKIT_KEY_ID: ${{ secrets.MAPKIT_KEY_ID }}
+          MAPKIT_KEY: ${{ secrets.MAPKIT_KEY }}
+        run: node scripts/apple-maps-token.mjs
       - name: Publish to Firebase
         env:
           GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/sa.json

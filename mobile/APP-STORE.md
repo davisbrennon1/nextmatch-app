@@ -181,3 +181,16 @@ User-generated content: every post, player and game has a ⋯ menu with Report a
 
 Location is only used while the app is open, when the player taps "Use my location" or "I'm here", or turns on Court check-in in Settings (off by default). The app is free; there are no purchases in this version. Tournaments shown as "coming soon" have no prizes yet; Apple is not a sponsor of any NextMatch contest.
 ```
+
+## Apple Maps on the Map tab (optional)
+
+Without this, the Map tab uses the free OpenStreetMap street map everywhere. With it, iPhones show Apple Maps.
+
+1. developer.apple.com/account → **Certificates, IDs & Profiles** → **Identifiers** → blue **+** → **Maps IDs** → Continue.
+   Description `NextMatch Maps`, Identifier `maps.com.nextmatch.sports` → Continue → Register.
+2. **Keys** → blue **+**. Key Name `NextMatch Maps`. Tick **MapKit JS** → **Configure** → pick `maps.com.nextmatch.sports` → Save.
+   Continue → Register → **Download** (the AuthKey_XXXX.p8 file; you can only download it once). Write down the **Key ID**.
+3. GitHub → the repository → Settings → Secrets and variables → Actions → **New repository secret**:
+   - `MAPKIT_KEY_ID` = the Key ID
+   - `MAPKIT_KEY` = open the .p8 file in Notepad and paste all of its text
+4. The next site update and the next iPhone build use Apple Maps. Nothing else to do.

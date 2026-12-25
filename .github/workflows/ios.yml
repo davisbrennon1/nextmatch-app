@@ -10,6 +10,7 @@
 #   APPSTORE_KEY_ID            App Store Connect API key: Key ID
 #   APPSTORE_ISSUER_ID         App Store Connect API key: Issuer ID
 #   APPSTORE_API_KEY           the whole text of the AuthKey_XXXX.p8 file
+#   MAPKIT_KEY_ID, MAPKIT_KEY  optional: Apple Maps for the Map tab (Key ID + whole .p8 text of a MapKit JS key)
 #   GOOGLE_SERVICE_INFO_PLIST  the whole text of GoogleService-Info.plist from Firebase (or commit the file to
 #                              mobile/ios/App/App/GoogleService-Info.plist)
 name: iPhone app
@@ -42,6 +43,12 @@ jobs:
       - name: Show Xcode version
         run: xcodebuild -version
 
+      - name: Apple Maps key
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          MAPKIT_KEY_ID: ${{ secrets.MAPKIT_KEY_ID }}
+          MAPKIT_KEY: ${{ secrets.MAPKIT_KEY }}
+        run: node scripts/apple-maps-token.mjs
       - name: Install app packages and copy the site into the app
         working-directory: mobile
         run: |
