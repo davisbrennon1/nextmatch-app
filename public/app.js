@@ -13,6 +13,10 @@ import { getFunctions, httpsCallable, connectFunctionsEmulator } from 'https://w
 /* ================= Basics ================= */
 const $ = s => document.querySelector(s);
 const esc = t => String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+// The app's web address. In the iPhone app the page itself runs from the phone (capacitor://localhost), so links
+// people share and pages like the privacy policy must point at the live site instead.
+const NATIVE = !!window.Capacitor?.isNativePlatform?.();
+const SITE = NATIVE ? 'https://nextmatch-9a6eb.web.app' : location.origin;
 const ls = { get(k, d) { try { const v = localStorage.getItem('nm_' + k); return v == null ? d : JSON.parse(v) } catch { return d } }, set(k, v) { try { localStorage.setItem('nm_' + k, JSON.stringify(v)) } catch { } } };
 const toDate = t => t?.toDate ? t.toDate() : t instanceof Date ? t : new Date();
 function toast(t) { const e = $('#toast'); e.textContent = t; e.hidden = false; clearTimeout(window._t); window._t = setTimeout(() => e.hidden = true, 3200) }
@@ -460,7 +464,7 @@ function renderGate(msg = '', ok = false) {
   </form>
   ${msg ? `<div class="${ok ? 'auth-ok' : 'auth-err'}" role="alert">${esc(msg)}</div>` : ''}
   <div class="auth-links">${m === 'signin' ? '<button data-mode="signup">New here? Create an account</button><button data-mode="reset">Forgot password?</button>' : m === 'signup' ? '<button data-mode="signin">Have an account? Sign in</button>' : '<button data-mode="signin">‹ Back to sign in</button>'}</div>
-  <p class="fine">Adults 18+ · Points have no cash value.</p>`);
+  <p class="fine">Adults 18+ · Points have no cash value.<br>By continuing you agree to our <a href="${SITE}/terms.html" target="_blank" rel="noopener">Terms</a> and <a href="${SITE}/privacy.html" target="_blank" rel="noopener">Privacy Policy</a>.</p>`);
   $('#gatebody').querySelectorAll('[data-mode]').forEach(b => b.onclick = () => { gateMode = b.dataset.mode; renderGate() });
   $('#gatebody').querySelectorAll('[data-sso]').forEach(b => b.onclick = () => sso(b.dataset.sso, b));
   $('#authform').onsubmit = async e => {
@@ -551,14 +555,14 @@ async function openInvite() {
   sheet(`<div class="label">Invite friends</div><h2 style="margin-top:6px">Get 6 months free</h2><p class="muted" style="margin-top:6px">When ${INVITE_GOAL} people you invite sign up and start a paid plan, yours is free for 6 months.</p><div id="inv-box"><div class="loading">Getting your code…</div></div>`);
   const code = await myInviteCode(), n = Math.min(S.me?.invites || 0, INVITE_GOAL), box = $('#inv-box'); if (!box) return;
   if (!code) { box.innerHTML = '<p class="muted">Couldn’t get your code. Check your connection.</p>'; return }
-  const link = `${location.origin}/?invite=${code}`;
+  const link = `${SITE}/?invite=${code}`;
   box.innerHTML = `<div class="inv-code" aria-label="Your invite code">${code}</div>
     <div class="inv-prog"><div class="tt-bar"><i style="width:${n / INVITE_GOAL * 100}%"></i></div><p><b>${n} of ${INVITE_GOAL}</b> started a paid plan${S.me?.inviteRewarded ? ' · <b>6 months unlocked</b>' : ''}</p></div>
     <button class="btn btn-primary" style="width:100%" onclick="shareInvite('${code}')">${ic('share')} Share invite link</button>
     <p class="muted" style="font-size:12px;margin-top:10px;text-align:center">They can also type your code when they sign up. They count once they start a paid player or scout plan.</p>`;
   window._invLink = link;
 }
-function shareInvite(code) { const url = window._invLink || location.origin, text = `Play pickup basketball and flag football with me on NextMatch. Use my code ${code} when you sign up.`; (navigator.share ? navigator.share({ title: 'NextMatch', text, url }) : navigator.clipboard.writeText(text + ' ' + url).then(() => toast('Invite link copied.'))).catch(() => { }) }
+function shareInvite(code) { const url = window._invLink || SITE, text = `Play pickup basketball and flag football with me on NextMatch. Use my code ${code} when you sign up.`; (navigator.share ? navigator.share({ title: 'NextMatch', text, url }) : navigator.clipboard.writeText(text + ' ' + url).then(() => toast('Invite link copied.'))).catch(() => { }) }
 // Invite links (…/?invite=CODE) are remembered until sign-up.
 (() => { const c = new URLSearchParams(location.search).get('invite'); if (c && /^[A-Z0-9]{6}$/i.test(c)) ls.set('invite', c.toUpperCase()) })();
 
@@ -2197,7 +2201,7 @@ async function approveEntry(lid, teamId) {
   catch (x) { console.error(x); toast('Couldn’t approve. Try again.') }
 }
 async function declineEntry(lid, teamId) { try { await deleteDoc(doc(db, 'leagues', lid, 'entries', teamId)) } catch (x) { console.error(x) } }
-function shareLeague(id) { const url = location.origin + '/#league/' + id; (navigator.share ? navigator.share({ title: S.leagueCache[id].name, text: 'Join this on NextMatch', url }) : navigator.clipboard.writeText(url).then(() => toast('Link copied.'))).catch(() => { }) }
+function shareLeague(id) { const url = SITE + '/#league/' + id; (navigator.share ? navigator.share({ title: S.leagueCache[id].name, text: 'Join this on NextMatch', url }) : navigator.clipboard.writeText(url).then(() => toast('Link copied.'))).catch(() => { }) }
 
 /* ================= Youth teams: kids added by parents, approved by coaches ================= */
 const kidSubs = {};
@@ -2320,7 +2324,7 @@ function renameTeam() {
   $('#rn').onsubmit = async e => { e.preventDefault(); try { await updateDoc(doc(db, 'teams', t.id), { name: $('#rnn').value.trim().replace(/\s+/g, ' ') }); closeSheet(); toast('Saved.') } catch (x) { console.error(x); toast('Couldn’t save.') } };
   const del = $('#deltm'); if (del) del.onclick = async () => { try { await deleteDoc(doc(db, 'teams', t.id)); closeSheet(); go('play', { play: 'teams' }); toast('Team deleted.') } catch (x) { console.error(x); toast('Couldn’t delete.') } };
 }
-function shareTeam() { const url = location.origin + '/#team/' + S.team; (navigator.share ? navigator.share({ title: S.teamCache[S.team].name, text: 'Join my team on NextMatch', url }) : navigator.clipboard.writeText(url).then(() => toast('Invite link copied.'))).catch(() => { }) }
+function shareTeam() { const url = SITE + '/#team/' + S.team; (navigator.share ? navigator.share({ title: S.teamCache[S.team].name, text: 'Join my team on NextMatch', url }) : navigator.clipboard.writeText(url).then(() => toast('Invite link copied.'))).catch(() => { }) }
 
 /* ================= Create menu, posts, workouts ================= */
 const createOpts = () => [['play', 'Quick challenge', 'Challenge a player or post an open match', 'openQuickChallenge()'], ['heart', 'Friends', 'Your friends: challenge or message them', 'openFriends()'], ['camera', 'Create a post', FEATURES.uploads ? 'Photo or video from your game' : 'Photos and highlights from your game', "newPost('Highlight')"], ['users', 'Create a team', 'Roster and team chat', 'createTeam()'], ['trophy', 'Create a tournament', 'Bracket, entry fee and prize', "createLeague('tournament')"], ['today', 'Create a season', 'Standings and a schedule', "createLeague('season')"], ...(FEATURES.workouts ? [['dumbbell', 'Log a workout', 'Training and fitness points', "newPost('Training')"]] : []), ['whistle', 'Practice scoreboard', 'Run the clock and score', 'startGame()']];
@@ -2986,7 +2990,7 @@ function sharePost(id) {
   };
 }
 async function shareOutside(id) {
-  const p = findPost(id), url = location.origin + '/#post/' + id;
+  const p = findPost(id), url = SITE + '/#post/' + id;
   try { if (navigator.share) await navigator.share({ title: 'NextMatch', text: p ? `${p.name} on NextMatch` : 'On NextMatch', url }); else { await navigator.clipboard.writeText(url); toast('Link copied.') } } catch { return }
   closeSheet(); bumpShares(id);
 }
@@ -3013,7 +3017,7 @@ function editPost(id) {
     catch (x) { console.error(x); toast('Couldn’t save. Try again.') }
   };
 }
-function share() { const url = location.origin; (navigator.share ? navigator.share({ title: 'NextMatch', text: 'Find a pickup game with me on NextMatch', url }) : navigator.clipboard.writeText(url).then(() => toast('Link copied.'))).catch(() => { }) }
+function share() { const url = SITE; (navigator.share ? navigator.share({ title: 'NextMatch', text: 'Find a pickup game with me on NextMatch', url }) : navigator.clipboard.writeText(url).then(() => toast('Link copied.'))).catch(() => { }) }
 // Comments (posts and reels): a full page like Facebook's. The post sits on top, then the comments with
 // replies under each one, thumbs up / thumbs down, a sort menu (Most relevant, Newest, Oldest), and the
 // "Comment as …" bar at the bottom (words and/or a photo). A new comment shows "Posting…" until it's saved.
@@ -3248,7 +3252,7 @@ function rematch(id) {
 }
 // A link that opens straight to the game. Someone without the app signs up first, then lands on it.
 function shareGameLink(id) {
-  const g = getGame(id); if (!g) return; const w = toDate(g.when), url = location.origin + '/#game/' + id;
+  const g = getGame(id); if (!g) return; const w = toDate(g.when), url = SITE + '/#game/' + id;
   const text = `${g.format} ${g.sport} at ${g.venue}, ${dayLabel(w)} ${timeOf(w)}. Join me on NextMatch.`;
   (navigator.share ? navigator.share({ title: gameTitle(g), text, url }) : navigator.clipboard.writeText(text + ' ' + url).then(() => toast('Game link copied.'))).catch(() => { });
 }
@@ -3688,8 +3692,9 @@ function myKidsCard() {
 }
 // Shared by the Settings card on the Me page and the ⚙ button at the top right.
 function settingsRows() {
+  const legal = `<div class="setrow"><div><strong>Privacy and terms</strong><small><a class="link" href="${SITE}/privacy.html" target="_blank" rel="noopener">Privacy Policy</a> · <a class="link" href="${SITE}/terms.html" target="_blank" rel="noopener">Terms of Use</a></small></div></div>`;
   const pushOn = pushSupported() && Notification.permission === 'granted' && ls.get('pushToken', '');
-  return `<div class="setrow" style="margin-top:6px"><div><strong>Signed in as</strong><small>${esc(auth.currentUser?.email || 'Google or Apple account')}</small></div></div>${FEATURES.pushKey ? `<div class="setrow"><div><strong>Notifications on this device</strong><small>${pushOn ? 'On: reminders, scores and messages' : 'Game reminders, scores and messages'}</small></div>${pushOn ? '<span class="label">On</span>' : '<button class="btn btn-ghost btn-sm" onclick="enablePush()">Turn on</button>'}</div>` : ''}<div class="setrow"><div><strong>Blocked players</strong><small>${S.blocked.size ? [...S.blocked].map(u => esc(nameOf(u))).join(', ') : 'No one'}</small></div>${S.blocked.size ? '<button class="btn btn-ghost btn-sm" onclick="manageBlocked()">Manage</button>' : ''}</div><div class="setrow"><div><strong>Sign out</strong><small>You can sign back in any time</small></div><button class="btn btn-ghost btn-sm" onclick="doSignOut()">Sign out</button></div><div class="setrow"><div><strong class="danger-txt">Delete account</strong><small>Removes your profile and posts for good</small></div><button class="btn btn-ghost btn-sm danger-btn" onclick="deleteAccountSheet()">Delete</button></div>`;
+  return `<div class="setrow" style="margin-top:6px"><div><strong>Signed in as</strong><small>${esc(auth.currentUser?.email || 'Google or Apple account')}</small></div></div>${FEATURES.pushKey ? `<div class="setrow"><div><strong>Notifications on this device</strong><small>${pushOn ? 'On: reminders, scores and messages' : 'Game reminders, scores and messages'}</small></div>${pushOn ? '<span class="label">On</span>' : '<button class="btn btn-ghost btn-sm" onclick="enablePush()">Turn on</button>'}</div>` : ''}<div class="setrow"><div><strong>Blocked players</strong><small>${S.blocked.size ? [...S.blocked].map(u => esc(nameOf(u))).join(', ') : 'No one'}</small></div>${S.blocked.size ? '<button class="btn btn-ghost btn-sm" onclick="manageBlocked()">Manage</button>' : ''}</div><div class="setrow"><div><strong>Sign out</strong><small>You can sign back in any time</small></div><button class="btn btn-ghost btn-sm" onclick="doSignOut()">Sign out</button></div><div class="setrow"><div><strong class="danger-txt">Delete account</strong><small>Removes your profile and posts for good</small></div><button class="btn btn-ghost btn-sm danger-btn" onclick="deleteAccountSheet()">Delete</button></div>${legal}`;
 }
 function openSettings() {
   sheet(`<h2>Settings</h2><div style="margin-top:10px"><div class="setrow"><div><strong>Profile</strong><small>${esc(S.me.name)} · ${esc((S.me.sports || []).join(' · '))}</small></div><button class="btn btn-ghost btn-sm" onclick="editMe()">Edit</button></div><div class="setrow"><div><strong>Account type</strong><small>${PLANS[roleOf()].name}${S.paywall ? (isPaid() ? ` · active until ${paidUntil().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}` : roleOf() === 'viewer' ? ' · free' : ' · not active yet') : ''}</small></div><button class="btn btn-ghost btn-sm" onclick="openPlans()">Plans</button></div><div class="setrow"><div><strong>Invite players</strong><small>${Math.min(S.me.invites || 0, INVITE_GOAL)} of ${INVITE_GOAL} paid · get 6 months free</small></div><button class="btn btn-ghost btn-sm" onclick="openInvite()">Invite</button></div>${isScout() ? `<div class="setrow"><div><strong>Watch list</strong><small>Players you’re scouting</small></div><button class="btn btn-ghost btn-sm" onclick="openWatchlist()">Open</button></div>` : ''}<div class="setrow"><div><strong>App theme</strong><small>${esc((LOOKS.find(x => x.id === currentLook()) || LOOKS[0]).name)} · ${LOOKS.length} looks to pick from</small></div><button class="btn btn-ghost btn-sm" onclick="openThemes()">Change</button></div><div class="setrow"><div><strong>Maps app</strong><small>${{ auto: `Automatic (${appleDevice() ? 'Apple Maps on this phone' : 'Google Maps on this phone'})`, apple: 'Apple Maps', google: 'Google Maps' }[mapsApp()]}</small></div><button class="btn btn-ghost btn-sm" onclick="mapsAppSheet()">Change</button></div><div class="setrow"><div><strong>Court check-in</strong><small>${{ auto: 'Automatic: checks you in and out at courts', ask: 'Asks when you’re at a court', off: 'Off: only when you tap I’m here' }[autoHereMode()]}</small></div><button class="btn btn-ghost btn-sm" onclick="autoHereSheet()">Change</button></div><div class="setrow"><div><strong>Your city</strong><small>${esc(myCity())}: the games, teams and rankings you see</small></div><button class="btn btn-ghost btn-sm" onclick="openCityPicker()">Change</button></div>${S.admin ? `<div class="setrow"><div><strong>Tournament lists</strong><small>Owner only: who claimed a spot and who’s working toward one</small></div><button class="btn btn-ghost btn-sm" onclick="pgAdmin()">Open</button></div>` : ''}${settingsRows()}</div><div class="actions"><button class="btn btn-primary" onclick="closeSheet()">Done</button></div>`);
