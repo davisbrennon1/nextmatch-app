@@ -155,6 +155,20 @@ in `inviteCodes/{code}`; a sign-up with a code counts for the inviter only once 
 - Weather on upcoming games comes from Open-Meteo (`WEATHER` in config.js; the preview uses sample weather).
 - Rematch button on finished games; share button on every game (link `/#game/{id}`).
 
+## iPhone app (App Store)
+
+`mobile/` packages `public/` as an iPhone app with Capacitor 9 (Swift Package Manager, Node 24 for the CLI:
+`cd mobile && npx -p node@24 cap sync ios`). Bundle ID `com.nextmatch.sports`, iPhone only, portrait.
+`.github/workflows/ios.yml` builds it on a cloud Mac: a test build on every push that touches `mobile/` or `public/`,
+and a signed TestFlight upload on **Run workflow** (secrets listed in the file; owner steps in `mobile/APP-STORE.md`).
+In app.js, `NATIVE` is true inside the app: location/vibration go through native plugins (`cap()`), Google/Apple
+sign-in use the native sheets + `signInWithCredential`, push uses `FirebaseMessaging` tokens saved in
+`users/{uid}/tokens` like web tokens (server `pushTo` adds `data.link` for taps), shared links use `SITE` (the live
+site, not capacitor://localhost), and plan prices are hidden (Apple requires in-app purchase for paid plans).
+Directions open Apple Maps on Apple devices and Google Maps elsewhere (Settings → Maps app, `nm_mapsApp`).
+Privacy policy and terms: `public/privacy.html`, `public/terms.html` (linked from sign-in and Settings).
+App Store screenshots (1320×2868) are in `marketing/app-store/`.
+
 ## Checks before saving to GitHub
 
 - `node --check public/app.js`
