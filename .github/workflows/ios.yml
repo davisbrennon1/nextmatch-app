@@ -1,0 +1,137 @@
+# Builds the NextMatch iPhone app on a Mac in the cloud (no Mac needed at home).
+#
+# - Every push that changes the app: a test build, to catch problems early (nothing is uploaded).
+# - "Run workflow" on the Actions tab (iPhone app → Run workflow): a real build, signed with your Apple
+#   account and uploaded to App Store Connect, where it shows up in TestFlight.
+#
+# The real build needs these repository secrets (Settings → Secrets and variables → Actions), see
+# mobile/APP-STORE.md:
+#   APPLE_TEAM_ID              your 10-character Apple Team ID
+#   APPSTORE_KEY_ID            App Store Connect API key: Key ID
+#   APPSTORE_ISSUER_ID         App Store Connect API key: Issuer ID
+#   APPSTORE_API_KEY           the whole text of the AuthKey_XXXX.p8 file
+#   GOOGLE_SERVICE_INFO_PLIST  the whole text of GoogleService-Info.plist from Firebase (or commit the file to
+#                              mobile/ios/App/App/GoogleService-Info.plist)
+name: iPhone app
+
+on:
+  push:
+    paths:
+      - 'mobile/**'
+      - 'public/**'
+      - '.github/workflows/ios.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: ios-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 60
+    env:
+      RELEASE: ${{ github.event_name == 'workflow_dispatch' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Show Xcode version
+        run: xcodebuild -version
+
+      - name: Install app packages and copy the site into the app
+        working-directory: mobile
+        run: |
+          npm ci --no-audit --no-fund
+          npx cap sync ios
+
+      - name: Firebase settings file (GoogleService-Info.plist)
+        working-directory: mobile/ios/App/App
+        env:
+          PLIST: ${{ secrets.GOOGLE_SERVICE_INFO_PLIST }}
+        run: |
+          if [ -n "$PLIST" ]; then printf '%s' "$PLIST" > GoogleService-Info.plist; fi
+          if [ ! -f GoogleService-Info.plist ]; then
+            if [ "$RELEASE" = "true" ]; then
+              echo "::error::GoogleService-Info.plist is missing. Add it as the GOOGLE_SERVICE_INFO_PLIST secret (see mobile/APP-STORE.md)."
+              exit 1
+            fi
+            echo "No Firebase settings file yet: using a stand-in for this test build."
+            /usr/libexec/PlistBuddy -c "Add :BUNDLE_ID string com.nextmatch.sports" \
+              -c "Add :REVERSED_CLIENT_ID string com.googleusercontent.apps.placeholder" GoogleService-Info.plist
+          fi
+          plutil -lint GoogleService-Info.plist
+          # Google sign-in returns to the app through this web address scheme.
+          REV=$(/usr/libexec/PlistBuddy -c "Print :REVERSED_CLIENT_ID" GoogleService-Info.plist 2>/dev/null || true)
+          if [ -n "$REV" ]; then
+            /usr/libexec/PlistBuddy -c "Delete :CFBundleURLTypes" Info.plist 2>/dev/null || true
+            /usr/libexec/PlistBuddy -c "Add :CFBundleURLTypes array" \
+              -c "Add :CFBundleURLTypes:0 dict" \
+              -c "Add :CFBundleURLTypes:0:CFBundleURLSchemes array" \
+              -c "Add :CFBundleURLTypes:0:CFBundleURLSchemes:0 string $REV" Info.plist
+          elif [ "$RELEASE" = "true" ]; then
+            echo "::warning::GoogleService-Info.plist has no REVERSED_CLIENT_ID: turn on Google sign-in in Firebase and download the file again, or Continue with Google won't work in the app."
+          fi
+
+      - name: Test build (simulator, not signed)
+        if: env.RELEASE != 'true'
+        working-directory: mobile/ios/App
+        run: |
+          set -o pipefail
+          xcodebuild -project App.xcodeproj -scheme App -configuration Debug \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO build | tail -n 60
+
+      - name: App Store Connect key
+        if: env.RELEASE == 'true'
+        env:
+          KEY: ${{ secrets.APPSTORE_API_KEY }}
+          KEY_ID: ${{ secrets.APPSTORE_KEY_ID }}
+          ISSUER: ${{ secrets.APPSTORE_ISSUER_ID }}
+          TEAM: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          for v in KEY KEY_ID ISSUER TEAM; do
+            if [ -z "${!v}" ]; then echo "::error::A secret is missing (APPLE_TEAM_ID, APPSTORE_KEY_ID, APPSTORE_ISSUER_ID or APPSTORE_API_KEY). See mobile/APP-STORE.md."; exit 1; fi
+          done
+          mkdir -p "$RUNNER_TEMP/keys"
+          printf '%s\n' "$KEY" > "$RUNNER_TEMP/keys/AuthKey_${KEY_ID}.p8"
+
+      - name: Build, sign and upload to App Store Connect (TestFlight)
+        if: env.RELEASE == 'true'
+        working-directory: mobile/ios/App
+        env:
+          KEY_ID: ${{ secrets.APPSTORE_KEY_ID }}
+          ISSUER: ${{ secrets.APPSTORE_ISSUER_ID }}
+          TEAM: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          set -o pipefail
+          AUTH=(-allowProvisioningUpdates -authenticationKeyPath "$RUNNER_TEMP/keys/AuthKey_${KEY_ID}.p8" -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER")
+          # Each build gets a new number; the version people see stays 1.0 until it's changed in the project.
+          BUILD_NO=$(( GITHUB_RUN_NUMBER + 100 ))
+          xcodebuild -project App.xcodeproj -scheme App -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/NextMatch.xcarchive" \
+            DEVELOPMENT_TEAM="$TEAM" CODE_SIGN_STYLE=Automatic CURRENT_PROJECT_VERSION="$BUILD_NO" \
+            "${AUTH[@]}" archive | tail -n 80
+          cat > "$RUNNER_TEMP/ExportOptions.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>teamID</key><string>$TEAM</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>uploadSymbols</key><true/>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+          </dict></plist>
+          EOF
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/NextMatch.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" -exportPath "$RUNNER_TEMP/export" \
+            "${AUTH[@]}" | tail -n 60
+          echo "### Uploaded build $BUILD_NO to App Store Connect. It shows up in TestFlight in about 10–30 minutes." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Remove the key
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/keys"
