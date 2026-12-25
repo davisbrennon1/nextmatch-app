@@ -134,6 +134,9 @@ const put = (p, d) => write(p, d, { silent: true });
 const auth = { currentUser: null, cbs: new Set() };
 const accounts = new Map(); // email -> { uid, password }
 export const getAuth = () => auth;
+export const initializeAuth = () => auth;
+export const indexedDBLocalPersistence = {};
+export const browserLocalPersistence = {};
 export const connectAuthEmulator = () => { };
 export function onAuthStateChanged(a, cb) { auth.cbs.add(cb); setTimeout(() => cb(auth.currentUser), 0); return () => auth.cbs.delete(cb) }
 function setUser(u) { auth.currentUser = u; auth.cbs.forEach(cb => cb(u)); drawPanel() }

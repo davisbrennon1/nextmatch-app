@@ -1,7 +1,7 @@
 import { firebaseConfig, FEATURES, CITIES, USE_EMULATORS, MAP_TILES, WEATHER } from './config.js';
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
 import {
-  getAuth, onAuthStateChanged, createUserWithEmailAndPassword, signInWithEmailAndPassword,
+  getAuth, initializeAuth, indexedDBLocalPersistence, browserLocalPersistence, onAuthStateChanged, createUserWithEmailAndPassword, signInWithEmailAndPassword,
   sendPasswordResetEmail, GoogleAuthProvider, OAuthProvider, signInWithPopup, signInWithCredential, signOut, connectAuthEmulator
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
 import {
@@ -45,7 +45,9 @@ if (!firebaseConfig.apiKey || firebaseConfig.apiKey.startsWith('PASTE')) {
 }
 
 const fb = initializeApp(firebaseConfig);
-const auth = getAuth(fb);
+// In the iPhone app, the normal web sign-in setup waits forever for a Google sign-in frame the app can't load,
+// so the app would never get past its loading screen. Native sign-in (sso) doesn't need that frame.
+const auth = NATIVE ? initializeAuth(fb, { persistence: [indexedDBLocalPersistence, browserLocalPersistence] }) : getAuth(fb);
 // Keeps a copy of your data on the phone: the app opens with your games, feed and chats right away,
 // works with no signal at the court, and sends scores and messages once you're back online.
 const db = (() => { try { return initializeFirestore(fb, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) }) } catch (e) { console.warn(e); return initializeFirestore(fb, {}) } })();
@@ -739,6 +741,7 @@ function youreIn(user) {
 }
 
 onAuthStateChanged(auth, async user => {
+  window.__nmStarted = true; document.querySelector('body > .setup-box')?.remove();
   unsubAll();
   if (!user) { if (S.uid) gateMode = 'signin'; S.uid = null; S.me = null; S.tab = 'today'; $('#overlay').innerHTML = ''; renderGate(); return }
   S.uid = user.uid;
