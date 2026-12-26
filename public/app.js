@@ -1450,11 +1450,13 @@ function loadLeaflet() {
   });
 }
 async function cityCenter() { const list = await loadCities().catch(() => []); const c = list.find(x => x.name === myCity()); return c ? [c.lat, c.lng] : [30.2672, -97.7431] }
-// Street map under the pins. On Apple devices (the iPhone app, Safari on iPhone/Mac) it's Apple Maps (MapKit JS),
-// drawn under Leaflet and kept lined up with it, so pins, taps and zoom work the same; everywhere else, or if
-// Apple Maps can't load (no key yet, no signal), it's OpenStreetMap. Settings → Maps app also picks the map.
-const appleMapOn = () => !!MAP_TILES?.url && (mapsApp() === 'auto' ? appleDevice() : mapsApp() === 'apple');
-let MAPKIT = null;
+// The street map. On Apple devices (the iPhone app, Safari on iPhone/Mac) it's a real Apple Map (MapKit JS) that
+// handles dragging and zooming itself, with the pins placed on it; everywhere else, or if Apple Maps can't load
+// (no key yet, no signal), it's Leaflet with OpenStreetMap. Settings → Maps app also picks the map. Both kinds
+// answer the same few calls (setView, getCenter, getBounds, getZoom, panTo, on moveend/click), and pins go
+// through addPin/clearPins, so the rest of the map code doesn't care which one it got.
+const appleMapOn = () => !!MAP_TILES?.url && !MAPKIT_BAD && (mapsApp() === 'auto' ? appleDevice() : mapsApp() === 'apple');
+let MAPKIT = null, MAPKIT_BAD = false;
 function loadMapKit() {
   return MAPKIT ??= (async () => {
     const { APPLE_MAPS_TOKEN: t } = await import('./apple-maps.js').catch(() => ({}));
@@ -1462,44 +1464,72 @@ function loadMapKit() {
     if (!window.mapkit) await new Promise((ok, bad) => { const s = document.createElement('script'); s.src = 'https://cdn.apple-mapkit.com/mk/5.x.x/mapkit.js'; s.crossOrigin = 'anonymous'; s.onload = ok; s.onerror = bad; document.head.appendChild(s) });
     const mk = window.mapkit;
     mk.init({ authorizationCallback: done => done(t), language: 'en' });
+    // A bad or expired key: switch every map back to the street map.
+    mk.addEventListener('error', e => { if (/Unauthorized|Too Many|Malformed/i.test(e?.status || '') && !MAPKIT_BAD) { MAPKIT_BAD = true; if (MAP.map?._am) { MAP.el = MAP.map = null; render() } } });
     return mk;
   })().catch(e => { MAPKIT = null; throw e });
 }
-function addTiles(L, m) {
-  if (!MAP_TILES?.url) return m.getContainer().classList.add('no-tiles');
-  const osm = () => { if (m._nmOsm) return; m._nmOsm = L.tileLayer(MAP_TILES.url, { maxZoom: 19, attribution: MAP_TILES.attribution || '' }).addTo(m); if (m.attributionControl) m.attributionControl.addTo(m) };
-  if (!appleMapOn()) return osm();
-  if (m.attributionControl) m.attributionControl.remove();
-  const slow = setTimeout(osm, 8000);   // Apple Maps didn't show up in time: use the street map instead
-  loadMapKit().then(mk => { if (!m._nmOsm) appleUnder(L, m, mk, () => { clearTimeout(slow); osm() }, () => clearTimeout(slow)) }).catch(() => { clearTimeout(slow); osm() });
+async function makeMap(el, center, zoom, opts = {}) {
+  if (appleMapOn()) { try { return appleMap(await loadMapKit(), el, center, zoom) } catch (e) { console.warn('Apple Maps', e) } }
+  const L = await loadLeaflet();
+  const m = L.map(el, { zoomControl: opts.zoomControl !== false, attributionControl: !!MAP_TILES?.url }).setView(center, zoom);
+  if (MAP_TILES?.url) L.tileLayer(MAP_TILES.url, { maxZoom: 19, attribution: MAP_TILES.attribution || '' }).addTo(m);
+  else el.classList.add('no-tiles');
+  return m;
 }
-function appleUnder(L, m, mk, fallback, shown) {
-  const el = m.getContainer(), box = L.DomUtil.create('div', 'mk-under', el);
-  let am;
-  const fail = () => { try { am?.destroy() } catch { } box.remove(); el.classList.remove('apple-map'); fallback() };
-  try {
-    am = new mk.Map(box, { showsCompass: mk.FeatureVisibility.Hidden, showsScale: mk.FeatureVisibility.Hidden, showsZoomControl: false,
-      showsMapTypeControl: false, showsUserLocationControl: false, isRotationEnabled: false, isScrollEnabled: false, isZoomEnabled: false,
-      colorScheme: matchMedia('(prefers-color-scheme: dark)').matches ? mk.Map.ColorSchemes.Dark : mk.Map.ColorSchemes.Light });
-  } catch { return fail() }
+function appleMap(mk, el, center, zoom) {
   el.classList.add('apple-map');
-  // Leaflet and MapKit use the same square world, so the area Leaflet shows maps straight onto MapKit's 0–1 world rectangle.
-  const rect = (center, zoom) => {
-    const sc = m.options.crs.scale(zoom), c = m.options.crs.latLngToPoint(L.latLng(center), zoom), sz = m.getSize();
-    return new mk.MapRect((c.x - sz.x / 2) / sc, (c.y - sz.y / 2) / sc, sz.x / sc, sz.y / sc);
+  const am = new mk.Map(el, { showsCompass: mk.FeatureVisibility.Hidden, showsScale: mk.FeatureVisibility.Hidden, showsMapTypeControl: false,
+    showsZoomControl: true, showsUserLocationControl: false, isRotationEnabled: false, showsPointsOfInterest: true,
+    colorScheme: matchMedia('(prefers-color-scheme: dark)').matches ? mk.Map.ColorSchemes.Dark : mk.Map.ColorSchemes.Light });
+  // Zoom levels are Leaflet's (12 = a town), turned into the matching span for this map's size.
+  const size = () => ({ x: el.clientWidth || 360, y: el.clientHeight || 360 });
+  const rect = ([lat, lng], z) => {
+    const sc = 256 * 2 ** z, s = size(), x = (lng + 180) / 360, sin = Math.sin(lat * Math.PI / 180), y = 0.5 - Math.log((1 + sin) / (1 - sin)) / (4 * Math.PI);
+    return new mk.MapRect(x - s.x / sc / 2, y - s.y / sc / 2, s.x / sc, s.y / sc);
   };
-  const sync = (center = m.getCenter(), zoom = m.getZoom()) => { if (m.getSize().x) am.setVisibleMapRectAnimated(rect(center, zoom), false) };
-  m.on('move zoom resize viewreset', () => sync());
-  m.on('zoomanim', e => sync(e.center, e.zoom));
-  const onErr = e => { if (/Unauthorized|Too Many|Malformed/i.test(e?.status || '')) { mk.removeEventListener('error', onErr); fail() } };
-  mk.addEventListener('error', onErr);
-  am.addEventListener('region-change-end', function once() { am.removeEventListener('region-change-end', once); shown() });
-  sync(); setTimeout(() => sync(), 300);
+  const ll = c => Array.isArray(c) ? c : [c.lat, c.lng];
+  const on = {};
+  am.addEventListener('region-change-end', () => (on.moveend || []).forEach(f => f()));
+  am.addEventListener('single-tap', e => { const c = am.convertPointOnPageToCoordinate(e.pointOnPage); (on.click || []).forEach(f => f({ latlng: { lat: c.latitude, lng: c.longitude } })) });
+  const m = {
+    _am: am, _mk: mk, _pins: [],
+    setView(c, z, animate = false) { const go = () => am.setVisibleMapRectAnimated(rect(ll(c), z), animate); el.clientWidth ? go() : requestAnimationFrame(go); return m },
+    panTo(c) { am.setCenterAnimated(new mk.Coordinate(...ll(c)), true); return m },
+    getCenter() { const c = am.center; return { lat: c.latitude, lng: c.longitude } },
+    getZoom() { const w = am.visibleMapRect.size.width; return w > 0 ? Math.log2(size().x / (256 * w)) : zoom },
+    getBounds() { const b = am.region.toBoundingRegion(); return { getNorth: () => b.northLatitude, getSouth: () => b.southLatitude, getEast: () => b.eastLongitude, getWest: () => b.westLongitude } },
+    on(ev, f) { (on[ev] ||= []).push(f); return m },
+    invalidateSize() { return m }
+  };
+  m.setView(center, zoom);
+  return m;
+}
+// Pins on either kind of map. Returns something with setLatLng, for the pin you move when adding a place.
+function addPin(m, at, p, community, onClick) {
+  const [lat, lng] = Array.isArray(at) ? at : [at.lat, at.lng];
+  if (m._am) {
+    const mk = m._mk, html = pinHtml(p, community);
+    const a = new mk.Annotation(new mk.Coordinate(lat, lng), () => { const d = document.createElement('div'); d.innerHTML = html; d.style.cssText = 'width:34px;height:34px'; return d },
+      { calloutEnabled: false, title: '', accessibilityLabel: p.name || 'Place', displayPriority: mk.FeatureDisplayPriority.Required, anchorOffset: new DOMPoint(0, 0) });
+    if (onClick) a.addEventListener('select', () => { onClick(); setTimeout(() => { a.selected = false }, 0) });
+    m._am.addAnnotation(a); m._pins.push(a);
+    return { setLatLng: c => { a.coordinate = new mk.Coordinate(c.lat, c.lng) } };
+  }
+  const L = window.L; m._pinLayer ||= L.layerGroup().addTo(m);
+  const mkr = L.marker([lat, lng], { icon: L.divIcon({ className: '', html: pinHtml(p, community), iconSize: [34, 34], iconAnchor: [17, 34] }), title: p.name, zIndexOffset: community ? 500 : 0 });
+  if (onClick) mkr.on('click', onClick);
+  mkr.addTo(m._pinLayer);
+  return mkr;
+}
+function clearPins(m) {
+  if (m._am) { if (m._pins.length) m._am.removeAnnotations(m._pins); m._pins = [] }
+  else m._pinLayer?.clearLayers();
 }
 // Pins: places a player has confirmed (added) show as a basketball court 🏀 or a football field 🏈 in color.
 // Places only found on the map, that no player has confirmed yet, keep their icon but are grayed out.
 const SPORT_PIN = { Basketball: '🏀', 'Flag football': '🏈' };
-const pinIcon = (L, p, community) => L.divIcon({ className: '', html: `<span class="pin ${community ? 'pin-c' : 'pin-u'} ${sportCls((p.sports || [])[0])}"><b>${community ? SPORT_PIN[(p.sports || [])[0]] || VENUE_ICON[p.kind] || '★' : VENUE_ICON[p.kind] || '★'}</b></span>`, iconSize: [34, 34], iconAnchor: [17, 34] });
+const pinHtml = (p, community) => `<span class="pin ${community ? 'pin-c' : 'pin-u'} ${sportCls((p.sports || [])[0])}"><b>${community ? SPORT_PIN[(p.sports || [])[0]] || VENUE_ICON[p.kind] || '★' : VENUE_ICON[p.kind] || '★'}</b></span>`;
 // Community places, then the automatically found ones that nobody has added yet.
 // all = true adds the nearby towns the map has loaded while you moved it (pins only; the lists stay your city).
 function mapPlaces(all = false) {
@@ -1523,15 +1553,14 @@ function mapFilter(k) { MAP.filter = k; render() }
 // The map itself is kept between redraws of the page and moved back into place each time.
 async function mountMap() {
   const mount = $('#mapmount'); if (!mount) return;
-  let L; try { L = await loadLeaflet() } catch { mount.innerHTML = '<div class="empty">Couldn’t load the map. Check your connection.</div>'; return }
-  if (!$('#mapmount')) return;
   if (!MAP.el) {
-    MAP.el = document.createElement('div'); MAP.el.className = 'map-box';
-    mount.replaceChildren(MAP.el);
-    MAP.map = L.map(MAP.el, { zoomControl: true, attributionControl: !!MAP_TILES?.url }).setView(await cityCenter(), 12);
-    addTiles(L, MAP.map); MAP.layer = L.layerGroup().addTo(MAP.map); MAP.city = myCity();
+    const el = MAP.el = document.createElement('div'); el.className = 'map-box';
+    mount.replaceChildren(el);
+    let m; try { m = await makeMap(el, await cityCenter(), 12) } catch { MAP.el = null; mount.innerHTML = '<div class="empty">Couldn’t load the map. Check your connection.</div>'; return }
+    if (MAP.el !== el) return; MAP.map = m; MAP.city = myCity(); MAP.nearBound = false;
+    if (!$('#mapmount')) return;
     loadVenues(myCity()).then(v => { MAP.venues = v; if (S.tab === 'map') render() }).catch(() => { });
-  } else { mount.replaceChildren(MAP.el); if (MAP.city !== myCity()) { MAP.city = myCity(); MAP.venues = []; MAP.map.setView(await cityCenter(), 12); loadVenues(myCity()).then(v => { MAP.venues = v; if (S.tab === 'map') render() }).catch(() => { }) } }
+  } else { mount.replaceChildren(MAP.el); if (!MAP.map) return; if (MAP.city !== myCity()) { MAP.city = myCity(); MAP.venues = []; MAP.map.setView(await cityCenter(), 12); loadVenues(myCity()).then(v => { MAP.venues = v; if (S.tab === 'map') render() }).catch(() => { }) } }
   MAP.map.invalidateSize();
   if (!MAP.nearBound) { MAP.nearBound = true; MAP.map.on('moveend', () => loadNearby()) }
   // Every court and field a player has confirmed, anywhere in the U.S. (loaded once).
@@ -1539,9 +1568,9 @@ async function mountMap() {
   drawPins(); loadNearby();
 }
 function drawPins() {
-  const L = window.L; if (!L || !MAP.layer) return;
-  MAP.layer.clearLayers();
-  mapPlaces(true).forEach(p => L.marker([p.lat, p.lng], { icon: pinIcon(L, p, !p.osm), title: p.name, zIndexOffset: p.osm ? 0 : 500 }).on('click', () => openPlace(p.id)).addTo(MAP.layer));
+  if (!MAP.map) return;
+  clearPins(MAP.map);
+  mapPlaces(true).forEach(p => addPin(MAP.map, [p.lat, p.lng], p, !p.osm, () => openPlace(p.id)));
 }
 // Courts, fields and parks anywhere in the U.S.: whatever part of the map you're looking at loads its towns'
 // places (6 towns at a time, nearest the middle first, then the next 6, and so on), shown gray until a player
@@ -1729,14 +1758,14 @@ async function addPlace(prefill = null, editId = '') {
   let files = [];
   $('#ap-photos') && ($('#ap-photos').onchange = ev => { files = [...ev.target.files].slice(0, 6); $('#ap-prev').innerHTML = files.map(f => `<img src="${URL.createObjectURL(f)}" alt="">`).join('') });
   // Small map to place the pin.
-  let pin = Number.isFinite(v.lat) ? [v.lat, v.lng] : null, L;
+  let pin = Number.isFinite(v.lat) ? [v.lat, v.lng] : null;
   try {
-    L = await loadLeaflet(); const start = pin || (MAP.map ? [MAP.map.getCenter().lat, MAP.map.getCenter().lng] : await cityCenter());
-    const m = L.map('ap-map', { attributionControl: !!MAP_TILES?.url }).setView(start, pin ? 16 : 13); addTiles(L, m);
-    let mk = pin ? L.marker(pin, { icon: pinIcon(L, v, true) }).addTo(m) : null;
-    const put = ll => { pin = [ll.lat, ll.lng]; if (mk) mk.setLatLng(ll); else mk = L.marker(ll, { icon: pinIcon(L, v, true) }).addTo(m) };
+    const start = pin || (MAP.map ? [MAP.map.getCenter().lat, MAP.map.getCenter().lng] : await cityCenter());
+    const m = await makeMap($('#ap-map'), start, pin ? 16 : 13);
+    let mk = pin ? addPin(m, pin, v, true) : null;
+    const put = ll => { pin = [ll.lat, ll.lng]; if (mk) mk.setLatLng(ll); else mk = addPin(m, ll, v, true) };
     m.on('click', ev => put(ev.latlng)); setTimeout(() => m.invalidateSize(), 250);
-    $('#ap-here').onclick = () => navigator.geolocation ? navigator.geolocation.getCurrentPosition(pos => { const ll = L.latLng(pos.coords.latitude, pos.coords.longitude); put(ll); m.setView(ll, 17) }, () => toast('Couldn’t get your location. Tap the map instead.')) : toast('Tap the map instead.');
+    $('#ap-here').onclick = () => navigator.geolocation ? navigator.geolocation.getCurrentPosition(pos => { const ll = { lat: pos.coords.latitude, lng: pos.coords.longitude }; put(ll); m.setView([ll.lat, ll.lng], 17) }, () => toast('Couldn’t get your location. Tap the map instead.')) : toast('Tap the map instead.');
   } catch { $('#ap-map').innerHTML = '<p class="muted" style="padding:12px">Couldn’t load the map.</p>' }
   $('#apf').onsubmit = async ev => {
     ev.preventDefault(); const err = $('#ap-err'), fail = t => { err.hidden = false; err.textContent = t };
