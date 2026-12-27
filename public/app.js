@@ -1532,9 +1532,12 @@ const SPORT_PIN = { Basketball: '🏀', 'Flag football': '🏈' };
 const pinHtml = (p, community) => `<span class="pin ${community ? 'pin-c' : 'pin-u'} ${sportCls((p.sports || [])[0])}"><b>${community ? SPORT_PIN[(p.sports || [])[0]] || VENUE_ICON[p.kind] || '★' : VENUE_ICON[p.kind] || '★'}</b></span>`;
 // Community places, then the automatically found ones that nobody has added yet.
 // all = true adds the nearby towns the map has loaded while you moved it (pins only; the lists stay your city).
+const SHOW_UNCONFIRMED = false;
 function mapPlaces(all = false) {
   const f = MAP.filter, seen = new Set(), mine = [...S.places, ...(all ? NEAR.places : [])].filter(p => !p.hidden && ok(p.addedBy) && !seen.has(p.id) && seen.add(p.id));
-  const found = [...MAP.venues, ...(all ? NEAR.venues : [])].filter(v => Number.isFinite(v.lat) && !mine.some(p => milesBetween(p.lat, p.lng, v.lat, v.lng) < 0.04)).map(v => ({ ...v, id: 'osm' + v.lat.toFixed(5).replace(/[.-]/g, '') + '_' + v.lng.toFixed(5).replace(/[.-]/g, ''), osm: true, access: 'Public', cost: 'Free' })).filter(v => !seen.has(v.id) && seen.add(v.id));
+  // Parks and courts found on OpenStreetMap that no player has added are left off the map (the owner found
+  // they crowded it); flip SHOW_UNCONFIRMED to bring them back as gray pins.
+  const found = !SHOW_UNCONFIRMED ? [] : [...MAP.venues, ...(all ? NEAR.venues : [])].filter(v => Number.isFinite(v.lat) && !mine.some(p => milesBetween(p.lat, p.lng, v.lat, v.lng) < 0.04)).map(v => ({ ...v, id: 'osm' + v.lat.toFixed(5).replace(/[.-]/g, '') + '_' + v.lng.toFixed(5).replace(/[.-]/g, ''), osm: true, access: 'Public', cost: 'Free' })).filter(v => !seen.has(v.id) && seen.add(v.id));
   return [...mine, ...found].filter(p => f === 'all' || (f === 'hoops' && (p.sports || []).includes('Basketball')) || (f === 'flag' && (p.sports || []).includes('Flag football')) || (f === 'free' && p.cost === 'Free') || (f === 'public' && p.access === 'Public'));
 }
 function mapPage() {
@@ -1544,7 +1547,7 @@ function mapPage() {
   return `<div class="map-top"><div><h1>Map</h1><p class="muted" style="margin-top:4px">Courts and fields in ${esc(myCity())}</p></div><button class="btn btn-primary btn-sm" onclick="addPlace()">＋ Add a court or field</button></div>
   <div class="chips" style="margin:14px 0 12px">${chip('all', 'All')}${chip('hoops', 'Basketball')}${chip('flag', 'Flag football')}${chip('free', 'Free')}${chip('public', 'Public')}</div>
   <div id="mapmount" class="map-mount" data-keep><div class="loading">Loading map…</div></div>
-  <p class="muted map-note map-key"><span class="pin-k pin-c">🏀</span> Confirmed by a player <span class="pin-k pin-u">◉</span> Not confirmed yet · Move around the map to see parks and courts anywhere in the U.S.</p>
+  <p class="muted map-note map-key">${SHOW_UNCONFIRMED ? '<span class="pin-k pin-c">🏀</span> Confirmed by a player <span class="pin-k pin-u">◉</span> Not confirmed yet · Move around the map to see parks and courts anywhere in the U.S.' : '<span class="pin-k pin-c">🏀</span> Courts and fields added by players · Know one that’s missing? <button class="link" onclick="addPlace()">Add it to the map</button>'}</p>
   ${MAP_TILES?.url ? '' : '<p class="muted map-note">Preview: the street map appears in the live app. Pins are in their real spots.</p>'}
   <div class="sec"><h2>Added by players</h2><span class="label">${mine.length}</span></div>${mine.length ? `<div class="place-list">${mine.map(card).join('')}</div>` : '<div class="empty">No courts or fields added here yet. Be the first: tap “Add a court or field”.</div>'}
   ${list.length > mine.length ? `<div class="sec"><h2>Not confirmed yet</h2><span class="label">${list.length - mine.length}</span></div><p class="muted" style="font-size:13px;margin:-4px 0 10px">Gray on the map. Been to one? Tap it to confirm it.</p><div class="place-list">${list.filter(p => p.osm).slice(0, 12).map(card).join('')}</div>` : ''}`;
@@ -1559,8 +1562,8 @@ async function mountMap() {
     let m; try { m = await makeMap(el, await cityCenter(), 12) } catch { MAP.el = null; mount.innerHTML = '<div class="empty">Couldn’t load the map. Check your connection.</div>'; return }
     if (MAP.el !== el) return; MAP.map = m; MAP.city = myCity(); MAP.nearBound = false;
     if (!$('#mapmount')) return;
-    loadVenues(myCity()).then(v => { MAP.venues = v; if (S.tab === 'map') render() }).catch(() => { });
-  } else { mount.replaceChildren(MAP.el); if (!MAP.map) return; if (MAP.city !== myCity()) { MAP.city = myCity(); MAP.venues = []; MAP.map.setView(await cityCenter(), 12); loadVenues(myCity()).then(v => { MAP.venues = v; if (S.tab === 'map') render() }).catch(() => { }) } }
+    if (SHOW_UNCONFIRMED) loadVenues(myCity()).then(v => { MAP.venues = v; if (S.tab === 'map') render() }).catch(() => { });
+  } else { mount.replaceChildren(MAP.el); if (!MAP.map) return; if (MAP.city !== myCity()) { MAP.city = myCity(); MAP.venues = []; MAP.map.setView(await cityCenter(), 12); if (SHOW_UNCONFIRMED) loadVenues(myCity()).then(v => { MAP.venues = v; if (S.tab === 'map') render() }).catch(() => { }) } }
   MAP.map.invalidateSize();
   if (!MAP.nearBound) { MAP.nearBound = true; MAP.map.on('moveend', () => loadNearby()) }
   // Every court and field a player has confirmed, anywhere in the U.S. (loaded once).
@@ -1587,7 +1590,7 @@ async function loadNearby() {
   NEAR.busy = true;
   await Promise.all(near.map(async ({ x }) => {
     NEAR.cities.add(x.name);
-    const [v, pl] = await Promise.all([loadVenues(x.name).catch(() => []), getDocs(query(collection(db, 'places'), where('city', '==', x.name), limit(200))).then(r => r.docs.map(d => ({ id: d.id, ...d.data() }))).catch(() => [])]);
+    const [v, pl] = await Promise.all([(SHOW_UNCONFIRMED ? loadVenues(x.name).catch(() => []) : []), getDocs(query(collection(db, 'places'), where('city', '==', x.name), limit(200))).then(r => r.docs.map(d => ({ id: d.id, ...d.data() }))).catch(() => [])]);
     NEAR.venues.push(...v); NEAR.places.push(...pl);
   }));
   NEAR.busy = false;

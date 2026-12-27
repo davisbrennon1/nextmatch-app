@@ -47,7 +47,9 @@ loaded when the Map opens; its CSS is inlined in `styles.css`. Street map pictur
 (a real MapKit JS map made by `makeMap()`/`appleMap()`, which answers the same few Leaflet calls; pins go through `addPin`/`clearPins`); its key is `public/apple-maps.js`, empty in git and filled in
 by `scripts/apple-maps-token.mjs` in both GitHub jobs from the `MAPKIT_KEY_ID`/`MAPKIT_KEY` secrets (OpenStreetMap until then). the preview sets it to `null` because artifacts
 can't load outside images, so pins show on a plain grid there. Places or pictures reported by 3
-people are hidden by the server (`onReport`).
+people are hidden by the server (`onReport`). Unconfirmed OpenStreetMap parks/courts (gray pins, "Not confirmed yet") are
+off at the owner's request: `SHOW_UNCONFIRMED = false` in app.js (the Add a court or field button and link stay).
+Typing no longer zooms iPhones in: the viewport has `maximum-scale=1`.
 Launch courts: `functions/launch.js` (`LAUNCH_PLACES`, run once per `LAUNCH_VERSION` by the 15-minute job) adds named
 courts for a launch city (Dallas first: Reverchon, Kiest, Tietze, Fretz, Gussie Field, Trinity View) as `places/{id}` with
 `addedBy: 'nextmatch'`, placing each at its OpenStreetMap spot (matched by park name; missing ones retry). The preview
