@@ -3,6 +3,8 @@
 
   asc-sign.py setup  <workdir>   makes a distribution certificate + App Store profile, prints shell variables
   asc-sign.py cleanup <cert_id> <profile_id>   revokes/deletes them again after the upload
+  asc-sign.py testers <build_number>   waits for Apple to finish processing the upload, then adds it to every
+                                       internal TestFlight group (so testers get it without anyone clicking)
 
 Apps already uploaded keep working after the certificate is revoked: Apple re-signs App Store and TestFlight
 builds itself. Revoking keeps the account under Apple's limit of distribution certificates.
@@ -78,6 +80,38 @@ def setup(work):
     print(f'CERT_ID={cert["id"]}\nPROFILE_ID={prof["id"]}\nPROFILE_NAME="{name}"\nKEY_FILE={key}\nCER_FILE={cer}')
 
 
+def testers(number):
+    bundle = os.environ['BUNDLE_ID']
+    apps = [a for a in call('GET', f'/apps?filter[bundleId]={bundle}')['data'] if a['attributes']['bundleId'] == bundle]
+    if not apps:
+        raise SystemExit(f'No app with bundle ID {bundle} in App Store Connect yet.')
+    app = apps[0]['id']
+    build = None
+    for _ in range(50):  # up to 25 minutes
+        found = call('GET', f'/builds?filter[app]={app}&filter[version]={number}&limit=5')['data']
+        if found:
+            build = found[0]
+            state = build['attributes'].get('processingState')
+            print('Build', number, 'is', state, flush=True)
+            if state == 'VALID':
+                break
+            if state in ('FAILED', 'INVALID'):
+                raise SystemExit(f'Apple rejected build {number} while processing it ({state}). Check the email from App Store Connect.')
+        else:
+            print('Waiting for Apple to list build', number, flush=True)
+        time.sleep(30)
+    else:
+        print('Apple is still processing the build; it will show in TestFlight when done.')
+        return
+    groups = call('GET', f'/apps/{app}/betaGroups?limit=50')['data']
+    internal = [g for g in groups if g['attributes'].get('isInternalGroup')]
+    for g in internal:
+        call('POST', f"/betaGroups/{g['id']}/relationships/builds", {'data': [{'type': 'builds', 'id': build['id']}]}, ok=(200, 201, 204, 409, 422))
+        print('Added to TestFlight group:', g['attributes'].get('name'), flush=True)
+    if not internal:
+        print('No internal TestFlight group yet. Make one in App Store Connect > TestFlight > Internal Testing.')
+
+
 def cleanup(cert_id, profile_id):
     if profile_id:
         call('DELETE', f'/profiles/{profile_id}', ok=(204, 404))
@@ -88,5 +122,7 @@ def cleanup(cert_id, profile_id):
 if __name__ == '__main__':
     if sys.argv[1] == 'setup':
         setup(sys.argv[2])
+    elif sys.argv[1] == 'testers':
+        testers(sys.argv[2])
     else:
         cleanup(*(sys.argv[2:4] + ['', ''])[:2])

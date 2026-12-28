@@ -245,6 +245,8 @@ body.sp-open{overflow:hidden}
 /* Photos and videos in the feed show at their own shape, never cropped (very tall ones stop at 80% of the screen). */
 .post .media.natural{aspect-ratio:auto}
 .post .media.natural img,.post .media.natural video,.post .media.natural .vid-wrap{position:static;display:block;width:100%;height:auto;max-height:80vh;object-fit:contain}
+.post .media.natural.sized{aspect-ratio:var(--ar);max-height:80vh}
+.post .media.natural.sized img,.post .media.natural.sized video,.post .media.natural.sized .vid-wrap{width:100%;height:100%;max-height:none}
 .reel-who{display:flex;gap:10px;align-items:center;color:#fff;text-align:left}
 .post .stats{display:flex;gap:12px;flex-wrap:wrap;padding:12px 16px 0;font:600 12px var(--mono);color:var(--muted)}
 .post .acts{display:flex;justify-content:space-evenly;padding:6px 4px}
@@ -635,6 +637,20 @@ body{background:radial-gradient(1200px 500px at 50% -120px,#d6ecfa,transparent 7
 .bk-team.won{background:color-mix(in srgb,var(--brand) 12%,var(--surface));color:var(--brand)}
 .bk-team.lost{color:var(--muted);text-decoration:line-through}
 .bk-team.mine span::after{content:" \00B7  you";font-weight:500;color:var(--muted)}
+.sch-row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:9px 0;border-top:1px solid var(--line);font-size:14px}
+.sched .label+.sch-row{border-top:0}
+.sch-row.mine .sch-teams{font-weight:700}
+.sch-teams{display:flex;align-items:baseline;gap:6px;min-width:0;flex-wrap:wrap}
+.sch-teams small{color:var(--muted);font-size:12px}
+.sch-teams .won{color:var(--brand)}
+.sch-teams .lost{color:var(--muted)}
+.sch-res{flex-shrink:0;font-size:13px;text-align:right}
+.bk-score{font-style:normal;font-weight:800;margin-left:auto;font-variant-numeric:tabular-nums}
+.bk-team.lost .bk-score{text-decoration:none}
+.bk-enter{display:block;width:100%;padding:8px 10px;border-top:1px solid var(--line);font-size:13px;font-weight:700;color:var(--brand);text-align:center}
+.bks-row{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:12px}
+.bks-row label{font-weight:700;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.bks-row input{width:90px;text-align:center;font-size:20px;font-weight:800}
 .bk-team.bye{color:var(--muted);font-weight:500;font-style:italic}
 .bk-pick{font-size:12px;font-weight:700;padding:4px 9px;border-radius:999px;border:1.5px solid var(--line);white-space:nowrap;flex-shrink:0}
 .bk-team.won .bk-pick{border-color:var(--brand);background:var(--brand);color:#fff}
@@ -872,9 +888,9 @@ textarea{resize:vertical;min-height:84px;line-height:1.45}
 .req-box{margin-top:14px}.req-box summary{cursor:pointer;font-weight:700;font-size:14px;padding:8px 2px;color:var(--brand)}
 .req-box .chat-list{margin-top:6px}
 /* A chat as its own page */
-body.in-chat .topbar,body.in-chat .tabbar{display:none}
+body.in-chat .topbar:not(.swipe-layer *),body.in-chat .tabbar:not(.swipe-layer *){display:none}
 body.in-chat .app{padding-bottom:0}
-body.in-chat .wrap{padding:0;max-width:none}
+body.in-chat .wrap:not(.swipe-layer *){padding:0;max-width:none}
 .chat-page{position:fixed;inset:0;z-index:15;display:flex;flex-direction:column;background:var(--surface);padding-top:env(safe-area-inset-top,0px)}
 .chat-head{display:flex;align-items:center;gap:10px;padding:8px 12px;border-bottom:1px solid var(--line);max-width:760px;width:100%;margin:0 auto}
 .chat-who{flex:1;min-width:0;text-align:left}

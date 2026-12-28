@@ -238,11 +238,14 @@ service cloud.firestore {
         && data().organizerUid == me() && str(data().organizerName, 1, 40)
         && data().teamIds == [] && data().teamNames == {} && data().staff == [me()];
       allow update: if signedIn() && organizer()
-        && changedOnly(['name', 'description', 'start', 'end', 'teamIds', 'teamNames', 'staff', 'lastChange', 'entryFee', 'prize', 'maxTeams', 'paid', 'bracket', 'prizePaid'])
+        && changedOnly(['name', 'description', 'start', 'end', 'teamIds', 'teamNames', 'staff', 'lastChange', 'entryFee', 'prize', 'maxTeams', 'paid', 'bracket', 'prizePaid', 'bracketAt', 'schedule'])
         && feesOk()
         // Organizer's checklist of teams that paid, the bracket (one entry per game), and whether the prize was handed over.
         && data().get('paid', {}) is map && data().get('paid', {}).size() <= 64
         && (data().get('bracket', null) == null || (data().bracket is list && data().bracket.size() <= 64))
+        // When the bracket was made (its results come from games played after this), and a season's schedule (one entry per matchup).
+        && (data().get('bracketAt', null) == null || data().bracketAt is timestamp)
+        && (data().get('schedule', null) == null || (data().schedule is list && data().schedule.size() <= 240))
         && data().get('prizePaid', false) is bool
         && str(data().name, 3, 60) && str(data().description, 0, 500) && data().end > data().start
         && data().teamIds.size() <= 64 && me() in data().staff

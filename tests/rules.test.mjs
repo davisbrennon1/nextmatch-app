@@ -209,6 +209,10 @@ await t('organizer saves the bracket', assertSucceeds(updateDoc(doc(A, 'leagues/
 await t('organizer marks the prize handed over', assertSucceeds(updateDoc(doc(A, 'leagues/T1'), { prizePaid: true })));
 await t('a player cannot mark their team paid', assertFails(updateDoc(doc(B, 'leagues/T1'), { paid: { t2: true } })));
 await t('a player cannot change the bracket', assertFails(updateDoc(doc(B, 'leagues/T1'), { bracket: [] })));
+await t('organizer saves when the bracket was made', assertSucceeds(updateDoc(doc(A, 'leagues/T1'), { bracketAt: serverTimestamp() })));
+await t('organizer saves a season schedule', assertSucceeds(updateDoc(doc(A, 'leagues/T1'), { schedule: [{ w: 1, a: 't1', b: 't2' }] })));
+await t('a schedule that is not a list is refused', assertFails(updateDoc(doc(A, 'leagues/T1'), { schedule: 'week 1' })));
+await t('a player cannot change the schedule', assertFails(updateDoc(doc(B, 'leagues/T1'), { schedule: [] })));
 await t('organizer cannot raise the fee past $1,000', assertFails(updateDoc(doc(A, 'leagues/T1'), { entryFee: 2000 })));
 
 console.log('— Results');

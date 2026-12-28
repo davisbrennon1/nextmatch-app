@@ -45,7 +45,7 @@ phone and stored in the database, so Firebase Storage isn't needed). The map use
 loaded when the Map opens; its CSS is inlined in `styles.css`. Street map pictures come from
 `MAP_TILES` in `public/config.js` (OpenStreetMap). On Apple devices (and Settings → Maps app = Apple) the street map is Apple Maps
 (a real MapKit JS map made by `makeMap()`/`appleMap()`, which answers the same few Leaflet calls; pins go through `addPin`/`clearPins`); its key is `public/apple-maps.js`, empty in git and filled in
-by `scripts/apple-maps-token.mjs` in both GitHub jobs from the `MAPKIT_KEY_ID`/`MAPKIT_KEY` secrets (OpenStreetMap until then). the preview sets it to `null` because artifacts
+by `scripts/apple-maps-token.mjs` in both GitHub jobs from the `MAPKIT_KEY_ID`/`MAPKIT_KEY` secrets (OpenStreetMap until then). If MapKit fails inside the iPhone app, the Map shows the reason under the key (`MAPKIT_WHY`). the preview sets it to `null` because artifacts
 can't load outside images, so pins show on a plain grid there. Places or pictures reported by 3
 people are hidden by the server (`onReport`). Unconfirmed OpenStreetMap parks/courts (gray pins, "Not confirmed yet") are
 off at the owner's request: `SHOW_UNCONFIRMED = false` in app.js (the Add a court or field button and link stay).
@@ -156,7 +156,15 @@ in `inviteCodes/{code}`; a sign-up with a code counts for the inviter only once 
   it); on every other main page the right-edge swipe opens Messages.
 - Sheets lock the page behind them (`lockPage`/`unlockPage`) and follow the keyboard (`--vvh`/`--vvt`), so iPhone
   keyboards don't scroll the feed.
-- Weather on upcoming games comes from Open-Meteo (`WEATHER` in config.js; the preview uses sample weather).
+- Weather on upcoming games comes from Open-Meteo (`WEATHER` in config.js; the preview uses sample weather), kept on the phone (`nm_wx`).
+- Opening: `enterApp` keeps the opening screen (and the iPhone launch screen: SplashScreen `launchAutoHide: false`, hidden by
+  `appReady()`) up until Today's data is in (`waitForToday`, at most 3 s), so Today appears finished. index.html hides the launch screen after 8 s regardless.
+- Feed pictures: `preloadPosts` loads post media as soon as posts arrive; each picture's shape is kept in `nm_ar` (`MEDIA_AR`/`mediaSize`)
+  so its space is reserved (`.media.sized`). Swiping back from a chat draws Messages fresh with its bars (`snap.bars` in `swipeLayer`).
+- Brackets (tournaments, season playoffs): fill in from confirmed league games between the two teams played since `bracketAt`
+  (`bracketAuto`/`meetings`); the organizer can also type a score (`bracketScore`, saved as `sa`/`sb` + `w` on the bracket entry) or tap Won?.
+  Seasons: organizer makes a round-robin `schedule` ({w, a, b}; `makeSchedule`, captains tap Set up) and starts playoffs from the standings (`playoffSheet`).
+  Bracket scores typed by the organizer move teams on but don't give player points (those come from confirmed games).
 - Rematch button on finished games; share button on every game (link `/#game/{id}`).
 
 ## iPhone app (App Store)
@@ -164,7 +172,7 @@ in `inviteCodes/{code}`; a sign-up with a code counts for the inviter only once 
 `mobile/` packages `public/` as an iPhone app with Capacitor 9 (Swift Package Manager, Node 24 for the CLI:
 `cd mobile && npx -p node@24 cap sync ios`). Bundle ID `com.nextmatch.sports`, iPhone only, portrait.
 `.github/workflows/ios.yml` builds it on a cloud Mac: a test build on every push that touches `mobile/` or `public/`,
-and a signed TestFlight upload on **Run workflow** (secrets listed in the file; owner steps in `mobile/APP-STORE.md`). Signing: `mobile/scripts/asc-sign.py` makes a distribution certificate + App Store profile through the App Store Connect API each run and removes them after upload (Xcode automatic signing needs a registered device, so it is not used).
+and a signed TestFlight upload on **Run workflow** (secrets listed in the file; owner steps in `mobile/APP-STORE.md`). After upload, `asc-sign.py testers` waits for Apple's processing and adds the build to every internal TestFlight group. Signing: `mobile/scripts/asc-sign.py` makes a distribution certificate + App Store profile through the App Store Connect API each run and removes them after upload (Xcode automatic signing needs a registered device, so it is not used).
 In app.js, `NATIVE` is true inside the app: location/vibration go through native plugins (`cap()`), Google/Apple
 sign-in use the native sheets + `signInWithCredential`, push uses `FirebaseMessaging` tokens saved in
 `users/{uid}/tokens` like web tokens (server `pushTo` adds `data.link` for taps), shared links use `SITE` (the live
@@ -176,7 +184,7 @@ App Store screenshots (1320×2868) are in `marketing/app-store/`.
 ## Checks before saving to GitHub
 
 - `node --check public/app.js`
-- `npm test` runs 332 security-rule checks and 92 server-code checks (needs Java and
+- `npm test` runs 336 security-rule checks and 92 server-code checks (needs Java and
   `npm install` in the root and in `functions/`). GitHub Actions runs the same on every push.
 - Pushing to `main` publishes the live site once the owner has finished the README's
   "Automatic publishing" setup. Server code is published by hand: `firebase deploy --only functions`.

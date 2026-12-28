@@ -470,7 +470,22 @@ const AUTH_ERRORS = {
   'auth/network-request-failed': 'No connection. Check your internet and try again.'
 };
 const authMsg = e => AUTH_ERRORS[e?.code] || 'Something went wrong. Please try again.';
-function showGate(html) { $('#app').hidden = true; $('#tabbar').hidden = true; $('#gate').hidden = false; $('#gatebody').innerHTML = html }
+// Opening the app: the opening screen (and on iPhone the app's launch screen) stays up until Today has everything
+// it shows (your games, rankings, weather), at most 3 seconds, so the page appears finished instead of shifting into place.
+let READY = false;
+function appReady() { if (READY) return; READY = true; if (NATIVE) cap('SplashScreen', 'hide', { fadeOutDuration: 200 }).catch(() => { }) }
+if (NATIVE) setTimeout(appReady, 6000);
+function waitForToday(done) {
+  const t0 = Date.now();
+  const check = () => {
+    const have = S.loaded.myGames && S.loaded.games && S.loaded.players && S.worldBest !== undefined && Object.values(WX).every(c => !c.loading);
+    if (have || Date.now() - t0 > 3000) { done(); return }
+    try { today() } catch { } // asks for the weather of your next game
+    setTimeout(check, 60);
+  };
+  check();
+}
+function showGate(html) { appReady(); $('#app').hidden = true; $('#tabbar').hidden = true; $('#gate').hidden = false; $('#gatebody').innerHTML = html }
 function renderGate(msg = '', ok = false) {
   const m = gateMode; if (m === 'welcome') return welcomeScreen();
   const title = m === 'signup' ? 'Create your <span>account.</span>' : m === 'reset' ? 'Reset your <span>password.</span>' : 'Welcome <span>back.</span>';
@@ -743,21 +758,22 @@ function youreIn(user) {
 onAuthStateChanged(auth, async user => {
   window.__nmStarted = true; document.querySelector('body > .setup-box')?.remove();
   unsubAll();
-  if (!user) { if (S.uid) gateMode = 'signin'; S.uid = null; S.me = null; S.tab = 'today'; $('#overlay').innerHTML = ''; renderGate(); return }
+  if (!user) { appReady(); if (S.uid) gateMode = 'signin'; S.uid = null; S.me = null; S.tab = 'today'; $('#overlay').innerHTML = ''; renderGate(); return }
   S.uid = user.uid;
   try {
     const snap = await getDoc(doc(db, 'users', user.uid));
-    if (!snap.exists()) renderSetup(user); else enterApp(user, snap.data());
+    if (!snap.exists()) { appReady(); renderSetup(user) } else enterApp(user, snap.data());
   } catch (err) { console.error(err); showGate(`<div class="wordmark">NextMatch<small>Sports &amp; Fitness</small></div><h1>Can’t <span>connect.</span></h1><p>Check your internet connection, then refresh the page.</p>`) }
 });
 
 function enterApp(user, data) {
   S.me = data ? { id: user.uid, ...data } : S.me;
-  $('#gate').hidden = true; $('#app').hidden = false; $('#tabbar').hidden = false;
+  const reveal = () => { $('#gate').hidden = true; $('#app').hidden = false; $('#tabbar').hidden = false; render(); appReady() };
+  if (READY || S.tab !== 'today' || location.hash.length > 1) reveal(); else waitForToday(reveal);
   subs.push(onSnapshot(doc(db, 'users', S.uid), d => { if (d.exists()) { const cityChanged = S.me?.city !== d.data().city; S.me = { id: S.uid, ...d.data() }; if (cityChanged || !citySubs.length) subscribeCity(); renderSoon(); pgWatch() } }, fail('your profile')));
   pgSubscribe();
   subs.push(onSnapshot(doc(db, 'config', 'app'), d => { const on = !!d.data()?.paywall, adm = (d.data()?.admins || []).map(x => String(x).toLowerCase()), isAdm = adm.includes(S.uid.toLowerCase()) || adm.includes((auth.currentUser?.email || '').toLowerCase()); if (on !== S.paywall || isAdm !== !!S.admin) { S.paywall = on; S.admin = isAdm; renderSoon() } }, () => { }));
-  subs.push(onSnapshot(query(collection(db, 'posts'), orderBy('createdAt', 'desc'), limit(120)), q => { S.posts = q.docs.map(d => ({ id: d.id, ...d.data() })); S.loaded.posts = true; ensureUsers(S.posts.map(p => p.uid)); renderSoon() }, fail('posts')));
+  subs.push(onSnapshot(query(collection(db, 'posts'), orderBy('createdAt', 'desc'), limit(120)), q => { S.posts = q.docs.map(d => ({ id: d.id, ...d.data() })); S.loaded.posts = true; preloadPosts(S.posts); ensureUsers(S.posts.map(p => p.uid)); renderSoon() }, fail('posts')));
   subs.push(onSnapshot(collection(db, 'users', S.uid, 'following'), q => {
     S.following = new Set(q.docs.map(d => d.id));
     // Older adds were saved without who they were to; fill that in so the other player sees the request.
@@ -771,10 +787,10 @@ function enterApp(user, data) {
   // Chats you started with a team.
   subs.push(onSnapshot(query(collection(db, 'teamInbox'), where('uid', '==', S.uid), limit(50)), q => { S.tinbox = q.docs.map(d => ({ id: d.id, ...d.data() })); renderSoon() }, fail('team chats')));
   startPresence();
-  subs.push(onSnapshot(query(collection(db, 'games'), where('players', 'array-contains', S.uid), orderBy('when', 'desc'), limit(40)), q => { S.myGames = q.docs.map(d => ({ id: d.id, ...d.data() })); S.myGames.forEach(g => ensureUsers([...g.home, ...g.away])); renderSoon() }, fail('your games')));
+  subs.push(onSnapshot(query(collection(db, 'games'), where('players', 'array-contains', S.uid), orderBy('when', 'desc'), limit(40)), q => { S.myGames = q.docs.map(d => ({ id: d.id, ...d.data() })); S.loaded.myGames = true; S.myGames.forEach(g => ensureUsers([...g.home, ...g.away])); renderSoon() }, fail('your games')));
   // Games where another player challenged you by name.
   // The #1 player on all of NextMatch (most player points) gets the "Best in the World" title.
-  subs.push(onSnapshot(query(collection(db, 'users'), orderBy('rp', 'desc'), limit(1)), q => { const d = q.docs[0]; const id = d && (d.data().rp || 0) > 0 ? d.id : ''; if (id !== S.worldBest) { S.worldBest = id; renderSoon() } }, () => { }));
+  subs.push(onSnapshot(query(collection(db, 'users'), orderBy('rp', 'desc'), limit(1)), q => { const d = q.docs[0]; const id = d && (d.data().rp || 0) > 0 ? d.id : ''; if (id !== S.worldBest) { S.worldBest = id; renderSoon() } }, () => { S.worldBest = S.worldBest ?? '' }));
   subs.push(onSnapshot(query(collection(db, 'games'), where('challengedUid', '==', S.uid), limit(20)), q => { S.challenges = q.docs.map(d => ({ id: d.id, ...d.data() })); ensureUsers(S.challenges.map(g => g.hostUid)); renderSoon() }, fail('challenges')));
   subs.push(onSnapshot(query(collection(db, 'teams'), where('members', 'array-contains', S.uid), limit(20)), q => { S.myTeams = q.docs.map(d => ({ id: d.id, ...d.data() })); S.myTeams.forEach(t => S.teamCache[t.id] = t); renderSoon() }, fail('your teams')));
   subs.push(onSnapshot(query(collection(db, 'users', S.uid, 'notifications'), orderBy('at', 'desc'), limit(50)), q => { S.notifs = q.docs.map(d => ({ id: d.id, ...d.data() })); renderSoon(); if ($('#notifsheet')) openNotifs(false) }, fail('notifications')));
@@ -1456,21 +1472,22 @@ async function cityCenter() { const list = await loadCities().catch(() => []); c
 // answer the same few calls (setView, getCenter, getBounds, getZoom, panTo, on moveend/click), and pins go
 // through addPin/clearPins, so the rest of the map code doesn't care which one it got.
 const appleMapOn = () => !!MAP_TILES?.url && !MAPKIT_BAD && (mapsApp() === 'auto' ? appleDevice() : mapsApp() === 'apple');
-let MAPKIT = null, MAPKIT_BAD = false;
+let MAPKIT = null, MAPKIT_BAD = false, MAPKIT_WHY = '';
 function loadMapKit() {
   return MAPKIT ??= (async () => {
     const { APPLE_MAPS_TOKEN: t } = await import('./apple-maps.js').catch(() => ({}));
     if (!t) throw new Error('no Apple Maps key');
-    if (!window.mapkit) await new Promise((ok, bad) => { const s = document.createElement('script'); s.src = 'https://cdn.apple-mapkit.com/mk/5.x.x/mapkit.js'; s.crossOrigin = 'anonymous'; s.onload = ok; s.onerror = bad; document.head.appendChild(s) });
+    // No crossOrigin here: inside the iPhone app the page isn't a website, and asking for it can make the load fail.
+    if (!window.mapkit) await new Promise((ok, bad) => { const s = document.createElement('script'); s.src = 'https://cdn.apple-mapkit.com/mk/5.x.x/mapkit.js'; s.onload = ok; s.onerror = () => bad(new Error('Apple’s map code didn’t download')); document.head.appendChild(s) });
     const mk = window.mapkit;
     mk.init({ authorizationCallback: done => done(t), language: 'en' });
     // A bad or expired key: switch every map back to the street map.
-    mk.addEventListener('error', e => { if (/Unauthorized|Too Many|Malformed/i.test(e?.status || '') && !MAPKIT_BAD) { MAPKIT_BAD = true; if (MAP.map?._am) { MAP.el = MAP.map = null; render() } } });
+    mk.addEventListener('error', e => { if (/Unauthorized|Too Many|Malformed/i.test(e?.status || '') && !MAPKIT_BAD) { MAPKIT_BAD = true; MAPKIT_WHY = 'Apple said: ' + e.status; if (NATIVE) renderSoon(); if (MAP.map?._am) { MAP.el = MAP.map = null; render() } } });
     return mk;
   })().catch(e => { MAPKIT = null; throw e });
 }
 async function makeMap(el, center, zoom, opts = {}) {
-  if (appleMapOn()) { try { return appleMap(await loadMapKit(), el, center, zoom) } catch (e) { console.warn('Apple Maps', e) } }
+  if (appleMapOn()) { try { return appleMap(await loadMapKit(), el, center, zoom) } catch (e) { console.warn('Apple Maps', e); MAPKIT_WHY = e?.message || String(e); if (NATIVE) renderSoon() } }
   const L = await loadLeaflet();
   const m = L.map(el, { zoomControl: opts.zoomControl !== false, attributionControl: !!MAP_TILES?.url }).setView(center, zoom);
   if (MAP_TILES?.url) L.tileLayer(MAP_TILES.url, { maxZoom: 19, attribution: MAP_TILES.attribution || '' }).addTo(m);
@@ -1547,7 +1564,7 @@ function mapPage() {
   return `<div class="map-top"><div><h1>Map</h1><p class="muted" style="margin-top:4px">Courts and fields in ${esc(myCity())}</p></div><button class="btn btn-primary btn-sm" onclick="addPlace()">＋ Add a court or field</button></div>
   <div class="chips" style="margin:14px 0 12px">${chip('all', 'All')}${chip('hoops', 'Basketball')}${chip('flag', 'Flag football')}${chip('free', 'Free')}${chip('public', 'Public')}</div>
   <div id="mapmount" class="map-mount" data-keep><div class="loading">Loading map…</div></div>
-  <p class="muted map-note map-key">${SHOW_UNCONFIRMED ? '<span class="pin-k pin-c">🏀</span> Confirmed by a player <span class="pin-k pin-u">◉</span> Not confirmed yet · Move around the map to see parks and courts anywhere in the U.S.' : '<span class="pin-k pin-c">🏀</span> Courts and fields added by players · Know one that’s missing? <button class="link" onclick="addPlace()">Add it to the map</button>'}</p>
+  <p class="muted map-note map-key">${SHOW_UNCONFIRMED ? '<span class="pin-k pin-c">🏀</span> Confirmed by a player <span class="pin-k pin-u">◉</span> Not confirmed yet · Move around the map to see parks and courts anywhere in the U.S.' : '<span class="pin-k pin-c">🏀</span> Courts and fields added by players · Know one that’s missing? <button class="link" onclick="addPlace()">Add it to the map</button>'}</p>${NATIVE && MAPKIT_WHY ? `<p class="muted map-note" style="font-size:12px">Apple Maps didn’t load (${esc(MAPKIT_WHY)}), so this is the street map.</p>` : ''}
   ${MAP_TILES?.url ? '' : '<p class="muted map-note">Preview: the street map appears in the live app. Pins are in their real spots.</p>'}
   <div class="sec"><h2>Added by players</h2><span class="label">${mine.length}</span></div>${mine.length ? `<div class="place-list">${mine.map(card).join('')}</div>` : '<div class="empty">No courts or fields added here yet. Be the first: tap “Add a court or field”.</div>'}
   ${list.length > mine.length ? `<div class="sec"><h2>Not confirmed yet</h2><span class="label">${list.length - mine.length}</span></div><p class="muted" style="font-size:13px;margin:-4px 0 10px">Gray on the map. Been to one? Tap it to confirm it.</p><div class="place-list">${list.filter(p => p.osm).slice(0, 12).map(card).join('')}</div>` : ''}`;
@@ -1967,8 +1984,8 @@ function playTournaments() {
 }
 // Bracket: a flat list of games {r: round, i: game number, a, b: team ids (first round only), w: winner}.
 function bracketSize(n) { let p = 2; while (p < n) p *= 2; return p }
-function makeBracket(l) {
-  const teams = [...(l.teamIds || [])].sort((x, y) => (S.teamCache[y]?.rp || 0) - (S.teamCache[x]?.rp || 0)), P = bracketSize(teams.length);
+function makeBracket(l, seeds = null) {
+  const teams = seeds || [...(l.teamIds || [])].sort((x, y) => (S.teamCache[y]?.rp || 0) - (S.teamCache[x]?.rp || 0)), P = bracketSize(teams.length);
   // Standard seeding so the best teams meet last: 1 v P, then the next pairs fill in from both ends.
   let order = [1]; while (order.length < P) { const n = order.length * 2 + 1; order = order.flatMap(s => [s, n - s]) }
   const games = [];
@@ -1976,36 +1993,78 @@ function makeBracket(l) {
   for (let r = 1, n = P / 4; n >= 1; r++, n /= 2) for (let i = 0; i < n; i++) games.push({ r, i, a: '', b: '', w: '' });
   return games;
 }
-// Works out who plays in every game from the first round and the winners picked so far.
-function bracketView(list) {
+// Confirmed games between two teams of a league, newest last (optionally only those played from `from` up to `to`).
+function meetings(l, a, b, from = 0, to = Infinity) {
+  return (S.leagueGames[l.id] || []).filter(g => ((g.homeTeamId === a && g.awayTeamId === b) || (g.homeTeamId === b && g.awayTeamId === a)) && toDate(g.when) >= from && toDate(g.when) < to);
+}
+const teamWon = g => g?.status === 'final' && g.final?.winner ? g[g.final.winner + 'TeamId'] : '';
+// When the bracket was made; only games from then on count toward it (6 hours early, for games set up just before).
+const bracketFrom = l => l.bracketAt ? toDate(l.bracketAt).getTime() - 6 * 36e5 : l.type === 'season' ? Infinity : toDate(l.start).getTime() - 864e5;
+// The bracket fills itself in from confirmed scores: the winner of the latest final game between the two teams moves on.
+const bracketAuto = l => (a, b) => { const f = bracketFrom(l); return f === Infinity ? '' : teamWon(meetings(l, a, b, f).filter(g => g.status === 'final').pop()) };
+// Works out who plays in every game from the first round, the winners picked so far, and confirmed scores.
+function bracketView(list, auto = null) {
   const rounds = []; list.forEach(g => (rounds[g.r] ??= [])[g.i] = { ...g });
   rounds.forEach((games, r) => games.forEach((g, i) => {
     if (r > 0) { const p = rounds[r - 1]; g.a = p[2 * i]?.win || ''; g.b = p[2 * i + 1]?.win || '' }
     g.bye = r === 0 && (!g.a || !g.b) && (g.a || g.b);
-    g.win = g.bye ? (g.a || g.b) : (g.w && (g.w === g.a || g.w === g.b) ? g.w : '');
+    const picked = g.w && (g.w === g.a || g.w === g.b) ? g.w : '', fromScore = !g.bye && !picked && g.a && g.b && auto ? auto(g.a, g.b) : '';
+    g.win = g.bye ? (g.a || g.b) : (picked || (fromScore === g.a || fromScore === g.b ? fromScore : '')); g.auto = !!fromScore && !picked;
   }));
   return rounds;
 }
 const roundName = (r, total) => r === total - 1 ? 'Final' : r === total - 2 ? 'Semifinals' : r === total - 3 ? 'Quarterfinals' : `Round ${r + 1}`;
 function bracketHTML(l, org) {
   if (!l.bracket?.length) return `<section class="card"><p class="muted" style="font-size:14px">${org ? ((l.teamIds || []).length >= 2 ? 'When all the teams are in, make the bracket. Teams with more player points are seeded higher.' : 'You need at least 2 teams to make a bracket.') : 'The bracket shows up here once the organizer makes it.'}</p>${org && (l.teamIds || []).length >= 2 ? `<button class="btn btn-primary btn-sm" style="margin-top:12px" onclick="setBracket('${l.id}')">Make the bracket</button>` : ''}</section>`;
-  const rounds = bracketView(l.bracket), champ = rounds[rounds.length - 1]?.[0]?.win, name = t => t ? esc(l.teamNames?.[t] || 'Team') : '<span class="muted">TBD</span>';
-  const side = (g, t, r) => `<div class="bk-team ${g.win && g.win === t ? 'won' : g.win && t ? 'lost' : ''} ${myTeamIds().has(t) ? 'mine' : ''}"><span>${name(t)}</span>${org && t && g.a && g.b && !g.bye ? `<button class="bk-pick" aria-label="${esc(l.teamNames?.[t] || 'Team')} won" onclick="pickWinner('${l.id}',${r},${g.i},'${t}')">${g.win === t ? '✓ Won' : 'Won?'}</button>` : g.win === t ? '<b>✓</b>' : ''}</div>`;
-  return `<div class="bracket">${rounds.map((games, r) => `<div class="bk-round"><div class="label">${roundName(r, rounds.length)}</div>${games.map(g => `<div class="bk-game">${g.bye ? `${side(g, g.a || g.b, r)}<div class="bk-team bye">Bye</div>` : side(g, g.a, r) + side(g, g.b, r)}</div>`).join('')}</div>`).join('')}
+  const rounds = bracketView(l.bracket, bracketAuto(l)), champ = rounds[rounds.length - 1]?.[0]?.win, name = t => t ? esc(l.teamNames?.[t] || 'Team') : '<span class="muted">TBD</span>';
+  // Score shown next to each team: typed in by the organizer, or from the confirmed game.
+  const scoreOf = (g, t) => {
+    if (g.bye || !t || !g.win) return '';
+    if (!g.auto && Number.isInteger(g.sa) && Number.isInteger(g.sb)) return t === g.a ? g.sa : g.sb;
+    const m = g.auto && meetings(l, g.a, g.b, bracketFrom(l)).filter(x => x.status === 'final').pop(); return m?.final ? m.final[m.homeTeamId === t ? 'home' : 'away'] : '';
+  };
+  const side = (g, t, r) => `<div class="bk-team ${g.win && g.win === t ? 'won' : g.win && t ? 'lost' : ''} ${myTeamIds().has(t) ? 'mine' : ''}"><span>${name(t)}</span>${scoreOf(g, t) !== '' ? `<em class="bk-score">${scoreOf(g, t)}</em>` : ''}${org && t && g.a && g.b && !g.bye ? `<button class="bk-pick" aria-label="${esc(l.teamNames?.[t] || 'Team')} won" onclick="pickWinner('${l.id}',${r},${g.i},'${t}')">${g.win === t ? '✓ Won' : 'Won?'}</button>` : t && g.win === t ? '<b>✓</b>' : ''}</div>`;
+  return `<div class="bracket">${rounds.map((games, r) => `<div class="bk-round"><div class="label">${roundName(r, rounds.length)}</div>${games.map(g => `<div class="bk-game">${g.bye ? `${side(g, g.a || g.b, r)}<div class="bk-team bye">Bye</div>` : side(g, g.a, r) + side(g, g.b, r)}${org && g.a && g.b && !g.bye ? `<button class="bk-enter" onclick="bracketScore('${l.id}',${r},${g.i})">${scoreOf(g, g.a) !== '' ? '✎ Edit score' : '＋ Enter score'}</button>` : ''}</div>`).join('')}</div>`).join('')}
   <div class="bk-round"><div class="label">Champion</div><div class="bk-champ ${champ ? 'on' : ''}">🏆<b>${champ ? esc(l.teamNames?.[champ] || 'Team') : 'To be decided'}</b>${l.prize ? `<small>Prize: ${esc(l.prize)}</small>` : ''}${champ && l.prize ? (org ? `<button class="btn btn-sm ${l.prizePaid ? 'btn-ghost' : 'btn-primary'}" onclick="togglePrizePaid('${l.id}')">${l.prizePaid ? '✓ Prize handed over' : 'Mark prize handed over'}</button>` : `<small>${l.prizePaid ? '✓ Prize handed over' : 'Prize not handed over yet'}</small>`) : ''}</div></div></div>
-  ${org ? `<button class="link" style="margin-top:8px" onclick="setBracket('${l.id}')">↺ Redo the bracket</button>` : ''}`;
+  <p class="muted" style="font-size:12px;margin-top:8px">Winners move on by themselves once a game’s score is confirmed.${org ? ' You can also tap Enter score under a game (the team with more points wins), or tap Won? to just pick the winner.' : ''}</p>
+  ${org ? `<button class="link" style="margin-top:8px" onclick="${l.type === 'season' ? `playoffSheet('${l.id}')` : `setBracket('${l.id}')`}">↺ Redo the ${l.type === 'season' ? 'playoffs' : 'bracket'}</button>` : ''}`;
 }
 async function setBracket(id) {
   const l = S.leagueCache[id]; if (!l) return;
   if (l.bracket?.length && !confirmTwice('bracket-' + id, 'Tap “Redo the bracket” again to start over. Winners picked so far are cleared.')) return;
-  try { await updateDoc(doc(db, 'leagues', id), { bracket: makeBracket(l), prizePaid: false }); toast('Bracket made.') } catch (e) { console.error(e); toast('Couldn’t make the bracket.') }
+  try { await updateDoc(doc(db, 'leagues', id), { bracket: makeBracket(l), bracketAt: serverTimestamp(), prizePaid: false }); toast('Bracket made.') } catch (e) { console.error(e); toast('Couldn’t make the bracket.') }
 }
 async function pickWinner(id, r, i, team) {
   const l = S.leagueCache[id]; if (!l?.bracket) return;
-  const list = l.bracket.map(g => g.r === r && g.i === i ? { ...g, w: g.w === team ? '' : team } : g);
+  const list = l.bracket.map(g => { if (g.r !== r || g.i !== i) return g; const { sa, sb, ...rest } = g; return { ...rest, w: g.w === team ? '' : team } });
   // Clear later picks that no longer make sense after a change.
-  const fixed = bracketView(list); const clean = list.map(g => ({ ...g, w: fixed[g.r][g.i].win && !fixed[g.r][g.i].bye ? fixed[g.r][g.i].win : '' }));
+  const fixed = bracketView(list, bracketAuto(l)); const clean = list.map(g => { const keep = g.w && !fixed[g.r][g.i].bye && fixed[g.r][g.i].win === g.w; if (keep) return g; const { sa, sb, ...rest } = g; return { ...rest, w: '' } });
   try { await updateDoc(doc(db, 'leagues', id), { bracket: clean, prizePaid: false }) } catch (e) { console.error(e); toast('Couldn’t save. Try again.') }
+}
+// The organizer types in a bracket game's score; the team with more points wins and moves on.
+function bracketScore(id, r, i) {
+  const l = S.leagueCache[id]; if (!l?.bracket) return;
+  const g = bracketView(l.bracket, bracketAuto(l))[r]?.[i]; if (!g?.a || !g?.b) return;
+  const raw = l.bracket.find(x => x.r === r && x.i === i) || {}, nm = t => esc(l.teamNames?.[t] || 'Team');
+  const has = Number.isInteger(raw.sa) && raw.w;
+  sheet(`<div class="label">${roundName(r, bracketView(l.bracket).length)}</div><h2 style="margin-top:6px">Enter the score</h2><p class="muted">The team with more points wins and moves on in the bracket.</p>
+  <form id="bks"><div class="bks-row"><label for="bksa">${nm(g.a)}</label><input id="bksa" type="number" inputmode="numeric" min="0" max="999" required value="${has ? raw.sa : ''}"></div>
+  <div class="bks-row"><label for="bksb">${nm(g.b)}</label><input id="bksb" type="number" inputmode="numeric" min="0" max="999" required value="${has ? raw.sb : ''}"></div>
+  <p class="auth-err" id="bkserr" hidden></p>
+  <div class="actions">${has ? `<button type="button" class="btn btn-ghost" id="bksclr">Clear score</button>` : `<button type="button" class="btn btn-ghost" onclick="closeSheet()">Cancel</button>`}<button class="btn btn-primary">Save</button></div></form>`);
+  const save = async (sa, sb) => {
+    const w = sa === null ? '' : sa > sb ? g.a : g.b;
+    const list = l.bracket.map(x => { if (x.r !== r || x.i !== i) return x; const { sa: _a, sb: _b, ...rest } = x; return sa === null ? { ...rest, w: '' } : { ...rest, w, sa, sb } });
+    const fixed = bracketView(list, bracketAuto(l)), clean = list.map(x => { if (!x.w || (!fixed[x.r][x.i].bye && fixed[x.r][x.i].win === x.w)) return x; const { sa: _a, sb: _b, ...rest } = x; return { ...rest, w: '' } });
+    try { await updateDoc(doc(db, 'leagues', id), { bracket: clean, prizePaid: false }); closeSheet(); toast(sa === null ? 'Score cleared.' : `${l.teamNames?.[w] || 'Team'} moves on.`) } catch (e) { console.error(e); toast('Couldn’t save. Try again.') }
+  };
+  $('#bksclr')?.addEventListener('click', () => save(null, null));
+  $('#bks').onsubmit = e => {
+    e.preventDefault(); const sa = +$('#bksa').value, sb = +$('#bksb').value, err = $('#bkserr');
+    if (!Number.isInteger(sa) || !Number.isInteger(sb) || sa < 0 || sb < 0 || sa > 999 || sb > 999) { err.hidden = false; err.textContent = 'Enter whole numbers.'; return }
+    if (sa === sb) { err.hidden = false; err.textContent = 'A bracket game needs a winner. The scores can’t be tied.'; return }
+    save(sa, sb);
+  };
 }
 async function togglePaid(id, team) {
   const l = S.leagueCache[id]; const paid = { ...(l.paid || {}) }; if (paid[team]) delete paid[team]; else paid[team] = true;
@@ -2243,9 +2302,64 @@ function openLeague(id) {
     renderSoon();
   }, fail('this season')));
 }
-function standingsHTML(l) {
-  const rows = (l.teamIds || []).map(t => ({ id: t, name: l.teamNames?.[t] || 'Team', w: 0, l: 0, t: 0, pf: 0, pa: 0, ...Object.fromEntries(Object.entries((S.leagueStand[l.id] || []).find(x => x.id === t) || {}).map(([k, v]) => [{ wins: 'w', losses: 'l', ties: 't' }[k] || k, v])) }))
+/* ---- Seasons: schedule and playoffs ---- */
+// Every team plays every other team once (round robin, one round a week). Odd team count: one team rests each week.
+function makeSchedule(teamIds) {
+  const t = [...teamIds]; if (t.length % 2) t.push(''); const n = t.length, out = [];
+  for (let r = 0; r < n - 1; r++) {
+    for (let i = 0; i < n / 2; i++) { const a = t[i], b = t[n - 1 - i]; if (a && b) out.push(r % 2 ? { w: r + 1, a: b, b: a } : { w: r + 1, a, b }) }
+    t.splice(1, 0, t.pop());
+  }
+  return out;
+}
+async function setSchedule(id) {
+  const l = S.leagueCache[id]; if (!l) return;
+  if ((l.teamIds || []).length < 2) return toast('You need at least 2 teams first.');
+  if (l.schedule?.length && !confirmTwice('sched-' + id, 'Tap “Redo the schedule” again to make a new one. Games already played still count.')) return;
+  try { await updateDoc(doc(db, 'leagues', id), { schedule: makeSchedule([...l.teamIds].sort(() => Math.random() - .5)) }); toast('Schedule made. Captains can set up each game.') } catch (e) { console.error(e); toast('Couldn’t make the schedule.') }
+}
+function scheduleHTML(l, org) {
+  const teams = l.teamIds || [], name = t => esc(l.teamNames?.[t] || 'Team');
+  if (!l.schedule?.length) return org ? `<div class="sec"><h2>Season schedule</h2></div><section class="card"><p class="muted" style="font-size:14px">${teams.length >= 2 ? 'Make the schedule in one tap: every team plays every other team once, one round a week. Captains then pick the day and place for each game.' : 'Once at least 2 teams are in, you can make the schedule here.'}</p>${teams.length >= 2 ? `<button class="btn btn-primary btn-sm" style="margin-top:12px" onclick="setSchedule('${l.id}')">Make the schedule</button>` : ''}</section>` : '';
+  const mine = myTeamIds(), to = l.bracketAt ? toDate(l.bracketAt).getTime() - 6 * 36e5 : Infinity, used = new Set();
+  const weeks = [...new Set(l.schedule.map(m => m.w))].sort((a, b) => a - b);
+  const row = m => {
+    // The first game between the two teams that isn't already matched to an earlier week.
+    const g = meetings(l, m.a, m.b, toDate(l.start).getTime() - 864e5, to).find(x => !used.has(x.id)); if (g) used.add(g.id);
+    const won = teamWon(g), score = g?.status === 'final' && g.final ? `${Math.max(g.final.home, g.final.away)}–${Math.min(g.final.home, g.final.away)}` : '';
+    const side = t => `<span class="${won === t ? 'won' : won ? 'lost' : ''}">${name(t)}</span>`;
+    const cap = (mine.has(m.a) || mine.has(m.b)) && S.teamCache[mine.has(m.a) ? m.a : m.b]?.captainUid === S.uid, other = mine.has(m.a) ? m.b : m.a;
+    const right = g?.status === 'final' ? `<b>${won ? name(won) + ' won ' + score : 'Draw ' + score}</b>` : g ? `<button class="link" onclick="openGame('${g.id}')">${esc(toDate(g.when).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }))}</button>` : cap ? `<button class="btn btn-primary btn-sm" onclick="postGame('','${other}','${l.id}')">Set up</button>` : '<span class="muted">Not set yet</span>';
+    return `<div class="sch-row ${mine.has(m.a) || mine.has(m.b) ? 'mine' : ''}"><div class="sch-teams">${side(m.a)}<small>vs</small>${side(m.b)}</div><div class="sch-res">${right}</div></div>`;
+  };
+  return `<div class="sec"><h2>Season schedule</h2></div><section class="card sched">${weeks.map(w => `<div class="label" style="margin:${w === weeks[0] ? 0 : 14}px 0 6px">Week ${w}</div>${l.schedule.filter(m => m.w === w).map(row).join('')}`).join('')}
+  ${org ? `<button class="link" style="margin-top:10px" onclick="setSchedule('${l.id}')">↺ Redo the schedule</button>` : ''}</section>`;
+}
+// Playoffs: a bracket of the top teams in the standings (1st plays last, and so on).
+function playoffSheet(id) {
+  const l = S.leagueCache[id]; if (!l) return; const n = (l.teamIds || []).length;
+  if (n < 2) return toast('You need at least 2 teams first.');
+  const sizes = [2, 4, 8, 16].filter(k => k <= n);
+  sheet(`<h2>Start the playoffs</h2><p class="muted">The top teams in the standings go into a bracket. 1st place plays the lowest seed. Winners move on as scores are confirmed.</p>
+  <div style="display:grid;gap:8px;margin-top:14px">${sizes.map(k => `<button class="btn ${k === sizes[sizes.length - 1] ? 'btn-primary' : 'btn-ghost'}" onclick="startPlayoffs('${id}',${k})">Top ${k} teams</button>`).join('')}</div>
+  ${l.bracket?.length ? '<p class="muted" style="font-size:13px;margin-top:12px">This replaces the playoff bracket you have now.</p>' : ''}<div class="actions"><button class="btn btn-ghost" onclick="closeSheet()">Cancel</button></div>`);
+}
+async function startPlayoffs(id, k) {
+  const l = S.leagueCache[id]; if (!l) return;
+  const seeds = standRows(l).slice(0, k).map(r => r.id);
+  try { await updateDoc(doc(db, 'leagues', id), { bracket: makeBracket(l, seeds), bracketAt: serverTimestamp(), prizePaid: false }); closeSheet(); toast('Playoffs are set.') } catch (e) { console.error(e); toast('Couldn’t start the playoffs.') }
+}
+function playoffsHTML(l, org) {
+  const over = toDate(l.end) < new Date();
+  if (!l.bracket?.length) return org && (l.teamIds || []).length >= 2 ? `<div class="sec"><h2>Playoffs</h2></div><section class="card ${over ? 'getting-started' : ''}"><p class="muted" style="font-size:14px">${over ? 'The regular season is over. Start the playoffs: the top teams in the standings go into a bracket.' : 'When the regular season ends, start the playoffs here. The top teams in the standings go into a bracket.'}</p><button class="btn ${over ? 'btn-primary' : 'btn-ghost'} btn-sm" style="margin-top:12px" onclick="playoffSheet('${l.id}')">Start the playoffs</button></section>` : '';
+  return `<div class="sec"><h2>Playoffs</h2></div>${bracketHTML(l, org)}`;
+}
+function standRows(l) {
+  return (l.teamIds || []).map(t => ({ id: t, name: l.teamNames?.[t] || 'Team', w: 0, l: 0, t: 0, pf: 0, pa: 0, ...Object.fromEntries(Object.entries((S.leagueStand[l.id] || []).find(x => x.id === t) || {}).map(([k, v]) => [{ wins: 'w', losses: 'l', ties: 't' }[k] || k, v])) }))
     .sort((a, b) => b.w - a.w || a.l - b.l || (b.pf - b.pa) - (a.pf - a.pa));
+}
+function standingsHTML(l) {
+  const rows = standRows(l);
   if (!rows.length) return '<div class="empty">No teams yet. Captains can enter from this page.</div>';
   return `<div class="table-scroll"><table class="standings"><thead><tr><th scope="col">#</th><th scope="col">Team</th><th scope="col">W</th><th scope="col">L</th>${rows.some(r => r.t) ? '<th scope="col">T</th>' : ''}<th scope="col">PF</th><th scope="col">PA</th><th scope="col">+/−</th></tr></thead><tbody>${rows.map((r, i) => `<tr class="${myTeamIds().has(r.id) ? 'me' : ''}"><td>${i + 1}</td><td><button class="link-plain" onclick="openTeam('${r.id}')">${esc(r.name)}</button></td><td>${r.w}</td><td>${r.l}</td>${rows.some(x => x.t) ? `<td>${r.t}</td>` : ''}<td>${r.pf}</td><td>${r.pa}</td><td>${r.pf - r.pa > 0 ? '+' : ''}${r.pf - r.pa}</td></tr>`).join('')}</tbody></table></div>`;
 }
@@ -2275,7 +2389,7 @@ function leaguePage() {
   const tour = l.type === 'tournament', full = tour && l.maxTeams && (l.teamIds || []).length >= l.maxTeams;
   return `<button class="back-btn" style="margin-bottom:14px" onclick="go('play',{play:'${tour ? 'tours' : 'leagues'}'})">‹ Back to ${tour ? 'tournaments' : 'seasons'}</button><div class="cols two"><div style="min-width:0">
   <section class="pcard"><div class="stripe"></div><div class="label">${l.type === 'tournament' ? `${ic('trophy')} Tournament` : `${ic('today')} Season`} · ${esc(divisionLabel(l))}</div><h1>${esc(l.name)}</h1><span class="tier">${leagueStatus(l)} · ${shortDate(l.start)} – ${shortDate(l.end)}</span><div class="pc-stats"><div><b>${(l.teamIds || []).length}</b><span>Teams</span></div><div><b>${played.length}</b><span>Played</span></div><div><b>${upcoming.length}</b><span>Upcoming</span></div><div><b>${esc(l.city.split(',')[0])}</b><span>City</span></div></div><div class="row">${btns}</div></section>${hint}
-  ${tour ? tourMoneyHTML(l, org) + (l.bracket?.length || org ? `<div class="sec"><h2>Bracket</h2></div>${bracketHTML(l, org)}` : '') : ''}
+  ${tour ? tourMoneyHTML(l, org) + (l.bracket?.length || org ? `<div class="sec"><h2>Bracket</h2></div>${bracketHTML(l, org)}` : '') : playoffsHTML(l, org) + scheduleHTML(l, org)}
   ${entries.length ? `<div class="sec"><h2>Teams asking to enter</h2>${full ? '<span class="label">Full</span>' : ''}</div><section class="card">${entries.map(e => `<div class="team-row">${avatar(e.teamName)}<div style="min-width:0"><strong>${esc(e.teamName)}</strong><small>Captain ${esc(e.captainName)}</small></div><span style="display:flex;gap:6px"><button class="btn btn-sm btn-primary" onclick="approveEntry('${l.id}','${e.id}')">Approve</button><button class="btn btn-sm btn-ghost" onclick="declineEntry('${l.id}','${e.id}')">Decline</button></span></div>`).join('')}</section>` : ''}
   ${!upcoming.length && !played.length ? `<section class="card getting-started"><h3>Nothing played yet</h3><p>${(l.teamIds || []).length} team${(l.teamIds || []).length === 1 ? '' : 's'} in so far. Standings, leaders and the schedule show up here once games are set.</p></section>` : `
   <div class="sec"><h2>Standings</h2></div><section class="card">${standingsHTML(l)}</section>
@@ -3037,9 +3151,27 @@ function doWorkout(id) {
 }
 
 /* ================= Feed ================= */
+// Post pictures: loaded in the background as soon as the posts arrive (before the Feed opens), and each one's
+// shape is remembered on the phone, so the Feed opens with pictures in place and nothing jumps when they load.
+const MEDIA_AR = (() => { try { return JSON.parse(localStorage.getItem('nm_ar') || '{}') } catch { return {} } })();
+let arSave = 0;
+function mediaSize(id, w, h) {
+  if (!w || !h) return; const r = Math.round(w / h * 1000) / 1000; if (MEDIA_AR[id] === r) return; MEDIA_AR[id] = r;
+  clearTimeout(arSave); arSave = setTimeout(() => { const k = Object.keys(MEDIA_AR); k.slice(0, Math.max(0, k.length - 400)).forEach(x => delete MEDIA_AR[x]); try { localStorage.setItem('nm_ar', JSON.stringify(MEDIA_AR)) } catch { } }, 500);
+  document.querySelectorAll(`.media[data-ar="${id}"]:not(.sized)`).forEach(m => { m.classList.add('sized'); m.style.setProperty('--ar', r) });
+}
+const PRELOADED = new Map();
+function preloadPosts(list) {
+  list.slice(0, 30).forEach(p => {
+    if (!p.mediaUrl || PRELOADED.has(p.id)) return;
+    if (p.mediaType?.startsWith('video/')) { const v = document.createElement('video'); v.preload = 'metadata'; v.muted = true; v.onloadedmetadata = () => mediaSize(p.id, v.videoWidth, v.videoHeight); v.src = p.mediaUrl; PRELOADED.set(p.id, v) }
+    else { const im = new Image(); im.decoding = 'async'; im.onload = () => { mediaSize(p.id, im.naturalWidth, im.naturalHeight); im.decode?.().catch(() => { }) }; im.src = p.mediaUrl; PRELOADED.set(p.id, im) }
+  });
+  if (PRELOADED.size > 80) [...PRELOADED.keys()].slice(0, PRELOADED.size - 80).forEach(k => PRELOADED.delete(k));
+}
 function postCard(p) {
-  const l = (p.likedBy || []).includes(S.uid), when = toDate(p.createdAt);
-  return `<article class="post" data-k="p${p.id}"><div class="post-head"><button onclick="openProfile('${p.uid}')">${avatar(p.name, '', photoOf(p.uid))}</button><div><button onclick="openProfile('${p.uid}')"><strong>${esc(p.name)}</strong></button>${(p.tags || []).length ? ` <span class="post-with">with ${p.tags.slice(0, 3).map(u => `<button onclick="openProfile('${u}')">${esc(nameOf(u))}</button>`).join(', ')}${p.tags.length > 3 ? ` and ${p.tags.length - 3} more` : ''}</span>` : ''}${p.shareOf ? ' <span class="post-with">shared a post</span>' : ''}<small>${ago(when)} · ${esc(p.city || '')}${p.editedAt ? ' · Edited' : ''}</small></div>${p.kind === 'Training' ? '<span class="kind">Training</span>' : p.sport === 'Lifestyle' ? '<span class="kind life">Lifestyle</span>' : ''}<button class="more" aria-label="More options" onclick="moreMenu('post','${p.id}','${p.uid}')">⋯</button></div>${p.caption || !p.shareOf ? `<p class="cap ${p.mediaUrl || p.shareOf ? '' : 'solo'}">${captionHTML(p)}</p>` : ''}${p.shareOf ? sharedOf(p) : ''}${p.mediaUrl ? `<div class="media natural">${(p.mediaType?.startsWith('video/') ? `<div class="vid-wrap"><video class="auto-vid" src="${esc(p.mediaUrl)}#t=0.001" muted loop playsinline preload="metadata" onclick="vidSound(this)"></video><span class="vid-snd" aria-hidden="true">🔇</span></div>` : `<img src="${esc(p.mediaUrl)}" alt="Photo from ${esc(p.name)}" loading="lazy" decoding="async">`)}</div>` : ''}<div class="acts"><button class="${l ? 'on' : ''}" aria-pressed="${l}" data-like="${p.id}" onclick="like('${p.id}')">${ic('heart', l)} ${(p.likedBy || []).length}</button><button onclick="openComments('${p.id}','${p.uid}')" aria-label="Comments">${ic('chat')} <span data-ccount="${p.id}">${p.comments || 0}</span></button>${p.uid !== S.uid ? `<button onclick="challengeFrom('${p.id}')">${ic('swords')} Challenge</button>` : ''}<button onclick="sharePost('${p.id}')" aria-label="Share">${ic('share')} <span data-scount="${p.id}">${p.shares || 0}</span></button></div></article>`;
+  const l = (p.likedBy || []).includes(S.uid), when = toDate(p.createdAt), ar = MEDIA_AR[p.id];
+  return `<article class="post" data-k="p${p.id}"><div class="post-head"><button onclick="openProfile('${p.uid}')">${avatar(p.name, '', photoOf(p.uid))}</button><div><button onclick="openProfile('${p.uid}')"><strong>${esc(p.name)}</strong></button>${(p.tags || []).length ? ` <span class="post-with">with ${p.tags.slice(0, 3).map(u => `<button onclick="openProfile('${u}')">${esc(nameOf(u))}</button>`).join(', ')}${p.tags.length > 3 ? ` and ${p.tags.length - 3} more` : ''}</span>` : ''}${p.shareOf ? ' <span class="post-with">shared a post</span>' : ''}<small>${ago(when)} · ${esc(p.city || '')}${p.editedAt ? ' · Edited' : ''}</small></div>${p.kind === 'Training' ? '<span class="kind">Training</span>' : p.sport === 'Lifestyle' ? '<span class="kind life">Lifestyle</span>' : ''}<button class="more" aria-label="More options" onclick="moreMenu('post','${p.id}','${p.uid}')">⋯</button></div>${p.caption || !p.shareOf ? `<p class="cap ${p.mediaUrl || p.shareOf ? '' : 'solo'}">${captionHTML(p)}</p>` : ''}${p.shareOf ? sharedOf(p) : ''}${p.mediaUrl ? `<div class="media natural${ar ? ' sized' : ''}" data-ar="${p.id}"${ar ? ` style="--ar:${ar}"` : ''}>${(p.mediaType?.startsWith('video/') ? `<div class="vid-wrap"><video class="auto-vid" src="${esc(p.mediaUrl)}#t=0.001" muted loop playsinline preload="metadata" onloadedmetadata="mediaSize('${p.id}',this.videoWidth,this.videoHeight)" onclick="vidSound(this)"></video><span class="vid-snd" aria-hidden="true">🔇</span></div>` : `<img src="${esc(p.mediaUrl)}" alt="Photo from ${esc(p.name)}" onload="mediaSize('${p.id}',this.naturalWidth,this.naturalHeight)">`)}</div>` : ''}<div class="acts"><button class="${l ? 'on' : ''}" aria-pressed="${l}" data-like="${p.id}" onclick="like('${p.id}')">${ic('heart', l)} ${(p.likedBy || []).length}</button><button onclick="openComments('${p.id}','${p.uid}')" aria-label="Comments">${ic('chat')} <span data-ccount="${p.id}">${p.comments || 0}</span></button>${p.uid !== S.uid ? `<button onclick="challengeFrom('${p.id}')">${ic('swords')} Challenge</button>` : ''}<button onclick="sharePost('${p.id}')" aria-label="Share">${ic('share')} <span data-scount="${p.id}">${p.shares || 0}</span></button></div></article>`;
 }
 // A player's profile posts: what they posted and what they were tagged in, newest first, no repeats.
 // Copies from the feed win, since they have the latest likes.
@@ -3435,7 +3567,7 @@ function badgesOf(p) {
 
 /* ================= Weather for games ================= */
 // Forecast from Open-Meteo (free, no account), at most once every 3 hours per place, for games in the next 6 days.
-const WX = {};
+const WX = (() => { try { const o = JSON.parse(localStorage.getItem('nm_wx') || '{}'); Object.values(o).forEach(c => c.loading = false); return o } catch { return {} } })(); // kept on the phone, so weather shows right away
 const WX_ICON = c => c <= 1 ? ['☀️', 'Clear'] : c <= 3 ? ['⛅', 'Partly cloudy'] : c <= 48 ? ['🌫️', 'Foggy'] : c <= 67 || (c >= 80 && c <= 82) ? ['🌧️', 'Rain'] : c <= 77 || c === 85 || c === 86 ? ['🌨️', 'Snow'] : ['⛈️', 'Storms'];
 function wxAt(g) {
   if (!WEATHER) return null;
@@ -3456,7 +3588,7 @@ async function loadWx(key, lat, lng, city) {
       if (!Number.isFinite(lat)) { const ll = ls.get('geo:' + city); if (ll) [lat, lng] = ll; else { const r = await fetch(`https://geocoding-api.open-meteo.com/v1/search?count=1&countryCode=US&name=${encodeURIComponent(city.split(',')[0])}`); const x = (await r.json()).results?.[0]; if (!x) throw 0; lat = x.latitude; lng = x.longitude; ls.set('geo:' + city, [lat, lng]) } }
       const r = await fetch(`${WEATHER}?latitude=${lat}&longitude=${lng}&hourly=temperature_2m,precipitation_probability,weather_code&temperature_unit=fahrenheit&timezone=GMT&forecast_days=7`); d = (await r.json()).hourly; if (!d?.time) throw 0;
     }
-    WX[key].d = d; renderSoon(); if ($('#sb')?.dataset.kind === 'game') drawGameSheet();
+    WX[key].d = d; try { localStorage.setItem('nm_wx', JSON.stringify(Object.fromEntries(Object.entries(WX).filter(([, c]) => c.d && Date.now() - c.at < 864e5).slice(-6).map(([k, c]) => [k, { at: c.at, d: c.d }])))) } catch { } renderSoon(); if ($('#sb')?.dataset.kind === 'game') drawGameSheet();
   } catch { } finally { if (WX[key]) WX[key].loading = false }
 }
 function wxLine(g, short = false) {
@@ -3492,7 +3624,9 @@ function swipeLayer(snap, cls) {
   const u = document.createElement('div'); u.className = 'swipe-layer ' + cls; u.setAttribute('aria-hidden', 'true');
   const v = snap.node.cloneNode(true); v.removeAttribute('id'); v.querySelectorAll('[id]').forEach(e => e.removeAttribute('id'));
   v.className = 'wrap'; v.style.cssText = `transform:translateY(${snap.top - snap.y}px)`;
-  u.appendChild(v); document.body.appendChild(u); return u;
+  if (snap.bars) { const tb = document.querySelector('.topbar'), nav = document.querySelector('.tabbar'); const bare = x => { x.removeAttribute('id'); x.querySelectorAll('[id]').forEach(e => e.removeAttribute('id')); return x }; if (tb) u.appendChild(bare(tb.cloneNode(true))); u.appendChild(v); if (nav) { const n = bare(nav.cloneNode(true)); n.querySelectorAll('.on,[aria-current]').forEach(x => { x.classList.remove('on'); x.removeAttribute('aria-current') }); u.appendChild(n) } }
+  else u.appendChild(v);
+  document.body.appendChild(u); return u;
 }
 (() => {
   let st = null;
@@ -3508,7 +3642,8 @@ function swipeLayer(snap, cls) {
   };
   // What shows underneath while you swipe back out of a page.
   const backSnap = () => {
-    if (S.tab === 'chat') return SNAP.messages || buildPage('messages');
+    // Back from a chat: draw Messages fresh (newest chats on top) with its top and bottom bars, exactly as it will look.
+    if (S.tab === 'chat') return { ...buildPage('messages'), bars: true, top: 0 };
     const b = S.backTo || { tab: 'today' };
     return SNAP.back && SNAP.backTab === b.tab ? SNAP.back : buildPage(b.tab, { ...(b.play !== undefined ? { play: b.play } : {}), ...(b.feed !== undefined ? { feed: b.feed } : {}) });
   };
@@ -4246,4 +4381,4 @@ $('#citybtn').onclick = () => openCityPicker();
 let wide = window.innerWidth >= 960; window.addEventListener('resize', () => { if (wide !== (window.innerWidth >= 960)) { wide = !wide; render() } });
 
 // Inline onclick handlers in the templates call these.
-Object.assign(window, { mapsAppSheet, setMapsApp, potwInfo, pgCelebrate, pgClaim, pgUnclaim, pgChoose, pgAdmin, pgAdminCopy, refreshFeed, sharePost, shareOutside, editPost, openPostById, acceptWithBall, toggleBall, autoHereSheet, setAutoHere, addFromList, rematch, shareGameLink, checkIn, checkOut, deleteAccountSheet, openPlans, subscribe, setRole, openInvite, shareInvite, toggleWatch, openWatchlist, addFriend, declineFriend, unfriend, openFriends, openThemes, applyLook, toggleReplies, closeReelComments, replyTo, voteComment, challengeFrom, makeResultCard, CARD_THEMES, vidSound, shareFromSB, shareGame, openEditor, confirmPlace, practiceSetup, practicePick, practiceStart, toggleInboxWho, switchInbox, openChat, messageTeam, sendMedia, openQuickChallenge, openCamera, changePhoto, removePhoto, setBracket, pickWinner, togglePaid, togglePrizePaid, mapFilter, openPlace, addPlace, placeMenu, photoMenu, deletePhoto, deletePlace, pfTab, closeCreate, openSettings, openCityPicker, openSearch, closeSearch, pickPlayer, pickTeam, pickPlace, pickRecent, removeRecent, clearRecents, SEARCH, acceptChallenge, declineChallenge, createLeague, openLeague, enterLeague, approveEntry, declineEntry, shareLeague, addKid, approveKid, removeKid, go, render, S, routeTo, setCity, pickScorer, cancelPick, openCreate, openGame, joinGame, leaveGame, cancelGame, postGame, respond, newPost, doWorkout, like, deletePost, share, openComments, delComment, follow, openReels, closeOverlay, editMe, doSignOut, openProfile, openThread, startGame, clockToggle, addPts, undoPts, nextPer, finish, closeSB, reopenSB, submitFromSB, closeSheet, interest, createTeam, openTeam, requestJoin, cancelRequest, approve, decline, removeMember, leaveTeam, renameTeam, shareTeam, openNotifs, clearNotifs, enablePush, moreMenu, reportSheet, blockSheet, unblock, manageBlocked });
+Object.assign(window, { bracketScore, setSchedule, playoffSheet, startPlayoffs, mediaSize, mapsAppSheet, setMapsApp, potwInfo, pgCelebrate, pgClaim, pgUnclaim, pgChoose, pgAdmin, pgAdminCopy, refreshFeed, sharePost, shareOutside, editPost, openPostById, acceptWithBall, toggleBall, autoHereSheet, setAutoHere, addFromList, rematch, shareGameLink, checkIn, checkOut, deleteAccountSheet, openPlans, subscribe, setRole, openInvite, shareInvite, toggleWatch, openWatchlist, addFriend, declineFriend, unfriend, openFriends, openThemes, applyLook, toggleReplies, closeReelComments, replyTo, voteComment, challengeFrom, makeResultCard, CARD_THEMES, vidSound, shareFromSB, shareGame, openEditor, confirmPlace, practiceSetup, practicePick, practiceStart, toggleInboxWho, switchInbox, openChat, messageTeam, sendMedia, openQuickChallenge, openCamera, changePhoto, removePhoto, setBracket, pickWinner, togglePaid, togglePrizePaid, mapFilter, openPlace, addPlace, placeMenu, photoMenu, deletePhoto, deletePlace, pfTab, closeCreate, openSettings, openCityPicker, openSearch, closeSearch, pickPlayer, pickTeam, pickPlace, pickRecent, removeRecent, clearRecents, SEARCH, acceptChallenge, declineChallenge, createLeague, openLeague, enterLeague, approveEntry, declineEntry, shareLeague, addKid, approveKid, removeKid, go, render, S, routeTo, setCity, pickScorer, cancelPick, openCreate, openGame, joinGame, leaveGame, cancelGame, postGame, respond, newPost, doWorkout, like, deletePost, share, openComments, delComment, follow, openReels, closeOverlay, editMe, doSignOut, openProfile, openThread, startGame, clockToggle, addPts, undoPts, nextPer, finish, closeSB, reopenSB, submitFromSB, closeSheet, interest, createTeam, openTeam, requestJoin, cancelRequest, approve, decline, removeMember, leaveTeam, renameTeam, shareTeam, openNotifs, clearNotifs, enablePush, moreMenu, reportSheet, blockSheet, unblock, manageBlocked });

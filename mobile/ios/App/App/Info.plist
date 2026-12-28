@@ -45,6 +45,10 @@
 	<string>NextMatch uses your location to find your city and to check you in at the court you’re playing at. Friends only see the court’s name.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Take pictures for your profile, your posts and the courts and fields you add.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Record sound with the videos you post.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>Save pictures and videos you make in NextMatch to your photos.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Choose pictures for your profile, your posts and the courts and fields you add.</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
