@@ -1712,3 +1712,10 @@ html.is-offline .topbar::after{content:"Offline · scores and messages will send
 .chat-list .empty{border:0;box-shadow:none}
 @media (hover:hover) and (pointer:fine){.chat-list .chat-row:hover{background:var(--surface-2)}}
 .chat-list>.chat-swipe{background:#7a8a99}
+
+.addr-sug{display:flex;flex-direction:column;margin:-6px 0 10px;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--surface)}
+.addr-sug button{all:unset;cursor:pointer;display:flex;flex-direction:column;gap:2px;padding:10px 14px;border-top:1px solid var(--line)}
+.addr-sug button:first-child{border-top:0}
+.addr-sug button:active,.addr-sug button:hover{background:var(--surface-2)}
+.addr-sug b{font-size:15px}.addr-sug small{font-size:13px;color:var(--muted)}
+.addr-sug[hidden]{display:none}

@@ -40,5 +40,9 @@ export const CITIES = [];
 // Weather on upcoming games (Open-Meteo: free, no account needed). Set to null to turn it off.
 export const WEATHER = 'https://api.open-meteo.com/v1/forecast';
 
+// Address suggestions while adding a court or field (Photon, built on OpenStreetMap: free, no account needed).
+// Set to null to turn them off.
+export const ADDRESS_SEARCH = 'https://photon.komoot.io/api/';
+
 // Set to true only while testing on your own computer with the Firebase emulators.
 export const USE_EMULATORS = false;

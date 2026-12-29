@@ -1,4 +1,4 @@
-import { firebaseConfig, FEATURES, CITIES, USE_EMULATORS, MAP_TILES, WEATHER } from './config.js';
+import { firebaseConfig, FEATURES, CITIES, USE_EMULATORS, MAP_TILES, WEATHER, ADDRESS_SEARCH } from './config.js';
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
 import {
   getAuth, initializeAuth, indexedDBLocalPersistence, browserLocalPersistence, onAuthStateChanged, createUserWithEmailAndPassword, signInWithEmailAndPassword,
@@ -1471,7 +1471,9 @@ async function cityCenter() { const list = await loadCities().catch(() => []); c
 // (no key yet, no signal), it's Leaflet with OpenStreetMap. Settings → Maps app also picks the map. Both kinds
 // answer the same few calls (setView, getCenter, getBounds, getZoom, panTo, on moveend/click), and pins go
 // through addPin/clearPins, so the rest of the map code doesn't care which one it got.
-const appleMapOn = () => !!MAP_TILES?.url && !MAPKIT_BAD && (mapsApp() === 'auto' ? appleDevice() : mapsApp() === 'apple');
+// Apple Maps inside the iPhone app is off for now (Apple refuses the key there); the app uses the street map.
+const APPLE_MAPS_IN_APP = false;
+const appleMapOn = () => !!MAP_TILES?.url && !MAPKIT_BAD && (APPLE_MAPS_IN_APP || !NATIVE) && (mapsApp() === 'auto' ? appleDevice() : mapsApp() === 'apple');
 let MAPKIT = null, MAPKIT_BAD = false, MAPKIT_WHY = '';
 function loadMapKit() {
   return MAPKIT ??= (async () => {
@@ -1486,6 +1488,41 @@ function loadMapKit() {
     return mk;
   })().catch(e => { MAPKIT = null; throw e });
 }
+// Address suggestions while typing (Add a court or field). Picking one fills the address and calls pick({lat, lng, name}).
+const ADDR_SAMPLE = [['Reverchon Park', '3505 Maple Ave', 'Dallas', 'TX', '75219', 32.8045, -96.8146], ['Kiest Park', '3080 S Hampton Rd', 'Dallas', 'TX', '75224', 32.7166, -96.8662],
+  ['', '2201 Ross Ave', 'Dallas', 'TX', '75201', 32.7887, -96.7980], ['Kaufman City Park', '600 E Mulberry St', 'Kaufman', 'TX', '75142', 32.5898, -96.3053], ['', '1500 Marilla St', 'Dallas', 'TX', '75201', 32.7767, -96.7970]];
+function addressSuggest(input, box, near, pick) {
+  if (!ADDRESS_SEARCH || !input || !box) return;
+  let timer, ask = 0, list = [];
+  const hide = () => { box.hidden = true; box.innerHTML = '' };
+  const line = a => [[a.house, a.street].filter(Boolean).join(' '), a.city, [a.state, a.zip].filter(Boolean).join(' ')].filter(Boolean).join(', ');
+  const show = () => {
+    if (!list.length) return hide();
+    box.innerHTML = list.map((a, i) => `<button type="button" role="option" data-i="${i}"><b>${esc(a.name || line(a).split(',')[0])}</b><small>${esc(a.name ? line(a) : line(a).split(', ').slice(1).join(', '))}</small></button>`).join('');
+    box.hidden = false;
+  };
+  async function lookup(q) {
+    const n = ++ask, c = near();
+    let found = [];
+    if (ADDRESS_SEARCH === 'sample') {
+      const w = q.toLowerCase(); found = ADDR_SAMPLE.filter(x => x.join(' ').toLowerCase().includes(w.split(' ')[0]) || x[1].toLowerCase().startsWith(w)).map(([name, street, city, state, zip, lat, lng]) => ({ name, house: '', street, city, state, zip, lat, lng }));
+    } else {
+      const u = `${ADDRESS_SEARCH}?q=${encodeURIComponent(q)}&limit=6&lang=en&bbox=-125,24,-66,50${c ? `&lat=${c[0]}&lon=${c[1]}` : ''}`;
+      const r = await fetch(u).then(x => x.ok ? x.json() : { features: [] }).catch(() => ({ features: [] }));
+      found = (r.features || []).filter(f => !f.properties.countrycode || f.properties.countrycode === 'US').map(f => { const p = f.properties, [lng, lat] = f.geometry.coordinates;
+        return { name: p.name && p.name !== p.street ? p.name : '', house: p.housenumber || '', street: p.street || (p.name && !p.housenumber ? '' : ''), city: p.city || p.town || p.village || p.county || '', state: US_STATE[p.state] || p.state || '', zip: p.postcode || '', lat, lng } })
+        .filter(a => a.street || a.name);
+    }
+    if (n !== ask || document.activeElement !== input) return;
+    list = found.slice(0, 5); show();
+  }
+  input.addEventListener('input', () => { clearTimeout(timer); const q = input.value.trim(); if (q.length < 3) { ask++; return hide() } timer = setTimeout(() => lookup(q), 300) });
+  input.addEventListener('blur', () => setTimeout(hide, 200));
+  box.addEventListener('pointerdown', e => e.preventDefault()); // keep the keyboard up while tapping a suggestion
+  box.addEventListener('click', e => { const b = e.target.closest('[data-i]'); if (!b) return; const a = list[+b.dataset.i]; input.value = line(a) || a.name; hide(); ask++; pick(a) });
+}
+const US_STATE = { Alabama: 'AL', Alaska: 'AK', Arizona: 'AZ', Arkansas: 'AR', California: 'CA', Colorado: 'CO', Connecticut: 'CT', Delaware: 'DE', Florida: 'FL', Georgia: 'GA', Hawaii: 'HI', Idaho: 'ID', Illinois: 'IL', Indiana: 'IN', Iowa: 'IA', Kansas: 'KS', Kentucky: 'KY', Louisiana: 'LA', Maine: 'ME', Maryland: 'MD', Massachusetts: 'MA', Michigan: 'MI', Minnesota: 'MN', Mississippi: 'MS', Missouri: 'MO', Montana: 'MT', Nebraska: 'NE', Nevada: 'NV', 'New Hampshire': 'NH', 'New Jersey': 'NJ', 'New Mexico': 'NM', 'New York': 'NY', 'North Carolina': 'NC', 'North Dakota': 'ND', Ohio: 'OH', Oklahoma: 'OK', Oregon: 'OR', Pennsylvania: 'PA', 'Rhode Island': 'RI', 'South Carolina': 'SC', 'South Dakota': 'SD', Tennessee: 'TN', Texas: 'TX', Utah: 'UT', Vermont: 'VT', Virginia: 'VA', Washington: 'WA', 'West Virginia': 'WV', Wisconsin: 'WI', Wyoming: 'WY', 'District of Columbia': 'DC' };
+
 // Inside the iPhone app Apple refuses its web map ("Unauthorized": the page isn't a website), so the app shows
 // the map from the live site in a frame (public/map-frame.html) and talks to it with messages.
 function frameMap(el, center, zoom) {
@@ -1825,8 +1862,9 @@ async function addPlace(prefill = null, editId = '') {
   <div class="field"><span>Who can play?</span>${seg('ap-access', ['Public', 'Private'], v.access || 'Public')}</div>
   <div class="field"><span>Does it cost money to get in?</span>${seg('ap-cost', ['Free', 'Paid'], v.cost || 'Free')}</div>
   <div class="two-up" id="ap-pricebox" ${v.cost === 'Paid' ? '' : 'hidden'}><label class="field" for="ap-price"><span>Price ($)</span><input id="ap-price" type="number" inputmode="decimal" min="0.5" max="1000" step="0.5" placeholder="5" value="${v.price || ''}"></label><label class="field" for="ap-unit"><span>How often</span><select id="ap-unit">${PRICE_UNITS.map(u => `<option ${v.priceUnit === u ? 'selected' : ''}>${u}</option>`).join('')}</select></label></div>
-  <label class="field" for="ap-addr"><span>Address</span><input id="ap-addr" required minlength="5" maxlength="140" autocomplete="street-address" placeholder="Street, city" value="${esc(v.address || '')}"></label>
-  <div class="field"><span>Where is it? Tap the map to drop the pin.</span><div id="ap-map" class="map-box small"></div><button type="button" class="link" id="ap-here" style="margin-top:6px">⌖ Use my location</button></div>
+  <label class="field" for="ap-addr"><span>Address</span><input id="ap-addr" required minlength="5" maxlength="140" autocomplete="street-address" placeholder="Start typing the address" value="${esc(v.address || '')}"></label>
+  <div id="ap-sug" class="addr-sug" role="listbox" hidden></div>
+  <div class="field"><span id="ap-where">Where is it? Pick an address above, or tap the map to drop the pin.</span><div id="ap-map" class="map-box small"></div><button type="button" class="link" id="ap-here" style="margin-top:6px">⌖ Use my location</button></div>
   <label class="field" for="ap-notes"><span>Good to know (optional)</span><input id="ap-notes" maxlength="300" placeholder="Lights until 10 pm, bring your own ball…" value="${esc(v.notes || '')}"></label>
   ${e ? '' : `<div class="field"><span>Pictures (up to 6)</span><label class="btn btn-ghost btn-sm" for="ap-photos" style="width:max-content">${ic('camera')} Choose pictures</label><input id="ap-photos" type="file" accept="image/*" multiple hidden><div class="ph-prev" id="ap-prev"></div></div>`}
   <p id="ap-err" class="auth-err" hidden></p>
@@ -1836,12 +1874,17 @@ async function addPlace(prefill = null, editId = '') {
   let files = [];
   $('#ap-photos') && ($('#ap-photos').onchange = ev => { files = [...ev.target.files].slice(0, 6); $('#ap-prev').innerHTML = files.map(f => `<img src="${URL.createObjectURL(f)}" alt="">`).join('') });
   // Small map to place the pin.
-  let pin = Number.isFinite(v.lat) ? [v.lat, v.lng] : null;
+  let pin = Number.isFinite(v.lat) ? [v.lat, v.lng] : null, m = null, mk = null;
+  const put = ll => { pin = [ll.lat, ll.lng]; if (!m) return; if (mk) mk.setLatLng(ll); else mk = addPin(m, ll, v, true) };
+  addressSuggest($('#ap-addr'), $('#ap-sug'), () => m ? [m.getCenter().lat, m.getCenter().lng] : pin, a => {
+    put({ lat: a.lat, lng: a.lng }); m?.setView([a.lat, a.lng], 17);
+    if (!$('#ap-name').value.trim() && a.name) $('#ap-name').value = a.name;
+    $('#ap-where').textContent = 'Pin placed at that address. Not quite right? Tap the map where it really is to move it.';
+  });
   try {
     const start = pin || (MAP.map ? [MAP.map.getCenter().lat, MAP.map.getCenter().lng] : await cityCenter());
-    const m = await makeMap($('#ap-map'), start, pin ? 16 : 13);
-    let mk = pin ? addPin(m, pin, v, true) : null;
-    const put = ll => { pin = [ll.lat, ll.lng]; if (mk) mk.setLatLng(ll); else mk = addPin(m, ll, v, true) };
+    m = await makeMap($('#ap-map'), start, pin ? 16 : 13);
+    if (pin) mk = addPin(m, pin, v, true);
     m.on('click', ev => put(ev.latlng)); setTimeout(() => m.invalidateSize(), 250);
     $('#ap-here').onclick = () => navigator.geolocation ? navigator.geolocation.getCurrentPosition(pos => { const ll = { lat: pos.coords.latitude, lng: pos.coords.longitude }; put(ll); m.setView([ll.lat, ll.lng], 17) }, () => toast('Couldn’t get your location. Tap the map instead.')) : toast('Tap the map instead.');
   } catch { $('#ap-map').innerHTML = '<p class="muted" style="padding:12px">Couldn’t load the map.</p>' }
