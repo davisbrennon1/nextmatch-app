@@ -140,12 +140,15 @@ def availability(app):
     if have:
         print('   Already set (change countries in App Store Connect → Pricing and Availability if you like).')
         return
+    # Apple wants every country listed, each on or off: only the United States is on.
+    terr = [t['id'] for t in call('GET', '/territories?limit=200')['data']]
+    ref = lambda t: '${' + t + '}'
     call('POST', '/v2/appAvailabilities', {
         'data': {'type': 'appAvailabilities', 'attributes': {'availableInNewTerritories': False}, 'relationships': {
             'app': {'data': {'type': 'apps', 'id': app}},
-            'territoryAvailabilities': {'data': [{'type': 'territoryAvailabilities', 'id': '${usa}'}]}}},
-        'included': [{'type': 'territoryAvailabilities', 'id': '${usa}', 'attributes': {'available': True},
-                      'relationships': {'territory': {'data': {'type': 'territories', 'id': 'USA'}}}}]})
+            'territoryAvailabilities': {'data': [{'type': 'territoryAvailabilities', 'id': ref(t)} for t in terr]}}},
+        'included': [{'type': 'territoryAvailabilities', 'id': ref(t), 'attributes': {'available': t == 'USA'},
+                      'relationships': {'territory': {'data': {'type': 'territories', 'id': t}}}} for t in terr]})
     print('   Sold in: United States.')
 
 
