@@ -1,0 +1,46 @@
+# Fills in the NextMatch App Store page (Actions tab → "Fill in App Store page" → Run workflow).
+# It never submits the app for review, and the version is set to "Manually release", so nothing goes live by itself.
+# Safe to run again any time (for example after changing the text in mobile/APP-STORE.md or a new build).
+#
+# Uses the same Apple key secrets as the iPhone app workflow, plus (for Apple's reviewer):
+#   REVIEW_EMAIL, REVIEW_PASSWORD   a test account in the app (email sign-in), set up as a Dallas player
+#   CONTACT_NAME, CONTACT_PHONE, CONTACT_EMAIL   who Apple contacts with questions about the review
+# App Privacy can't be filled in this way; do it once in App Store Connect (mobile/APP-STORE.md, step 9).
+name: Fill in App Store page
+
+on:
+  workflow_dispatch:
+
+jobs:
+  fill:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fill in the App Store page
+        env:
+          KEY: ${{ secrets.APPSTORE_API_KEY }}
+          KEY_ID: ${{ secrets.APPSTORE_KEY_ID }}
+          ISSUER: ${{ secrets.APPSTORE_ISSUER_ID }}
+          BUNDLE_ID: com.nextmatch.sports
+          REVIEW_EMAIL: ${{ secrets.REVIEW_EMAIL }}
+          REVIEW_PASSWORD: ${{ secrets.REVIEW_PASSWORD }}
+          CONTACT_NAME: ${{ secrets.CONTACT_NAME }}
+          CONTACT_PHONE: ${{ secrets.CONTACT_PHONE }}
+          CONTACT_EMAIL: ${{ secrets.CONTACT_EMAIL }}
+        run: |
+          for v in KEY KEY_ID ISSUER; do
+            if [ -z "${!v}" ]; then echo "::error::A secret is missing (APPSTORE_KEY_ID, APPSTORE_ISSUER_ID or APPSTORE_API_KEY). See mobile/APP-STORE.md."; exit 1; fi
+          done
+          mkdir -p "$RUNNER_TEMP/keys"; printf '%s\n' "$KEY" > "$RUNNER_TEMP/keys/key.p8"
+          export KEY_PATH="$RUNNER_TEMP/keys/key.p8"
+          python3 -m venv "$RUNNER_TEMP/py" && "$RUNNER_TEMP/py/bin/pip" install -q 'pyjwt[crypto]'
+          st=0; "$RUNNER_TEMP/py/bin/python" -u mobile/scripts/asc-listing.py > "$RUNNER_TEMP/out.txt" 2>&1 || st=$?
+          cat "$RUNNER_TEMP/out.txt"
+          { echo '### App Store page'; echo '```'; cat "$RUNNER_TEMP/out.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          exit $st
+
+      - name: Remove the key
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/keys"

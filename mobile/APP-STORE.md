@@ -89,6 +89,18 @@ On a phone, open it in the Files app and use Share → Copy.
 
 ## 9. Fill in the App Store page, then submit
 
+**The quick way (a button does most of it):**
+1. Make a test account in the app (email + password, e.g. a spare email) and set it up as a Dallas player.
+2. In GitHub → Settings → Secrets and variables → Actions, add five secrets: `REVIEW_EMAIL` and `REVIEW_PASSWORD`
+   (the test account), `CONTACT_NAME` (first and last name), `CONTACT_PHONE` (e.g. +1 214 555 0123), `CONTACT_EMAIL`.
+3. Actions → **Fill in App Store page** → **Run workflow**. It fills in categories, price (free, U.S.), subtitle, links,
+   description, keywords, screenshots, the newest build, App Review sign-in and notes, and sets **Manually release**.
+   It never submits. Run it again after any change. If something needs attention, the run says what.
+4. By hand, once: **App Privacy** (below). Then, when everything's fixed: **Add for Review** → **Submit to App Review**,
+   and after approval, **Release This Version**.
+
+**Or by hand:**
+
 In App Store Connect → your app:
 
 **App Information**
