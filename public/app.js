@@ -1486,8 +1486,59 @@ function loadMapKit() {
     return mk;
   })().catch(e => { MAPKIT = null; throw e });
 }
+// Inside the iPhone app Apple refuses its web map ("Unauthorized": the page isn't a website), so the app shows
+// the map from the live site in a frame (public/map-frame.html) and talks to it with messages.
+function frameMap(el, center, zoom) {
+  return new Promise((ok, bad) => {
+    const f = document.createElement('iframe'), ll = c => Array.isArray(c) ? c : [c.lat, c.lng];
+    f.src = SITE + '/map-frame.html'; f.title = 'Map'; f.setAttribute('allow', '');
+    f.style.cssText = 'border:0;width:100%;height:100%;display:block;position:absolute;inset:0';
+    el.classList.add('apple-map'); el.style.position ||= 'relative'; el.appendChild(f);
+    const st = { c: ll(center), z: zoom, b: null }, on = {}, taps = new Map(), queue = [];
+    let live = false, shown = false, seq = 0;
+    // Pins are remembered, because the frame reloads when the map is moved to another spot on the page.
+    const placed = new Map();
+    const post = msg => {
+      if (msg.t === 'pin') placed.set(msg.id, msg); else if (msg.t === 'move-pin' && placed.has(msg.id)) placed.get(msg.id).lat = msg.lat, placed.get(msg.id).lng = msg.lng; else if (msg.t === 'clear') placed.clear();
+      live ? f.contentWindow?.postMessage(msg, SITE) : queue.push(msg);
+    };
+    const stop = () => removeEventListener('message', onMsg);
+    const fail = why => { clearTimeout(timer); stop(); if (!shown) { f.remove(); el.classList.remove('apple-map'); bad(new Error(why)) }
+      else if (!MAPKIT_BAD) { MAPKIT_BAD = true; MAPKIT_WHY = why; if (MAP.map === m) { MAP.el = MAP.map = null; render() } } };
+    const timer = setTimeout(() => fail('the map page didn’t answer'), 15000);
+    const sportColor = cls => { const x = document.createElement('span'); x.className = cls; x.style.display = 'none'; document.body.appendChild(x); const v = getComputedStyle(x).getPropertyValue('--sport').trim(); x.remove(); return v };
+    function onMsg(e) {
+      if (!f.isConnected && !el.isConnected) return;
+      if (e.source !== f.contentWindow || e.origin !== SITE || !e.data?.nmMap) return;
+      const d = e.data;
+      if (d.t === 'ready') {
+        f.contentWindow.postMessage({ t: 'init', c: st.c, z: st.z, dark: matchMedia('(prefers-color-scheme: dark)').matches, colors: { hoops: sportColor('sport-hoops'), flag: sportColor('sport-flag') } }, SITE);
+        if (live) placed.forEach(x => f.contentWindow.postMessage(x, SITE)); // reloaded: put the pins back
+        else { live = true; queue.splice(0).forEach(x => f.contentWindow.postMessage(x, SITE)) }
+      } else if (d.t === 'shown') { clearTimeout(timer); shown = true; ok(m) }
+      else if (d.t === 'error') fail(String(d.why || 'error').slice(0, 120));
+      else if (d.t === 'move' && Array.isArray(d.c)) { st.c = d.c; st.z = d.z; st.b = d.b; (on.moveend || []).forEach(x => x()) }
+      else if (d.t === 'click') (on.click || []).forEach(x => x({ latlng: { lat: d.lat, lng: d.lng } }));
+      else if (d.t === 'pin') taps.get(d.id)?.();
+    }
+    addEventListener('message', onMsg);
+    // Before the map reports where it is, work out the edges from the center and zoom.
+    const guess = () => { const k = 360 / (256 * 2 ** st.z), w = (el.clientWidth || 360) * k / 2, h = (el.clientHeight || 360) * k / 2 * Math.cos(st.c[0] * Math.PI / 180); return { n: st.c[0] + h, s: st.c[0] - h, e: st.c[1] + w, w: st.c[1] - w } };
+    const m = {
+      _fm: true, _post: post, _taps: taps, _id: () => 'p' + (++seq),
+      setView(c, z, animate = false) { st.c = ll(c); st.z = z; post({ t: 'view', c: st.c, z, animate }); return m },
+      panTo(c) { st.c = ll(c); post({ t: 'view', c: st.c, z: st.z, animate: true }); return m },
+      getCenter() { return { lat: st.c[0], lng: st.c[1] } },
+      getZoom() { return st.z },
+      getBounds() { const b = st.b || guess(); return { getNorth: () => b.n, getSouth: () => b.s, getEast: () => b.e, getWest: () => b.w } },
+      on(ev, fn) { (on[ev] ||= []).push(fn); return m },
+      invalidateSize() { return m }
+    };
+  });
+}
 async function makeMap(el, center, zoom, opts = {}) {
-  if (appleMapOn()) { try { return appleMap(await loadMapKit(), el, center, zoom) } catch (e) { console.warn('Apple Maps', e); MAPKIT_WHY = e?.message || String(e); if (NATIVE) renderSoon() } }
+  if (appleMapOn() && NATIVE) { try { return await frameMap(el, center, zoom) } catch (e) { console.warn('Apple Maps', e); MAPKIT_WHY = e?.message || String(e); renderSoon() } }
+  else if (appleMapOn()) { try { return appleMap(await loadMapKit(), el, center, zoom) } catch (e) { console.warn('Apple Maps', e); MAPKIT_WHY = e?.message || String(e); if (NATIVE) renderSoon() } }
   const L = await loadLeaflet();
   const m = L.map(el, { zoomControl: opts.zoomControl !== false, attributionControl: !!MAP_TILES?.url }).setView(center, zoom);
   if (MAP_TILES?.url) L.tileLayer(MAP_TILES.url, { maxZoom: 19, attribution: MAP_TILES.attribution || '' }).addTo(m);
@@ -1525,6 +1576,12 @@ function appleMap(mk, el, center, zoom) {
 // Pins on either kind of map. Returns something with setLatLng, for the pin you move when adding a place.
 function addPin(m, at, p, community, onClick) {
   const [lat, lng] = Array.isArray(at) ? at : [at.lat, at.lng];
+  if (m._fm) {
+    const id = m._id(), sp = (p.sports || [])[0];
+    m._post({ t: 'pin', id, lat, lng, community: !!community, sport: sportCls(sp) === 'sport-flag' ? 'flag' : 'hoops', icon: community ? SPORT_PIN[sp] || VENUE_ICON[p.kind] || '★' : VENUE_ICON[p.kind] || '★', label: p.name || 'Place' });
+    if (onClick) m._taps.set(id, onClick);
+    return { setLatLng: c => m._post({ t: 'move-pin', id, lat: c.lat, lng: c.lng }) };
+  }
   if (m._am) {
     const mk = m._mk, html = pinHtml(p, community);
     const a = new mk.Annotation(new mk.Coordinate(lat, lng), () => { const d = document.createElement('div'); d.innerHTML = html; d.style.cssText = 'width:34px;height:34px'; return d },
@@ -1540,6 +1597,7 @@ function addPin(m, at, p, community, onClick) {
   return mkr;
 }
 function clearPins(m) {
+  if (m._fm) { m._post({ t: 'clear' }); m._taps.clear(); return }
   if (m._am) { if (m._pins.length) m._am.removeAnnotations(m._pins); m._pins = [] }
   else m._pinLayer?.clearLayers();
 }

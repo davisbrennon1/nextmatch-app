@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<meta name="robots" content="noindex">
+<title>NextMatch map</title>
+<!-- The Apple map for the iPhone app. Apple's web map only answers real websites, and inside the app the page
+     isn't one, so the app shows this page from the live site in a frame and talks to it with messages
+     (see frameMap() in app.js). It accepts only plain data (numbers, short text), never page code. -->
+<style>
+html,body,#m{margin:0;height:100%;background:#f4f2ec;overflow:hidden}
+.pin{display:grid;place-items:center;width:34px;height:34px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:#fff;border:2px solid var(--sport);color:var(--sport);box-shadow:0 3px 8px #0b2a3f40;font:700 15px/1 system-ui,sans-serif;cursor:pointer;box-sizing:border-box}
+.pin>*{transform:rotate(45deg)}
+.pin.pin-c{background:var(--sport);color:#fff;border-color:#fff}
+.pin.pin-c b{font-size:17px}
+.pin.pin-u{background:#eef1f3;border-color:#a7b1b9;color:#8b96a0;box-shadow:0 2px 5px #0b2a3f26;opacity:.9}
+.sport-hoops{--sport:#e8590c}.sport-flag{--sport:#2b8a3e}
+</style>
+</head>
+<body>
+<div id="m"></div>
+<script type="module" src="map-frame.js"></script>
+</body>
+</html>

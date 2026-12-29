@@ -45,7 +45,7 @@ phone and stored in the database, so Firebase Storage isn't needed). The map use
 loaded when the Map opens; its CSS is inlined in `styles.css`. Street map pictures come from
 `MAP_TILES` in `public/config.js` (OpenStreetMap). On Apple devices (and Settings → Maps app = Apple) the street map is Apple Maps
 (a real MapKit JS map made by `makeMap()`/`appleMap()`, which answers the same few Leaflet calls; pins go through `addPin`/`clearPins`); its key is `public/apple-maps.js`, empty in git and filled in
-by `scripts/apple-maps-token.mjs` in both GitHub jobs from the `MAPKIT_KEY_ID`/`MAPKIT_KEY` secrets (OpenStreetMap until then). If MapKit fails inside the iPhone app, the Map shows the reason under the key (`MAPKIT_WHY`). the preview sets it to `null` because artifacts
+by `scripts/apple-maps-token.mjs` in both GitHub jobs from the `MAPKIT_KEY_ID`/`MAPKIT_KEY` secrets (OpenStreetMap until then). Inside the iPhone app Apple answers MapKit JS with "Unauthorized" (the page isn't a website), so there the map is the live site's `public/map-frame.html` (+ `map-frame.js`) in a frame, driven by messages from `frameMap()` (plain data only; pins re-sent if the frame reloads). If it still fails, the Map shows the reason under the key (`MAPKIT_WHY`). the preview sets it to `null` because artifacts
 can't load outside images, so pins show on a plain grid there. Places or pictures reported by 3
 people are hidden by the server (`onReport`). Unconfirmed OpenStreetMap parks/courts (gray pins, "Not confirmed yet") are
 off at the owner's request: `SHOW_UNCONFIRMED = false` in app.js (the Add a court or field button and link stay).
