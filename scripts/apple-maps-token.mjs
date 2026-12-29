@@ -15,3 +15,13 @@ catch { console.log('::error::The MAPKIT_KEY secret is not a whole .p8 key file.
 const sig = sign('sha256', Buffer.from(`${head}.${body}`), { key, dsaEncoding: 'ieee-p1363' }).toString('base64url');
 writeFileSync(new URL('../public/apple-maps.js', import.meta.url), `// Made by scripts/apple-maps-token.mjs on ${new Date().toISOString().slice(0, 10)}.\nexport const APPLE_MAPS_TOKEN = '${head}.${body}.${sig}';\n`);
 console.log('Apple Maps key written (good for a year).');
+// Ask Apple whether it accepts the key, the way the map does when it starts, from the website and from inside
+// the iPhone app. Only the answer's status is printed. Never stops the publish.
+for (const [where, origin] of [['the website', 'https://nextmatch-9a6eb.web.app'], ['inside the iPhone app', 'capacitor://localhost'], ['no address', '']]) {
+  try {
+    const r = await fetch('https://cdn.apple-mapkit.com/ma/bootstrap?apiVersion=2&mkjsVersion=5.79.95&poi=1', {
+      headers: { Authorization: `Bearer ${head}.${body}.${sig}`, ...(origin ? { Origin: origin, Referer: origin + '/' } : {}) } });
+    const why = r.ok ? '' : ' ' + (await r.text()).replace(/\s+/g, ' ').slice(0, 200);
+    console.log(`Apple's answer for ${where}: ${r.status} ${r.ok ? 'ACCEPTED' : 'REFUSED'}${why}`);
+  } catch (e) { console.log(`Could not ask Apple (${where}):`, e.message) }
+}

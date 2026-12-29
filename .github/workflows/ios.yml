@@ -21,6 +21,7 @@ on:
       - 'mobile/**'
       - 'public/**'
       - '.github/workflows/ios.yml'
+      - 'scripts/apple-maps-token.mjs'
   workflow_dispatch:
 
 concurrency:
