@@ -213,6 +213,17 @@ in `inviteCodes/{code}`; a sign-up with a code counts for the inviter only once 
   (`onCenterFan`); the ✓ Official badge is set by admins only (`centerOfficial` callable, button on the page). A court's page links
   the rec center that uses it (`placeCenter`). Page: `openCenter`; edit: `editCenter`; staff: `centerStaff`.
 
+## Apple Wallet
+
+`functions/wallet.js`: the player card (generic pass: title, points, record, city rank, next game with its court for the
+lock screen, QR to the profile) and golden tickets (event ticket per claimed Proving Ground spot). `walletLink` (callable)
+gives a 10-minute signed link to `wallet/get`; `wallet` (HTTP) is also Apple's pass web service (`/v1/devices/...`,
+`/v1/passes/...`, registrations in `walletReg`, change times in `walletPass`). `wallet.touch(uids)` pushes an update
+(APNs with the pass certificate) when players join/leave a game or a game goes final. Signing: node-forge PKCS #7 with
+Apple's WWDR G4 (downloaded at run time); pictures in `functions/wallet/`. The certificate lives in `private/wallet`
+(no client access), made by the **Set up Apple Wallet** workflow (`mobile/scripts/asc-wallet.py`). App: `walletBtn`,
+`addToWallet` (opens the link in Safari inside the iPhone app); the preview shows a picture instead (`walletPreview`).
+
 ## iPhone app (App Store)
 
 `mobile/` packages `public/` as an iPhone app with Capacitor 9 (Swift Package Manager, Node 24 for the CLI:
@@ -231,7 +242,7 @@ App Store screenshots (1320×2868) are in `marketing/app-store/`.
 
 - `node --check public/app.js`
 - Each App Store update needs a higher `MARKETING_VERSION` in `mobile/ios/App/App.xcodeproj/project.pbxproj` (now 1.1); Fill in App Store page makes that version in App Store Connect if none is open.
-- `npm test` runs 384 security-rule checks and 130 server-code checks (needs Java and
+- `npm test` runs 384 security-rule checks and 132 server-code checks (needs Java and
   `npm install` in the root and in `functions/`). GitHub Actions runs the same on every push.
 - Pushing to `main` publishes the live site once the owner has finished the README's
   "Automatic publishing" setup. Server code is published by hand: `firebase deploy --only functions`.

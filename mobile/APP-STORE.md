@@ -238,3 +238,18 @@ Without this, the Map tab uses the free OpenStreetMap street map everywhere. Wit
    - `MAPKIT_KEY_ID` = the Key ID
    - `MAPKIT_KEY` = open the .p8 file in Notepad and paste all of its text
 4. The next site update and the next iPhone build use Apple Maps. Nothing else to do.
+
+
+## Apple Wallet (player cards and golden tickets)
+
+Players tap **Add to Apple Wallet** under their player card on Today (and under a golden ticket once they claim a
+spot). The card shows their name, title, points, record, city rank and next game, and updates by itself after games.
+
+One-time setup (and again about once a year, when Apple's certificate ends):
+1. GitHub → **Actions** → **Set up Apple Wallet** → **Run workflow** → **Run workflow**.
+2. Wait about a minute. A green check means it's done.
+3. If it shows a red X saying Apple didn't let it make the Pass Type ID: in developer.apple.com → Certificates,
+   Identifiers & Profiles → Identifiers → blue **+** → **Pass Type IDs** → Continue. Description: `NextMatch player card`,
+   Identifier: `pass.com.nextmatch.sports` → Continue → Register. Then run the workflow again.
+4. If it says it couldn't save in the database: in Google Cloud → IAM, give the Firebase service account the
+   **Cloud Datastore User** role, then run it again.

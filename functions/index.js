@@ -12,6 +12,7 @@ const launch = require('./launch');
 const iap = require('./iap');
 const org = require('./organizer');
 const alerts = require('./alerts');
+const wallet = require('./wallet');
 const { onRequest } = require('firebase-functions/v2/https');
 
 setGlobalOptions({ region: 'us-central1', maxInstances: 10 });
@@ -20,6 +21,7 @@ exports.gameCreated = onDocumentCreated('games/{gid}', async ev => {
   await lib.onGameCreated(ev.data.data(), ev.data.ref);
   // Open games: city players, friends, team, rec center followers.
   await alerts.onGameCreated(ev.params.gid, ev.data.data()).catch(e => console.error('open game alert', e));
+  await wallet.touch(ev.data.data().players || []).catch(e => console.error('wallet', e));
 });
 exports.gameDeleted = onDocumentDeleted('games/{gid}', ev => alerts.onGameDeleted(ev.params.gid, ev.data.data()));
 exports.placeCreated = onDocumentCreated('places/{pid}', ev => alerts.onPlaceCreated(ev.params.pid, ev.data.data()));
@@ -28,6 +30,10 @@ exports.checkIn = onDocumentCreated('places/{pid}/here/{uid}', ev => alerts.onCh
 exports.gameUpdated = onDocumentUpdated('games/{gid}', async ev => {
   await lib.onGameUpdated(ev.data.before.data(), ev.data.after.data(), ev.data.after.ref);
   await alerts.onGameUpdated(ev.params.gid, ev.data.before.data(), ev.data.after.data()).catch(e => console.error('game alerts', e));
+  // Apple Wallet cards: next game changed (joined or left) or points changed (final score).
+  const b = ev.data.before.data(), a = ev.data.after.data(), was = new Set(b.players || []), now = new Set(a.players || []);
+  const changed = a.status === 'final' && b.status !== 'final' ? [...now] : [...now, ...was].filter(u => was.has(u) !== now.has(u) || b.when?.toMillis?.() !== a.when?.toMillis?.());
+  if (changed.length) await wallet.touch(changed).catch(e => console.error('wallet', e));
 });
 
 exports.directMessage = onDocumentCreated('conversations/{cid}/messages/{mid}', ev =>
@@ -128,6 +134,17 @@ exports.appStoreNotify = onRequest(async (req, res) => {
 
 // Free forever list (Settings → Free forever, owner only).
 const adminAuth = () => require('firebase-admin/auth').getAuth();
+// Apple Wallet: the pass web service and the "Add to Apple Wallet" link.
+exports.wallet = onRequest({ timeoutSeconds: 60 }, (req, res) => wallet.handle(req, res, lib.PG_EVENTS));
+exports.walletLink = onCall(async req => {
+  if (!req.auth) throw new HttpsError('unauthenticated', 'Sign in first.');
+  const kind = String(req.data?.kind || 'card');
+  if (kind !== 'card' && !lib.PG_EVENTS[kind]) throw new HttpsError('invalid-argument', 'Unknown pass.');
+  const { getFirestore } = require('firebase-admin/firestore');
+  if (kind !== 'card' && !(await getFirestore().doc(`pgEntries/${kind}/claims/${req.auth.uid}`).get()).exists) throw new HttpsError('failed-precondition', 'Claim your spot first.');
+  const url = await wallet.linkFor(req.auth.uid, kind);
+  return url ? { url } : { setup: false };
+});
 exports.compGrant = onCall(async req => {
   if (!req.auth || !(await iap.isAdmin(req.auth.uid, req.auth.token?.email))) throw new HttpsError('permission-denied', 'Only the owner can do this.');
   try { return await iap.compSet(req.data?.email, req.data?.on !== false, async e => (await adminAuth().getUserByEmail(e)).uid) }

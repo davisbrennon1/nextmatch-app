@@ -4,6 +4,7 @@
 // It also plays the server's part (points, notifications) and makes sample players
 // respond: they confirm scores you report, approve your team requests and reply to messages.
 import { FACES } from './faces.js';
+window.__nmPreview = true; // lets the app show preview-only pictures (Apple Wallet pass)
 
 /* ───────── Timestamps and field helpers ───────── */
 export class Timestamp {
@@ -373,6 +374,8 @@ export function httpsCallable(f, name) {
     // Mirrors compGrant / compList in functions/index.js (the owner's Free forever list).
     if (name === 'compGrant') { const e = String(data?.email || '').trim().toLowerCase(); if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)) throw err('functions/invalid-argument', 'That doesn’t look like an email address.'); const l = new Set(get('comp/list')?.emails || []); data?.on === false ? l.delete(e) : l.add(e); put('comp/list', { emails: [...l] }); return { data: { email: e, signedUp: false } } }
     if (name === 'compList') return { data: { people: (get('comp/list')?.emails || []).sort().map(email => ({ email, name: '', signedUp: false })) } };
+    // walletLink: the real server returns a link to the signed pass; the preview shows a picture of it instead.
+    if (name === 'walletLink') return { data: { preview: true } };
     // Mirrors centerOfficial in functions/index.js (owner only).
     if (name === 'centerOfficial') { const c = get('centers/' + data?.id); if (!c) throw err('functions/not-found', 'That rec center page is gone.'); put('centers/' + data.id, { ...c, official: data?.on !== false }); return { data: { ok: true } } }
     if (name === 'venues') return { data: { city: data.city, venues: clone(SAMPLE_VENUES[data.city] || []), source: 'sample' } };

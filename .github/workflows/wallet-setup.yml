@@ -1,0 +1,38 @@
+# Sets up Apple Wallet passes: the Pass Type ID, its certificate, and saves it for the server
+# (Actions tab → "Set up Apple Wallet" → Run workflow). Run it again about once a year when Apple's certificate ends.
+# Uses the Apple key secrets (APPSTORE_*, APPLE_TEAM_ID) and FIREBASE_SERVICE_ACCOUNT. See mobile/APP-STORE.md, "Apple Wallet".
+name: Set up Apple Wallet
+
+on:
+  workflow_dispatch:
+
+jobs:
+  wallet:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Make the Wallet certificate
+        env:
+          KEY: ${{ secrets.APPSTORE_API_KEY }}
+          KEY_ID: ${{ secrets.APPSTORE_KEY_ID }}
+          ISSUER: ${{ secrets.APPSTORE_ISSUER_ID }}
+          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          SA_KEY: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          PROJECT: ${{ vars.FIREBASE_PROJECT_ID }}
+        run: |
+          for v in KEY KEY_ID ISSUER TEAM_ID SA_KEY; do
+            if [ -z "${!v}" ]; then echo "::error::A secret is missing ($v). See mobile/APP-STORE.md."; exit 1; fi
+          done
+          mkdir -p "$RUNNER_TEMP/keys"; printf '%s\n' "$KEY" > "$RUNNER_TEMP/keys/key.p8"
+          export KEY_PATH="$RUNNER_TEMP/keys/key.p8"
+          python3 -m venv "$RUNNER_TEMP/py" && "$RUNNER_TEMP/py/bin/pip" install -q 'pyjwt[crypto]'
+          st=0; "$RUNNER_TEMP/py/bin/python" -u mobile/scripts/asc-wallet.py > "$RUNNER_TEMP/out.txt" 2>&1 || st=$?
+          cat "$RUNNER_TEMP/out.txt"
+          { echo '### Apple Wallet'; echo '```'; cat "$RUNNER_TEMP/out.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          exit $st
+
+      - name: Remove the keys
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/keys" "$RUNNER_TEMP/wallet"

@@ -439,6 +439,9 @@ console.log('— Alerts: open games, switches, daily limit, changes, cancel');
   await admin(db => updateDoc(doc(db, 'users/pa'), { rp: 100, cityRank: 1 }));
   await A.rankJobs(new Date('2027-03-02T18:00:00Z'));
   check('moving up in your city rankings', (await notifs('pb')).some(n => n.type === 'rank' && /#1 in Waco/.test(n.title)));
+  const W = require('../functions/wallet.js');
+  check('Apple Wallet waits until it is set up', (await W.linkFor('pa', 'card')) === null);
+  check('Wallet titles match the app', W.tierOf(0) === 'Rookie' && W.tierOf(2500) === 'Starter' && W.tierOf(12000) === 'Legend');
   check('close to the next title', (await notifs('pb')).some(n => n.type === 'tier' && /100 points from Contender/.test(n.title)));
 }
 
