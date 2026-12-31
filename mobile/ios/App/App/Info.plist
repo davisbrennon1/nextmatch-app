@@ -55,5 +55,20 @@
 	<false/>
 	<key>UIViewControllerBasedStatusBarAppearance</key>
 	<true/>
+	<key>NMKeychainGroup</key>
+	<string>$(AppIdentifierPrefix)com.nextmatch.sports.shared</string>
+	<key>NMWidgetURL</key>
+	<string>https://us-central1-nextmatch-9a6eb.cloudfunctions.net/widget</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>com.nextmatch.sports</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>nextmatch</string>
+			</array>
+		</dict>
+	</array>
 </dict>
 </plist>

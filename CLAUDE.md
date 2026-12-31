@@ -224,6 +224,17 @@ Apple's WWDR G4 (downloaded at run time); pictures in `functions/wallet/`. The c
 (no client access), made by the **Set up Apple Wallet** workflow (`mobile/scripts/asc-wallet.py`). App: `walletBtn`,
 `addToWallet` (opens the link in Safari inside the iPhone app); the preview shows a picture instead (`walletPreview`).
 
+## iPhone widgets
+
+`mobile/ios/App/NextMatchWidget/` (WidgetKit extension `com.nextmatch.sports.widget`, added with the xcodeproj gem):
+"Next game" (home small/medium, lock screen rectangular/inline/circular, countdown) and "Open games" (home small/medium).
+Data: `functions/widget.js` (`widget?t=KEY` HTTP, `widgetToken` callable, keys in `widgetTokens/{uid}`). The app's
+`widgetSync()` (called from `render()`, native only) sends the key and current data to the native `NMWidget` plugin
+(`App/WidgetPlugin.swift`, registered by `MainViewController`), which saves them in the shared keychain group
+(`Shared/WidgetStore.swift`, `keychain-access-groups` in both .entitlements, `NMKeychainGroup`/`NMWidgetURL` in both
+Info.plists) and redraws widgets. Taps open `nextmatch://game/ID` → `appUrlOpen` → `routeTo`. The cloud build signs the
+widget with its own profile (`asc-sign.py` makes the bundle ID and profile; ios.yml maps both in ExportOptions).
+
 ## iPhone app (App Store)
 
 `mobile/` packages `public/` as an iPhone app with Capacitor 9 (Swift Package Manager, Node 24 for the CLI:
@@ -242,7 +253,7 @@ App Store screenshots (1320×2868) are in `marketing/app-store/`.
 
 - `node --check public/app.js`
 - Each App Store update needs a higher `MARKETING_VERSION` in `mobile/ios/App/App.xcodeproj/project.pbxproj` (now 1.1); Fill in App Store page makes that version in App Store Connect if none is open.
-- `npm test` runs 384 security-rule checks and 132 server-code checks (needs Java and
+- `npm test` runs 384 security-rule checks and 135 server-code checks (needs Java and
   `npm install` in the root and in `functions/`). GitHub Actions runs the same on every push.
 - Pushing to `main` publishes the live site once the owner has finished the README's
   "Automatic publishing" setup. Server code is published by hand: `firebase deploy --only functions`.

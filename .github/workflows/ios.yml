@@ -126,7 +126,7 @@ jobs:
           #    (Xcode's own automatic signing needs a registered iPhone; this doesn't.) Removed again at the end.
           "$PY" ../../scripts/asc-sign.py setup "$WORK" > "$WORK/vars.sh"
           source "$WORK/vars.sh"
-          echo "CERT_ID=$CERT_ID" >> "$GITHUB_ENV"; echo "PROFILE_ID=$PROFILE_ID" >> "$GITHUB_ENV"
+          echo "CERT_ID=$CERT_ID" >> "$GITHUB_ENV"; echo "PROFILE_ID=$PROFILE_ID" >> "$GITHUB_ENV"; echo "WPROFILE_ID=$WPROFILE_ID" >> "$GITHUB_ENV"
 
           # 2. Put the certificate in a temporary keychain for codesign.
           KC="$RUNNER_TEMP/sign.keychain-db"; KCPW=$(uuidgen)
@@ -142,16 +142,19 @@ jobs:
           security find-identity -v -p codesigning "$KC"
 
           # 3. Sign only the app itself by hand (the Firebase/Capacitor packages need no profile).
-          python3 - "$TEAM" "$PROFILE_NAME" <<'PYEOF'
+          python3 - "$TEAM" "$PROFILE_NAME" "$WPROFILE_NAME" <<'PYEOF'
           import re, sys
-          team, prof = sys.argv[1], sys.argv[2]
+          team, prof, wprof = sys.argv[1], sys.argv[2], sys.argv[3]
           p = 'App.xcodeproj/project.pbxproj'; s = open(p).read()
           def fix(m):
               b = m.group(0)
-              if 'PRODUCT_BUNDLE_IDENTIFIER = com.nextmatch.sports' not in b or 'name = Release' not in b:
+              if 'name = Release' not in b:
+                  return b
+              use = prof if 'PRODUCT_BUNDLE_IDENTIFIER = com.nextmatch.sports;' in b else wprof if 'PRODUCT_BUNDLE_IDENTIFIER = com.nextmatch.sports.widget;' in b else None
+              if not use:
                   return b
               b = b.replace('CODE_SIGN_STYLE = Automatic;', 'CODE_SIGN_STYLE = Manual;\n\t\t\t\tCODE_SIGN_IDENTITY = "Apple Distribution";\n'
-                            f'\t\t\t\tDEVELOPMENT_TEAM = {team};\n\t\t\t\tPROVISIONING_PROFILE_SPECIFIER = "{prof}";')
+                            f'\t\t\t\tDEVELOPMENT_TEAM = {team};\n\t\t\t\tPROVISIONING_PROFILE_SPECIFIER = "{use}";')
               return b
           s2 = re.sub(r'\w+ /\* Release \*/ = \{\s*isa = XCBuildConfiguration;.*?name = Release;\s*\};', fix, s, flags=re.S)
           assert s2 != s, 'App Release settings not found'
@@ -175,7 +178,7 @@ jobs:
             <key>teamID</key><string>$TEAM</string>
             <key>signingStyle</key><string>manual</string>
             <key>signingCertificate</key><string>Apple Distribution</string>
-            <key>provisioningProfiles</key><dict><key>$BUNDLE_ID</key><string>$PROFILE_NAME</string></dict>
+            <key>provisioningProfiles</key><dict><key>$BUNDLE_ID</key><string>$PROFILE_NAME</string><key>$BUNDLE_ID.widget</key><string>$WPROFILE_NAME</string></dict>
             <key>uploadSymbols</key><true/>
             <key>manageAppVersionAndBuildNumber</key><false/>
           </dict></plist>
@@ -194,7 +197,7 @@ jobs:
         run: |
           export KEY_PATH="$RUNNER_TEMP/keys/AuthKey_${KEY_ID}.p8"
           if [ -n "$CERT_ID$PROFILE_ID" ] && [ -x "$RUNNER_TEMP/py/bin/python" ]; then
-            "$RUNNER_TEMP/py/bin/python" scripts/asc-sign.py cleanup "$CERT_ID" "$PROFILE_ID"
+            "$RUNNER_TEMP/py/bin/python" scripts/asc-sign.py cleanup "$CERT_ID" "$PROFILE_ID" "$WPROFILE_ID"
           fi
           security delete-keychain "$RUNNER_TEMP/sign.keychain-db" 2>/dev/null || true
 

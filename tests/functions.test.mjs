@@ -442,6 +442,14 @@ console.log('— Alerts: open games, switches, daily limit, changes, cancel');
   const W = require('../functions/wallet.js');
   check('Apple Wallet waits until it is set up', (await W.linkFor('pa', 'card')) === null);
   check('Wallet titles match the app', W.tierOf(0) === 'Rookie' && W.tierOf(2500) === 'Starter' && W.tierOf(12000) === 'Legend');
+  const WG = require('../functions/widget.js');
+  const wt = await WG.tokenFor('pb');
+  check('widget key is made once and kept', wt.length === 48 && (await WG.tokenFor('pb')) === wt);
+  await admin(db => setDoc(doc(db, 'games/wg1'), { ...og, players: ['pb'], home: ['pb'], hostUid: 'pb' }));
+  await admin(db => setDoc(doc(db, 'games/wg2'), { ...og, hostUid: 'pa' }));
+  const wd = await WG.dataFor('pb');
+  check('widget shows your next game', wd?.next?.id === 'wg1' && wd.next.venue === 'Cameron Park', JSON.stringify(wd?.next));
+  check('widget shows open games near you (not yours)', wd?.open?.some(g => g.id === 'wg2') && !wd.open.some(g => g.id === 'wg1'), JSON.stringify(wd?.open));
   check('close to the next title', (await notifs('pb')).some(n => n.type === 'tier' && /100 points from Contender/.test(n.title)));
 }
 

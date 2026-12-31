@@ -66,18 +66,29 @@ def setup(work):
                 'attributes': {'certificateType': 'DISTRIBUTION', 'csrContent': csr_text}}})['data']
     open(cer, 'wb').write(base64.b64decode(cert['attributes']['certificateContent']))
 
-    name = f'NextMatch CI {int(time.time())}'
-    prof = call('POST', '/profiles', {'data': {'type': 'profiles',
-                'attributes': {'name': name, 'profileType': 'IOS_APP_STORE'},
-                'relationships': {'bundleId': {'data': {'type': 'bundleIds', 'id': bid}},
-                                  'certificates': {'data': [{'type': 'certificates', 'id': cert['id']}]}}}})['data']
-    content = base64.b64decode(prof['attributes']['profileContent'])
-    uuid = prof['attributes']['uuid']
-    home = os.path.expanduser('~')
-    for d in ('Library/MobileDevice/Provisioning Profiles', 'Library/Developer/Xcode/UserData/Provisioning Profiles'):
-        os.makedirs(os.path.join(home, d), exist_ok=True)
-        open(os.path.join(home, d, uuid + '.mobileprovision'), 'wb').write(content)
-    print(f'CERT_ID={cert["id"]}\nPROFILE_ID={prof["id"]}\nPROFILE_NAME="{name}"\nKEY_FILE={key}\nCER_FILE={cer}')
+    def profile(bundle_ref, name):
+        prof = call('POST', '/profiles', {'data': {'type': 'profiles',
+                    'attributes': {'name': name, 'profileType': 'IOS_APP_STORE'},
+                    'relationships': {'bundleId': {'data': {'type': 'bundleIds', 'id': bundle_ref}},
+                                      'certificates': {'data': [{'type': 'certificates', 'id': cert['id']}]}}}})['data']
+        content = base64.b64decode(prof['attributes']['profileContent'])
+        home = os.path.expanduser('~')
+        for d in ('Library/MobileDevice/Provisioning Profiles', 'Library/Developer/Xcode/UserData/Provisioning Profiles'):
+            os.makedirs(os.path.join(home, d), exist_ok=True)
+            open(os.path.join(home, d, prof['attributes']['uuid'] + '.mobileprovision'), 'wb').write(content)
+        return prof['id']
+
+    stamp = int(time.time())
+    name = f'NextMatch CI {stamp}'
+    pid = profile(bid, name)
+    # The home and lock screen widget is its own small app inside the app, with its own ID and profile.
+    wbundle = bundle + '.widget'
+    wfound = [b for b in call('GET', f'/bundleIds?filter[identifier]={wbundle}&limit=200')['data'] if b['attributes']['identifier'] == wbundle]
+    wbid = wfound[0]['id'] if wfound else call('POST', '/bundleIds', {'data': {'type': 'bundleIds',
+            'attributes': {'identifier': wbundle, 'name': 'NextMatch Widget', 'platform': 'IOS'}}})['data']['id']
+    wname = f'NextMatch Widget CI {stamp}'
+    wpid = profile(wbid, wname)
+    print(f'CERT_ID={cert["id"]}\nPROFILE_ID={pid}\nPROFILE_NAME="{name}"\nWPROFILE_ID={wpid}\nWPROFILE_NAME="{wname}"\nKEY_FILE={key}\nCER_FILE={cer}')
 
 
 def testers(number):
@@ -112,9 +123,10 @@ def testers(number):
         print('No internal TestFlight group yet. Make one in App Store Connect > TestFlight > Internal Testing.')
 
 
-def cleanup(cert_id, profile_id):
-    if profile_id:
-        call('DELETE', f'/profiles/{profile_id}', ok=(204, 404))
+def cleanup(cert_id, *profile_ids):
+    for profile_id in profile_ids:
+        if profile_id:
+            call('DELETE', f'/profiles/{profile_id}', ok=(204, 404))
     if cert_id:
         call('DELETE', f'/certificates/{cert_id}', ok=(204, 404))
 
@@ -125,4 +137,4 @@ if __name__ == '__main__':
     elif sys.argv[1] == 'testers':
         testers(sys.argv[2])
     else:
-        cleanup(*(sys.argv[2:4] + ['', ''])[:2])
+        cleanup(*sys.argv[2:])

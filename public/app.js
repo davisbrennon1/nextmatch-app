@@ -1029,6 +1029,7 @@ function shell() {
 }
 function render() {
   if (!S.me || $('#app').hidden) return;
+  widgetSync();
   // Keep whatever someone is typing when live data re-renders the page.
   const a = document.activeElement, keep = a && a.id && $('#view').contains(a) ? { id: a.id, v: a.value, s: a.selectionStart } : null;
   shell();
@@ -4234,6 +4235,8 @@ if (NATIVE) {
   cap('FirebaseMessaging', 'checkPermissions').then(p => { nativePerm = p.receive === 'granted' ? 'granted' : p.receive === 'denied' ? 'denied' : 'default'; if (nativePerm === 'granted' && S.uid) enablePush(true); renderSoon() }).catch(() => { });
   // Tapping a notification opens the game, post or chat it's about (same links as the website's #routes).
   window.Capacitor.addListener('FirebaseMessaging', 'notificationActionPerformed', e => { const l = e?.notification?.data?.link; if (l) location.hash = String(l).replace(/^.*#/, '') });
+  // Widget taps open nextmatch://game/ID (or nextmatch://play).
+  window.Capacitor.addListener('App', 'appUrlOpen', e => { const m = String(e?.url || '').match(/^nextmatch:\/\/(.+)$/); if (m) location.hash = m[1] });
   window.Capacitor.addListener('FirebaseMessaging', 'tokenReceived', e => saveToken(e?.token).catch(() => { }));
 }
 
@@ -4451,10 +4454,28 @@ function editMe() {
     closeSheet(); toast('Profile saved.');
   };
 }
+// iPhone widgets (Next game, Open games): hand the native widget its key and the latest data, when it changes.
+let WIDGET_LAST = '', WIDGET_T = 0;
+function widgetSync() {
+  if (!NATIVE || !S.uid || !S.me) return;
+  clearTimeout(WIDGET_T); WIDGET_T = setTimeout(async () => {
+    const now = Date.now(), spots = g => Math.max(0, size(g) * 2 - (g.players || []).length);
+    const shape = g => ({ id: g.id, format: g.format, sport: g.sport, venue: g.venue, when: toDate(g.when).toISOString(), spots: spots(g) });
+    const next = S.myGames.filter(g => g.status === 'open' && toDate(g.when) > now).sort((a, b) => toDate(a.when) - toDate(b.when))[0];
+    const open = S.games.filter(g => g.status === 'open' && !g.leagueId && !g.challengedUid && toDate(g.when) > now && !(g.players || []).includes(S.uid) && spots(g) > 0).sort((a, b) => toDate(a.when) - toDate(b.when)).slice(0, 3);
+    const data = { name: S.me.name, rp: S.me.rp || 0, tier: tierOf(S.me.rp || 0, S.uid).name, city: myCity(), next: next ? shape(next) : null, open: open.map(shape) };
+    const json = JSON.stringify(data); if (json === WIDGET_LAST) return;
+    try {
+      let token = ls.get('wt_' + S.uid, '');
+      if (!token) { token = (await httpsCallable(fns, 'widgetToken')({})).data?.token || ''; if (token) ls.set('wt_' + S.uid, token) }
+      await cap('NMWidget', 'set', { token, data }); WIDGET_LAST = json;
+    } catch (e) { console.warn('widget', e?.message || e) }
+  }, 2500);
+}
 async function doSignOut() {
   closeSheet(); S.tab = 'today';
   const t = ls.get('pushToken', ''); if (t) { try { await deleteDoc(doc(db, 'users', S.uid, 'tokens', t)) } catch { } ls.set('pushToken', '') }
-  signOut(auth); if (NATIVE) cap('FirebaseAuthentication', 'signOut').catch(() => { });
+  signOut(auth); if (NATIVE) { cap('FirebaseAuthentication', 'signOut').catch(() => { }); cap('NMWidget', 'clear').catch(() => { }); WIDGET_LAST = '' }
 }
 async function openProfile(uid) {
   closeSheet(); if (uid === S.uid) return go('me');

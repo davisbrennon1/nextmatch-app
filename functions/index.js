@@ -13,6 +13,7 @@ const iap = require('./iap');
 const org = require('./organizer');
 const alerts = require('./alerts');
 const wallet = require('./wallet');
+const widget = require('./widget');
 const { onRequest } = require('firebase-functions/v2/https');
 
 setGlobalOptions({ region: 'us-central1', maxInstances: 10 });
@@ -145,6 +146,9 @@ exports.walletLink = onCall(async req => {
   const url = await wallet.linkFor(req.auth.uid, kind);
   return url ? { url } : { setup: false };
 });
+// iPhone widgets: a private key for the signed-in player, and the widget's data.
+exports.widgetToken = onCall(async req => { if (!req.auth) throw new HttpsError('unauthenticated', 'Sign in first.'); return { token: await widget.tokenFor(req.auth.uid) } });
+exports.widget = onRequest({ timeoutSeconds: 30 }, (req, res) => widget.handle(req, res));
 exports.compGrant = onCall(async req => {
   if (!req.auth || !(await iap.isAdmin(req.auth.uid, req.auth.token?.email))) throw new HttpsError('permission-denied', 'Only the owner can do this.');
   try { return await iap.compSet(req.data?.email, req.data?.on !== false, async e => (await adminAuth().getUserByEmail(e)).uid) }
