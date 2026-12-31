@@ -1,0 +1,60 @@
+# Sets up the NextMatch plans in App Store Connect and makes organizer codes
+# (Actions tab → "Set up plans and codes" → Run workflow).
+#   setup:  the Player ($11.99/month, first week free), Scout ($19.99/month) and Organizer ($5.99/month) plans,
+#           the review picture, and Apple's renewal messages to the server. Safe to run again.
+#   codes:  one-time organizer codes (3 months free, then $5.99/month). Download "organizer-codes" from the run page.
+# Uses the same Apple key secrets as the iPhone app workflow. See mobile/APP-STORE.md, "Plans".
+name: Set up plans and codes
+
+on:
+  workflow_dispatch:
+    inputs:
+      what:
+        description: 'What to do'
+        type: choice
+        options: [setup, codes]
+        default: setup
+      how_many:
+        description: 'How many organizer codes (for "codes")'
+        default: '25'
+
+jobs:
+  plans:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Talk to App Store Connect
+        env:
+          KEY: ${{ secrets.APPSTORE_API_KEY }}
+          KEY_ID: ${{ secrets.APPSTORE_KEY_ID }}
+          ISSUER: ${{ secrets.APPSTORE_ISSUER_ID }}
+          BUNDLE_ID: com.nextmatch.sports
+          WHAT: ${{ inputs.what }}
+          HOW_MANY: ${{ inputs.how_many }}
+        run: |
+          for v in KEY KEY_ID ISSUER; do
+            if [ -z "${!v}" ]; then echo "::error::A secret is missing (APPSTORE_KEY_ID, APPSTORE_ISSUER_ID or APPSTORE_API_KEY). See mobile/APP-STORE.md."; exit 1; fi
+          done
+          case "$HOW_MANY" in ''|*[!0-9]*) HOW_MANY=25;; esac
+          mkdir -p "$RUNNER_TEMP/keys" "$RUNNER_TEMP/codes"; printf '%s\n' "$KEY" > "$RUNNER_TEMP/keys/key.p8"
+          export KEY_PATH="$RUNNER_TEMP/keys/key.p8" OUT_DIR="$RUNNER_TEMP/codes"
+          python3 -m venv "$RUNNER_TEMP/py" && "$RUNNER_TEMP/py/bin/pip" install -q 'pyjwt[crypto]'
+          st=0; "$RUNNER_TEMP/py/bin/python" -u mobile/scripts/asc-subs.py "$WHAT" "$HOW_MANY" > "$RUNNER_TEMP/out.txt" 2>&1 || st=$?
+          cat "$RUNNER_TEMP/out.txt"
+          { echo '### Plans and codes'; echo '```'; cat "$RUNNER_TEMP/out.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          exit $st
+
+      - name: Save the organizer codes
+        if: inputs.what == 'codes'
+        uses: actions/upload-artifact@v4
+        with:
+          name: organizer-codes
+          path: ${{ runner.temp }}/codes/organizer-codes.csv
+          retention-days: 30
+          if-no-files-found: ignore
+
+      - name: Remove the key
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/keys"

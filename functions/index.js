@@ -9,6 +9,8 @@ initializeApp();
 const lib = require('./lib');
 const venues = require('./venues');
 const launch = require('./launch');
+const iap = require('./iap');
+const { onRequest } = require('firebase-functions/v2/https');
 
 setGlobalOptions({ region: 'us-central1', maxInstances: 10 });
 
@@ -34,7 +36,7 @@ exports.leagueUpdated = onDocumentUpdated('leagues/{lid}', ev => lib.onLeagueUpd
 exports.kidAdded = onDocumentCreated('teams/{tid}/kids/{kidId}', ev => lib.onKidAdded(ev.params.tid, ev.params.kidId, ev.data.data()));
 
 exports.payment = onDocumentCreated('payments/{pid}', ev => lib.onPayment(ev.params.pid, ev.data.data()));
-exports.userCreated = onDocumentCreated('users/{uid}', ev => lib.onUserCreated(ev.params.uid, ev.data.data()));
+exports.userCreated = onDocumentCreated('users/{uid}', async ev => { await iap.launchFreeForNewUser(ev.params.uid, lib.notify).catch(e => console.error('launch month', e)); return lib.onUserCreated(ev.params.uid, ev.data.data()) });
 exports.followCreated = onDocumentCreated('users/{uid}/following/{other}', ev => lib.onFollowCreated(ev.params.uid, ev.params.other));
 exports.postCreated = onDocumentCreated('posts/{pid}', ev => lib.onPostCreated(ev.params.pid, ev.data.data()));
 exports.postUpdated = onDocumentUpdated('posts/{pid}', ev => lib.onPostUpdated(ev.params.pid, ev.data.before.data(), ev.data.after.data()));
@@ -51,6 +53,10 @@ exports.gameReminders = onSchedule({ schedule: 'every 15 minutes', timeZone: 'Am
   await lib.backfillCommentCounts().catch(e => console.error('comment counts', e));
   // Launch courts for new cities (Dallas first), placed once on the Map.
   await launch.seedLaunchPlaces().catch(e => console.error('launch places', e));
+  // Once the paywall is on: the first 150 accounts get their first month free (earlier sign-ups, oldest first).
+  await iap.launchFreeBackfill(lib.notify).catch(e => console.error('launch month', e));
+  // Once a month: organizers on the organizer plan need 8 games a month.
+  await iap.organizerCheck(lib.notify).catch(e => console.error('organizer check', e));
   // Once a week (first run after Monday starts): 250 bonus points for each city's Player of the week.
   await lib.awardPlayerOfWeek().catch(e => console.error('player of the week', e));
   return lib.sendReminders();
@@ -74,4 +80,22 @@ exports.venues = onCall({ timeoutSeconds: 60, memory: '512MiB' }, async req => {
     console.error('venues', city, e);
     throw new HttpsError('unavailable', 'Couldn’t load places right now.');
   }
+});
+
+// App Store subscriptions (see iap.js). The app asks for its account id before buying, then sends the purchase.
+exports.iapToken = onCall(async req => {
+  if (!req.auth) throw new HttpsError('unauthenticated', 'Sign in first.');
+  return { token: await iap.iapToken(req.auth.uid) };
+});
+exports.iapVerify = onCall(async req => {
+  if (!req.auth) throw new HttpsError('unauthenticated', 'Sign in first.');
+  const jws = req.data?.jws; if (typeof jws !== 'string' || jws.length > 20000) throw new HttpsError('invalid-argument', 'No purchase to check.');
+  try { const r = await iap.iapVerify(req.auth.uid, jws); return { plan: r?.plan || null, until: r?.until || null } }
+  catch (e) { throw new HttpsError('failed-precondition', e.message) }
+});
+// Apple's renewal, refund and cancellation messages (App Store Server Notifications V2).
+exports.appStoreNotify = onRequest(async (req, res) => {
+  if (req.method !== 'POST') return res.status(405).send('POST only');
+  try { const r = await iap.appStoreNotify(req.body); console.log('App Store', JSON.stringify(r || {})); res.status(200).send('ok') }
+  catch (e) { console.error('App Store message', e); res.status(400).send('not accepted') }
 });

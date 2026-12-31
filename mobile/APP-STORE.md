@@ -138,7 +138,7 @@ Pickup hoops & flag football
 **Promotional Text** (170 max)
 
 ```
-Dallas is live! Find pickup basketball and flag football games near you, keep score, and climb your city's leaderboard. Free during launch.
+Dallas is live! Find pickup basketball and flag football games near you, keep score, and climb your city's leaderboard. First month free for the first 150 players.
 ```
 
 **Keywords** (100 max)
@@ -178,8 +178,16 @@ SAFE AND FAIR
 • Posts reported by several people are hidden automatically
 • Delete your account any time in Settings
 
-Free during launch. For adults 18+. Points have no cash value.
-Terms: https://nextmatch-9a6eb.web.app/terms.html
+PLANS
+• Player: $11.99 a month, first week free for new subscribers
+• Scout: $19.99 a month
+• The first 150 players and scouts get their first month free
+• Viewers are free: watch games, rankings and highlights
+Plans renew every month through your Apple Account unless canceled at least 24 hours before the end of the month. Manage or cancel anytime in your Apple Account settings.
+
+For adults 18+. Points have no cash value.
+Terms of Use: https://nextmatch-9a6eb.web.app/terms.html
+Privacy Policy: https://nextmatch-9a6eb.web.app/privacy.html
 ```
 
 **Notes for App Review**
@@ -191,8 +199,32 @@ Things to try: Play tab → Games (join or post a game), the scoreboard on a gam
 
 User-generated content: every post, player and game has a ⋯ menu with Report and Block. Content reported by 3 people is hidden automatically and reviewed by us. Account deletion: Settings → Delete account.
 
-Location is only used while the app is open, when the player taps "Use my location" or "I'm here", or turns on Court check-in in Settings (off by default). The app is free; there are no purchases in this version. Tournaments shown as "coming soon" have no prizes yet; Apple is not a sponsor of any NextMatch contest.
+Location is only used while the app is open, when the player taps "Use my location" or "I'm here", or turns on Court check-in in Settings (off by default). Plans (auto-renewing subscriptions): Settings → Account type → Plans, or any locked action, shows the Player plan ($11.99/month, 1 week free for new subscribers) and the Scout plan ($19.99/month), with Restore purchases, Redeem a code, Terms of Use and Privacy Policy. The Organizer plan ($5.99/month) is only given to organizers as one-time offer codes (Redeem a code). The test account may already have free time from our launch offer; the plans screen still lets you subscribe in the sandbox. Tournaments shown as "coming soon" have no prizes yet; Apple is not a sponsor of any NextMatch contest.
 ```
+
+## Plans (App Store subscriptions)
+
+Players pay **$11.99 a month** (first week free for new subscribers), scouts **$19.99 a month**, viewers are free.
+The first **150** players and scouts get their **first month free** (automatic, once the paywall is on).
+Organizers get the **Organizer plan**: 3 months free with a code, then **$5.99 a month** (half price) for as long as
+they run **8 games a month**. One short month: a warning. Two in a row: they're asked to switch to the player plan,
+and 30 days later the organizer price stops unlocking playing.
+
+One time, in this order:
+1. **App Store Connect → Business:** accept the **Paid Apps** agreement, add your **bank account** and fill in the
+   **tax forms**. Apple can't sell plans until all three say *Active* (can take a day).
+2. **GitHub → Actions → Set up plans and codes → Run workflow** (What to do: `setup`). It makes the 3 plans with their
+   prices, the free week, the picture for Apple's reviewer, and tells Apple where to send renewals.
+3. Publish the new server code (the zip I send), then a new TestFlight build, and test buying with a
+   **Sandbox account** (App Store Connect → Users and Access → Sandbox → add a tester with an email you don't use for Apple).
+4. Make version **1.1**, run **Fill in App Store page**, and on the version page under **In-App Purchases and
+   Subscriptions** tick **Player**, **Scout** and **Organizer**. Then **Add for Review**.
+5. When Apple approves it and it's released: Firebase console → Firestore → `config` → `app` → set `paywall` to
+   `true` (boolean). From then on playing needs a plan, and the first 150 get their free month.
+
+**Organizer codes:** Actions → **Set up plans and codes** → Run workflow → What to do: `codes`, How many: e.g. `25`.
+When it's done, open the run and download **organizer-codes** (a spreadsheet with one code and a tap-to-redeem link
+per row, good for 6 months). Give one to each organizer; they tap the link, or in the app Plans → **Redeem a code**.
 
 ## Apple Maps on the Map tab (optional)
 

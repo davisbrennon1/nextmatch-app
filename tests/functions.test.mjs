@@ -327,5 +327,37 @@ check('weeks start on Monday', lib.weekKey(new Date('2026-12-06T18:00:00Z')) ===
 { const r = lib.weeklyStreak({ streak: 6, bestStreak: 8, weekKey: '2026-11-30', weekRp: 50, lastWeekKey: '2026-11-23', lastWeekRp: 10 }, 20, false, true, '2026-11-23');
   check('a loss ends the streak; a late score counts for last week', r.streak === 0 && r.bestStreak === 8 && r.lastWeekRp === 30 && r.weekRp === undefined, JSON.stringify(r)); }
 
+// App Store plans: the first 150 get a month free once the paywall is on; signatures must be Apple's.
+{ const iap = require('../functions/iap.js');
+  console.log('— Launch month and App Store checks');
+  await admin(db => setDoc(doc(db, 'config/app'), { paywall: true }, { merge: true }));
+  await setDoc(doc(as('lf1'), 'users', 'lf1'), { ...user('Launch One'), role: 'player' });
+  const lf = await waitFor(async () => { const u = await read('users/lf1'); return u?.launchFree && u });
+  const days = lf?.paidUntil ? (lf.paidUntil.toMillis() - Date.now()) / 864e5 : 0;
+  check('a new player gets their first month free while spots last', lf?.launchFree >= 1 && days > 29 && days < 31 && lf.paidSource === 'launch', JSON.stringify(lf));
+  const again = await iap.grantLaunchFree('lf1');
+  check('the free month is given only once', again === 0);
+  await admin(db => setDoc(doc(db, 'config/launchFree'), { count: iap.LAUNCH_FREE_MAX }, { merge: true }));
+  await setDoc(doc(as('lf2'), 'users', 'lf2'), { ...user('Launch Two'), role: 'player' });
+  await sleep(4000);
+  check('after 150 no more free months', !(await read('users/lf2'))?.launchFree);
+  await setDoc(doc(as('lf3'), 'users', 'lf3'), { ...user('Viewer'), role: 'viewer' });
+  await admin(db => setDoc(doc(db, 'config/launchFree'), { count: 0 }, { merge: true }));
+  check('viewers don’t use a spot', (await iap.grantLaunchFree('lf3')) === 0);
+  let refused = '';
+  try { await iap.iapVerify('lf1', 'e30.e30.e30') } catch (e) { refused = e.message }
+  check('a purchase not signed by Apple is refused', /check this purchase/.test(refused), refused);
+  check('each account gets its own Apple account id', iap.tokenFor('a') !== iap.tokenFor('b') && /^[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(iap.tokenFor('a')));
+  // A checked purchase (as if Apple signed it) unlocks the account and counts once.
+  await iap.applyTransaction({ bundleId: 'com.nextmatch.sports', productId: 'com.nextmatch.sports.scout.monthly', transactionId: 't100', originalTransactionId: 'o100', expiresDate: Date.now() + 30 * 864e5, appAccountToken: iap.tokenFor('lf2') }, { uid: 'lf2' });
+  const paid = await waitFor(async () => { const u = await read('users/lf2'); return u?.paidSource === 'appstore' && u });
+  check('a scout plan purchase unlocks the account and makes them a scout', paid?.role === 'scout' && paid.paidPlan === 'scout' && paid.paidUntil.toMillis() > Date.now() + 29 * 864e5, JSON.stringify(paid));
+  let other = '';
+  try { await iap.applyTransaction({ bundleId: 'com.nextmatch.sports', productId: 'com.nextmatch.sports.scout.monthly', transactionId: 't101', originalTransactionId: 'o100', expiresDate: Date.now() + 30 * 864e5 }, { uid: 'lf1' }) } catch (e) { other = e.message }
+  check('someone else’s App Store plan can’t be used on another account', /another NextMatch account/.test(other), other);
+  await iap.applyTransaction({ bundleId: 'com.nextmatch.sports', productId: 'com.nextmatch.sports.scout.monthly', transactionId: 't100', originalTransactionId: 'o100', expiresDate: Date.now() + 30 * 864e5, revocationDate: Date.now() });
+  check('a refund ends the paid time', (await read('users/lf2')).paidUntil.toMillis() <= Date.now() + 1000);
+  await admin(db => setDoc(doc(db, 'config/app'), { paywall: false }, { merge: true })); }
+
 console.log(`\n${pass} passed, ${failN} failed`);
 await env.cleanup(); process.exit(failN ? 1 : 0);

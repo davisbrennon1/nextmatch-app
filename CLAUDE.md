@@ -74,12 +74,22 @@ document; green dots use `lastActive` (updated every minute while the app is ope
 
 ## Account types, plans and invites
 
-Players ($3.49/week), scouts ($10.99/month) and viewers (free) pick their type at sign-up (`role` on the
-user). The paywall is off until the owner creates `config/app` with `{ paywall: true }` in Firestore; then
-playing needs an active player plan and messaging a player or scout plan (`canPlay`/`canMessage` in
-firestore.rules and app.js). `paidUntil` is only set by the server or the owner (App Store payments are
-not connected yet; they need the native App Store app). Paid time comes from `payments/{id}` documents ({ uid, days, source }), added by the
-server (App Store, later) or the owner in the console; `onPayment` extends `paidUntil`. Invite codes live
+Players ($11.99/month, first week free for new subscribers), scouts ($19.99/month) and viewers (free) pick their type at sign-up (`role` on the
+user). The paywall is off until the owner sets `config/app` `{ paywall: true }` in Firestore (after the version with plans is
+approved); then playing needs an active player plan and messaging a player or scout plan (`canPlay`/`canMessage` in
+firestore.rules and app.js). `paidUntil` is only set by the server or the owner. Plans are App Store subscriptions
+(`@capgo/native-purchases` in the app: `subscribe`, `restorePurchases`, `redeemCode`, `manageSub`, `iapStart` in app.js;
+product ids in `PRODUCT`, keep in step with `PRODUCTS` in `functions/iap.js` and `PLANS` in `mobile/scripts/asc-subs.py`).
+The app gets an account id from `iapToken`, buys, and sends Apple's signed purchase to `iapVerify`; Apple's renewal/refund
+messages go to `appStoreNotify` (URL set by the "Set up plans and codes" workflow). Both are checked against Apple's root
+certificate (`verifyJWS`), mapped in `iap/{originalTransactionId}` and `iapAccounts/{token}`, and become `payments/iap_{txId}`
+documents (`onPayment` extends `paidUntil`); the user gets `paidPlan`, `paidSource: 'appstore'` and the plan's role.
+Launch offer: the first 150 player/scout accounts get 30 days (`grantLaunchFree`, counter `config/launchFree`, given at
+sign-up and backfilled oldest-first by the 15-minute job, both only while the paywall is on). Organizer plan ($5.99/month,
+3 months free through Apple one-time offer codes made by the workflow's `codes` option, not listed in the app): `organizerCheck`
+(monthly) counts games they host or run in their leagues that reached `final`; under 8 → `orgShort` warning, twice in a row →
+`orgUntil` (30 days), after which the organizer plan stops extending `paidUntil`. Owner steps: `mobile/APP-STORE.md`, "Plans".
+`payments/{id}` documents ({ uid, days | until, source }) can also be added by the owner in the console. Invite codes live
 in `inviteCodes/{code}`; a sign-up with a code counts for the inviter only once they start a paid plan
 (their first payment), and 10 paid sign-ups give the inviter 6 months free.
 
@@ -177,7 +187,7 @@ and a signed TestFlight upload on **Run workflow** (secrets listed in the file; 
 In app.js, `NATIVE` is true inside the app: location/vibration go through native plugins (`cap()`), Google/Apple
 sign-in use the native sheets + `signInWithCredential`, push uses `FirebaseMessaging` tokens saved in
 `users/{uid}/tokens` like web tokens (server `pushTo` adds `data.link` for taps), shared links use `SITE` (the live
-site, not capacitor://localhost), and plan prices are hidden (Apple requires in-app purchase for paid plans).
+site, not capacitor://localhost), and plans are bought with Apple in-app purchase (the website links to the App Store instead).
 Directions open Apple Maps on Apple devices and Google Maps elsewhere (Settings → Maps app, `nm_mapsApp`).
 Privacy policy and terms: `public/privacy.html`, `public/terms.html` (linked from sign-in and Settings).
 App Store screenshots (1320×2868) are in `marketing/app-store/`.
@@ -185,7 +195,7 @@ App Store screenshots (1320×2868) are in `marketing/app-store/`.
 ## Checks before saving to GitHub
 
 - `node --check public/app.js`
-- `npm test` runs 336 security-rule checks and 92 server-code checks (needs Java and
+- `npm test` runs 336 security-rule checks and 101 server-code checks (needs Java and
   `npm install` in the root and in `functions/`). GitHub Actions runs the same on every push.
 - Pushing to `main` publishes the live site once the owner has finished the README's
   "Automatic publishing" setup. Server code is published by hand: `firebase deploy --only functions`.

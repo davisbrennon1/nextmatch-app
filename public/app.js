@@ -550,14 +550,17 @@ function deleteAccountSheet() {
 }
 
 /* ================= Account types, plans and invite codes ================= */
-// Player ($3.49 a week) plays: games, challenges, teams, posts, comments, likes, messages.
-// Scout ($10.99 a month): scout reports on every player, a private watch list, messages to any player,
+// Player ($11.99 a month, first week free) plays: games, challenges, teams, posts, comments, likes, messages.
+// Scout ($19.99 a month): scout reports on every player, a private watch list, messages to any player,
 // and a Scout badge. Viewer (free): looks around. A player who hasn't paid is view-only too.
 // The paywall only applies when the owner turns it on (config/app { paywall: true }); until then everyone
 // can do everything. Payments go through the App Store once the app is there; invites give free time now.
-const PLANS = { player: { name: 'Player', price: '$3.49', per: 'week' }, scout: { name: 'Scout', price: '$10.99', per: 'month' }, viewer: { name: 'Viewer', price: 'Free', per: '' } };
-// The App Store app shows no prices until plans are sold through Apple (in-app purchase); everything is free at launch.
-if (NATIVE) for (const k in PLANS) Object.assign(PLANS[k], { price: 'Free', per: '' });
+// Plans are App Store subscriptions (functions/iap.js checks each purchase with Apple). Organizers get the
+// organizer plan (half price) only through an Apple offer code ("Redeem a code"), and keep it by running 8 games a month.
+const PLANS = { player: { name: 'Player', price: '$11.99', per: 'month', trial: '1 week free' }, scout: { name: 'Scout', price: '$19.99', per: 'month' }, viewer: { name: 'Viewer', price: 'Free', per: '' }, organizer: { name: 'Organizer', price: '$5.99', per: 'month' } };
+const PRODUCT = { player: 'com.nextmatch.sports.player.monthly', scout: 'com.nextmatch.sports.scout.monthly', organizer: 'com.nextmatch.sports.organizer.monthly' };
+const APP_STORE_URL = 'https://apps.apple.com/app/id6852176414';
+const LAUNCH_FREE_MAX = 150, ORG_GAMES = 8;
 const INVITE_GOAL = 10;
 const roleOf = (p = S.me) => p?.role || 'player';
 const paidUntil = () => S.me?.paidUntil ? toDate(S.me.paidUntil) : null;
@@ -565,22 +568,84 @@ const isPaid = () => { const d = paidUntil(); return !!d && d > new Date() };
 const canPlay = () => !S.paywall || (roleOf() === 'player' && isPaid());
 const canMessage = () => !S.paywall || (['player', 'scout'].includes(roleOf()) && isPaid());
 const isScout = (p = S.me) => roleOf(p) === 'scout';
+const myPlan = () => S.me?.paidPlan || '';
 // Call at the start of anything a paid player does. Returns true (and shows the plan screen) when locked.
 function needPlan(kind = 'play') { if (kind === 'message' ? canMessage() : canPlay()) return false; openPlans(kind); return true }
 function openPlans(kind = 'play') {
-  const r = roleOf(), want = r === 'scout' && kind === 'message' ? 'scout' : r === 'scout' ? 'player' : r === 'viewer' && kind === 'message' ? 'player' : 'player';
-  const why = kind === 'message' ? 'Messaging is for players and scouts.' : r === 'scout' ? 'Playing games is for player accounts.' : r === 'viewer' ? 'Viewers can look around. To play, switch to a player account.' : 'Your player plan isn’t active yet.';
-  const card = k => `<div class="plan-card ${k === want ? 'best' : ''}"><div class="plan-top"><b>${PLANS[k].name}</b><span><strong>${PLANS[k].price}</strong>${PLANS[k].per ? ' / ' + PLANS[k].per : ''}</span></div><ul>${(k === 'player' ? ['Post and join games', 'Challenge anyone', 'Earn player points and titles', 'Teams, posts, comments and messages'] : ['Scout reports on every player', 'Private watch list', 'Message any player', 'Scout badge on your profile']).map(x => `<li>✓ ${x}</li>`).join('')}</ul>${roleOf() === k ? '' : `<button class="link" onclick="setRole('${k}')">Switch to ${PLANS[k].name.toLowerCase()} account</button>`}</div>`;
+  const r = roleOf(), want = r === 'scout' ? 'scout' : 'player';
+  const why = !S.paywall ? 'NextMatch is free right now.' : kind === 'message' ? 'Messaging is for players and scouts.' : r === 'scout' ? 'Playing games is for player accounts.' : r === 'viewer' ? 'Viewers can look around. To play, pick the player plan.' : 'Your player plan isn’t active yet.';
+  const active = isPaid() && S.me?.paidSource === 'appstore' ? myPlan() : '';
+  const left = Math.max(0, LAUNCH_FREE_MAX - (S.launchFreeCount || 0));
+  const card = k => `<div class="plan-card ${k === want ? 'best' : ''}"><div class="plan-top"><b>${PLANS[k].name}</b><span><strong>${PLANS[k].price}</strong> / ${PLANS[k].per}</span></div>${PLANS[k].trial ? `<p class="plan-trial">${PLANS[k].trial} for new subscribers, then ${PLANS[k].price} a ${PLANS[k].per}</p>` : ''}<ul>${(k === 'player' ? ['Post and join games', 'Challenge anyone', 'Earn player points and titles', 'Teams, posts, comments and messages'] : ['Scout reports on every player', 'Private watch list', 'Message any player', 'Scout badge on your profile']).map(x => `<li>✓ ${x}</li>`).join('')}</ul>
+    ${active === k ? '<p class="plan-on">✓ Your plan</p>' : NATIVE ? `<button class="btn ${k === want ? 'btn-primary' : 'btn-ghost'}" style="width:100%;margin-top:12px" onclick="subscribe('${k}')">${PLANS[k].trial ? 'Start free week' : 'Subscribe'}</button>` : ''}</div>`;
   sheet(`<div class="label">NextMatch plans</div><h2 style="margin-top:6px">Unlock ${want === 'scout' ? 'scouting' : 'playing'}</h2><p class="muted" style="margin-top:6px">${why}</p>
+    ${left ? `<div class="plan-launch"><b>First month free</b><span>The first ${LAUNCH_FREE_MAX} players and scouts on NextMatch get a month on us${S.me?.launchFree ? ' (you’re one of them)' : `: ${left} left`}.</span></div>` : ''}
+    ${active === 'organizer' ? `<div class="plan-card best"><div class="plan-top"><b>Organizer</b><span><strong>${PLANS.organizer.price}</strong> / month</span></div><p class="plan-trial">Half price while you run ${ORG_GAMES} games a month.${S.me?.orgUntil ? ` Ends ${toDate(S.me.orgUntil).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}: switch to the player plan to keep playing.` : ''}</p><p class="plan-on">✓ Your plan</p></div>` : ''}
     ${card('player')}${card('scout')}
-    <button class="btn btn-primary" style="width:100%;margin-top:14px" onclick="subscribe('${roleOf() === 'viewer' ? want : roleOf()}')">Subscribe</button>
+    ${NATIVE ? `<div class="plan-links"><button class="link" onclick="restorePurchases()">Restore purchases</button> · <button class="link" onclick="redeemCode()">Redeem a code</button>${active ? ' · <button class="link" onclick="manageSub()">Manage or cancel</button>' : ''}</div>
+    <p class="plan-legal">Payment is charged to your Apple Account. Plans renew every month unless you cancel at least 24 hours before the end of the month. Manage or cancel anytime in your Apple Account settings. <a class="link" href="${SITE}/terms.html" target="_blank" rel="noopener">Terms of Use</a> · <a class="link" href="${SITE}/privacy.html" target="_blank" rel="noopener">Privacy Policy</a></p>`
+    : `<a class="btn btn-primary" style="width:100%;margin-top:14px;text-align:center" href="${APP_STORE_URL}" target="_blank" rel="noopener">Get the iPhone app to subscribe</a><p class="plan-legal">Plans are bought in the NextMatch iPhone app. Once you subscribe there, it works here too with the same account.</p>`}
     ${roleOf() === 'viewer' ? '' : `<button class="plan-viewer" onclick="setRole('viewer')"><span><b>Viewer</b><small>Free · watch games, rankings and highlights</small></span><em>Switch to viewer</em></button>`}
     <div class="plan-free"><b>Get 6 months free</b><p>Invite people with your code. When ${INVITE_GOAL} of them start a paid plan, yours is free for 6 months.</p><button class="btn btn-ghost btn-sm" onclick="openInvite()">Get my invite code</button></div>`);
+  storePrices();
 }
-// Payments: through the App Store once NextMatch is there. Until then, say so.
-function subscribe(k) { if (NATIVE) return toast('NextMatch is free during launch. Enjoy!'); toast(`${PLANS[k].name} plans open when NextMatch is in the App Store. Invite friends with your code: when ${INVITE_GOAL} start a paid plan, you get 6 months free.`) }
+// App Store prices in the shopper's own currency (once per visit).
+let PRICES_LOADED = false;
+async function storePrices() {
+  if (!NATIVE || PRICES_LOADED) return;
+  try {
+    const { products = [] } = await cap('NativePurchases', 'getProducts', { productIdentifiers: Object.values(PRODUCT), productType: 'subs' });
+    for (const p of products) { const k = Object.keys(PRODUCT).find(x => PRODUCT[x] === p.identifier); if (k && p.priceString) PLANS[k].price = p.priceString }
+    PRICES_LOADED = true;
+  } catch (e) { console.warn('prices', e) }
+}
+// Buying: Apple's sheet, then the server checks the purchase with Apple and unlocks the account.
+async function subscribe(k) {
+  if (!NATIVE) return window.open(APP_STORE_URL, '_blank');
+  if (!PRODUCT[k]) return;
+  try {
+    toast('Opening the App Store…');
+    const { data } = await httpsCallable(fns, 'iapToken')({});
+    const tx = await cap('NativePurchases', 'purchaseProduct', { productIdentifier: PRODUCT[k], productType: 'subs', appAccountToken: data.token });
+    await sendPurchase(tx);
+  } catch (e) {
+    if (/cancel/i.test(e?.message || '')) return;
+    console.error(e); toast(e?.message && !/internal/i.test(e.message) ? e.message : 'Couldn’t finish the purchase. You weren’t charged twice; try Restore purchases.');
+  }
+}
+async function sendPurchase(tx, quiet = false) {
+  if (!tx?.jwsRepresentation) return null;
+  try {
+    const r = (await httpsCallable(fns, 'iapVerify')({ jws: tx.jwsRepresentation })).data;
+    if (!quiet && r?.plan) { closeSheet(); toast(r.plan === 'scout' ? 'You’re a scout. Happy scouting!' : r.plan === 'organizer' ? 'Organizer plan on. Run 8 games a month to keep half price.' : 'You’re in. Go find a game!') }
+    return r;
+  } catch (e) { if (!quiet) toast(e?.message || 'Couldn’t check the purchase. Try Restore purchases.'); return null }
+}
+async function restorePurchases() {
+  if (!NATIVE) return;
+  try {
+    toast('Checking with the App Store…');
+    await cap('NativePurchases', 'restorePurchases').catch(() => { });
+    const { purchases = [] } = await cap('NativePurchases', 'getPurchases', { productType: 'subs', onlyCurrentEntitlements: true });
+    let ok = 0; for (const p of purchases) if (await sendPurchase(p, true)) ok++;
+    toast(ok ? 'Your plan is back.' : 'No active NextMatch plan on this Apple Account.'); if (ok) closeSheet();
+  } catch (e) { console.error(e); toast('Couldn’t reach the App Store. Try again.') }
+}
+// Organizer codes (and any other Apple offer code): Apple's own redeem screen; the purchase arrives through the listener.
+let REDEEMING = 0;
+function redeemCode() { REDEEMING = Date.now(); if (NATIVE) cap('NativePurchases', 'presentOfferCodeRedeemSheet').catch(e => { console.error(e); toast('Couldn’t open the code screen.') }) }
+function manageSub() { if (NATIVE) cap('NativePurchases', 'manageSubscriptions').catch(() => window.open('https://apps.apple.com/account/subscriptions', '_blank')) }
+// Renewals, codes and purchases finished outside the app reach the phone here; on each open the current plan is sent once.
+let IAP_ON = false;
+function iapStart() {
+  if (!NATIVE || IAP_ON) return; IAP_ON = true;
+  try { window.Capacitor.addListener('NativePurchases', 'transactionUpdated', tx => sendPurchase(tx, Date.now() - REDEEMING > 10 * 60e3)) } catch (e) { console.warn(e) }
+  setTimeout(async () => { try { const { purchases = [] } = await cap('NativePurchases', 'getPurchases', { productType: 'subs', onlyCurrentEntitlements: true }); for (const p of purchases) await sendPurchase(p, true) } catch { } }, 4000);
+}
 async function setRole(k) {
   if (!PLANS[k] || roleOf() === k) return;
+  // A player plan doesn't cover scouting: switching to scout means the scout plan.
+  if (k === 'scout' && S.paywall && S.me?.paidSource === 'appstore' && isPaid() && myPlan() !== 'scout') return subscribe('scout');
   try { await updateDoc(doc(db, 'users', S.uid), { role: k }); S.me.role = k; toast(`You’re now a ${PLANS[k].name.toLowerCase()}.`); closeSheet(); render() } catch (e) { console.error(e); toast('Couldn’t switch. Try again.') }
 }
 // Your invite code: 6 letters and numbers, claimed once and kept forever.
@@ -771,7 +836,8 @@ function enterApp(user, data) {
   const reveal = () => { $('#gate').hidden = true; $('#app').hidden = false; $('#tabbar').hidden = false; render(); appReady() };
   if (READY || S.tab !== 'today' || location.hash.length > 1) reveal(); else waitForToday(reveal);
   subs.push(onSnapshot(doc(db, 'users', S.uid), d => { if (d.exists()) { const cityChanged = S.me?.city !== d.data().city; S.me = { id: S.uid, ...d.data() }; if (cityChanged || !citySubs.length) subscribeCity(); renderSoon(); pgWatch() } }, fail('your profile')));
-  pgSubscribe();
+  pgSubscribe(); iapStart();
+  subs.push(onSnapshot(doc(db, 'config', 'launchFree'), d => { S.launchFreeCount = d.data()?.count || 0 }, () => { }));
   subs.push(onSnapshot(doc(db, 'config', 'app'), d => { const on = !!d.data()?.paywall, adm = (d.data()?.admins || []).map(x => String(x).toLowerCase()), isAdm = adm.includes(S.uid.toLowerCase()) || adm.includes((auth.currentUser?.email || '').toLowerCase()); if (on !== S.paywall || isAdm !== !!S.admin) { S.paywall = on; S.admin = isAdm; renderSoon() } }, () => { }));
   subs.push(onSnapshot(query(collection(db, 'posts'), orderBy('createdAt', 'desc'), limit(120)), q => { S.posts = q.docs.map(d => ({ id: d.id, ...d.data() })); S.loaded.posts = true; preloadPosts(S.posts); ensureUsers(S.posts.map(p => p.uid)); renderSoon() }, fail('posts')));
   subs.push(onSnapshot(collection(db, 'users', S.uid, 'following'), q => {
@@ -4063,7 +4129,7 @@ function settingsRows() {
   return `<div class="setrow" style="margin-top:6px"><div><strong>Signed in as</strong><small>${esc(auth.currentUser?.email || 'Google or Apple account')}</small></div></div>${FEATURES.pushKey ? `<div class="setrow"><div><strong>Notifications on this device</strong><small>${pushOn ? 'On: reminders, scores and messages' : 'Game reminders, scores and messages'}</small></div>${pushOn ? '<span class="label">On</span>' : '<button class="btn btn-ghost btn-sm" onclick="enablePush()">Turn on</button>'}</div>` : ''}<div class="setrow"><div><strong>Blocked players</strong><small>${S.blocked.size ? [...S.blocked].map(u => esc(nameOf(u))).join(', ') : 'No one'}</small></div>${S.blocked.size ? '<button class="btn btn-ghost btn-sm" onclick="manageBlocked()">Manage</button>' : ''}</div><div class="setrow"><div><strong>Sign out</strong><small>You can sign back in any time</small></div><button class="btn btn-ghost btn-sm" onclick="doSignOut()">Sign out</button></div><div class="setrow"><div><strong class="danger-txt">Delete account</strong><small>Removes your profile and posts for good</small></div><button class="btn btn-ghost btn-sm danger-btn" onclick="deleteAccountSheet()">Delete</button></div>${legal}`;
 }
 function openSettings() {
-  sheet(`<h2>Settings</h2><div style="margin-top:10px"><div class="setrow"><div><strong>Profile</strong><small>${esc(S.me.name)} · ${esc((S.me.sports || []).join(' · '))}</small></div><button class="btn btn-ghost btn-sm" onclick="editMe()">Edit</button></div><div class="setrow"><div><strong>Account type</strong><small>${PLANS[roleOf()].name}${S.paywall ? (isPaid() ? ` · active until ${paidUntil().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}` : roleOf() === 'viewer' ? ' · free' : ' · not active yet') : ''}</small></div><button class="btn btn-ghost btn-sm" onclick="openPlans()">Plans</button></div><div class="setrow"><div><strong>Invite players</strong><small>${Math.min(S.me.invites || 0, INVITE_GOAL)} of ${INVITE_GOAL} paid · get 6 months free</small></div><button class="btn btn-ghost btn-sm" onclick="openInvite()">Invite</button></div>${isScout() ? `<div class="setrow"><div><strong>Watch list</strong><small>Players you’re scouting</small></div><button class="btn btn-ghost btn-sm" onclick="openWatchlist()">Open</button></div>` : ''}<div class="setrow"><div><strong>App theme</strong><small>${esc((LOOKS.find(x => x.id === currentLook()) || LOOKS[0]).name)} · ${LOOKS.length} looks to pick from</small></div><button class="btn btn-ghost btn-sm" onclick="openThemes()">Change</button></div><div class="setrow"><div><strong>Maps app</strong><small>${{ auto: `Automatic (${appleDevice() ? 'Apple Maps on this phone' : 'Google Maps on this phone'})`, apple: 'Apple Maps', google: 'Google Maps' }[mapsApp()]}</small></div><button class="btn btn-ghost btn-sm" onclick="mapsAppSheet()">Change</button></div><div class="setrow"><div><strong>Court check-in</strong><small>${{ auto: 'Automatic: checks you in and out at courts', ask: 'Asks when you’re at a court', off: 'Off: only when you tap I’m here' }[autoHereMode()]}</small></div><button class="btn btn-ghost btn-sm" onclick="autoHereSheet()">Change</button></div><div class="setrow"><div><strong>Your city</strong><small>${esc(myCity())}: the games, teams and rankings you see</small></div><button class="btn btn-ghost btn-sm" onclick="openCityPicker()">Change</button></div>${S.admin ? `<div class="setrow"><div><strong>Tournament lists</strong><small>Owner only: who claimed a spot and who’s working toward one</small></div><button class="btn btn-ghost btn-sm" onclick="pgAdmin()">Open</button></div>` : ''}${settingsRows()}</div><div class="actions"><button class="btn btn-primary" onclick="closeSheet()">Done</button></div>`);
+  sheet(`<h2>Settings</h2><div style="margin-top:10px"><div class="setrow"><div><strong>Profile</strong><small>${esc(S.me.name)} · ${esc((S.me.sports || []).join(' · '))}</small></div><button class="btn btn-ghost btn-sm" onclick="editMe()">Edit</button></div><div class="setrow"><div><strong>Account type</strong><small>${myPlan() === 'organizer' ? `Organizer plan (half price while you run ${ORG_GAMES} games a month)${S.me?.orgShort ? ' · ran fewer last month' : ''}` : PLANS[roleOf()].name}${S.paywall ? (isPaid() ? ` · active until ${paidUntil().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}` : roleOf() === 'viewer' ? ' · free' : ' · not active yet') : ''}</small></div><button class="btn btn-ghost btn-sm" onclick="openPlans()">Plans</button></div><div class="setrow"><div><strong>Invite players</strong><small>${Math.min(S.me.invites || 0, INVITE_GOAL)} of ${INVITE_GOAL} paid · get 6 months free</small></div><button class="btn btn-ghost btn-sm" onclick="openInvite()">Invite</button></div>${isScout() ? `<div class="setrow"><div><strong>Watch list</strong><small>Players you’re scouting</small></div><button class="btn btn-ghost btn-sm" onclick="openWatchlist()">Open</button></div>` : ''}<div class="setrow"><div><strong>App theme</strong><small>${esc((LOOKS.find(x => x.id === currentLook()) || LOOKS[0]).name)} · ${LOOKS.length} looks to pick from</small></div><button class="btn btn-ghost btn-sm" onclick="openThemes()">Change</button></div><div class="setrow"><div><strong>Maps app</strong><small>${{ auto: `Automatic (${appleDevice() ? 'Apple Maps on this phone' : 'Google Maps on this phone'})`, apple: 'Apple Maps', google: 'Google Maps' }[mapsApp()]}</small></div><button class="btn btn-ghost btn-sm" onclick="mapsAppSheet()">Change</button></div><div class="setrow"><div><strong>Court check-in</strong><small>${{ auto: 'Automatic: checks you in and out at courts', ask: 'Asks when you’re at a court', off: 'Off: only when you tap I’m here' }[autoHereMode()]}</small></div><button class="btn btn-ghost btn-sm" onclick="autoHereSheet()">Change</button></div><div class="setrow"><div><strong>Your city</strong><small>${esc(myCity())}: the games, teams and rankings you see</small></div><button class="btn btn-ghost btn-sm" onclick="openCityPicker()">Change</button></div>${S.admin ? `<div class="setrow"><div><strong>Tournament lists</strong><small>Owner only: who claimed a spot and who’s working toward one</small></div><button class="btn btn-ghost btn-sm" onclick="pgAdmin()">Open</button></div>` : ''}${settingsRows()}</div><div class="actions"><button class="btn btn-primary" onclick="closeSheet()">Done</button></div>`);
 }
 function manageBlocked() { ensureUsers([...S.blocked]); sheet(`<h2>Blocked players</h2>${[...S.blocked].map(u => `<div class="team-row">${avatar(nameOf(u), '', photoOf(u))}<div><strong>${esc(nameOf(u))}</strong></div><button class="btn btn-ghost btn-sm" onclick="unblock('${u}')">Unblock</button></div>`).join('') || '<p class="muted">No one.</p>'}<div class="actions"><button class="btn btn-ghost" onclick="closeSheet()">Done</button></div>`) }
 const POSITIONS = { Basketball: ['Point guard', 'Shooting guard', 'Small forward', 'Power forward', 'Center'], 'Flag football': ['Quarterback', 'Wide receiver', 'Running back', 'Center', 'Rusher', 'Linebacker', 'Cornerback', 'Safety'] };
@@ -4482,4 +4548,4 @@ $('#citybtn').onclick = () => openCityPicker();
 let wide = window.innerWidth >= 960; window.addEventListener('resize', () => { if (wide !== (window.innerWidth >= 960)) { wide = !wide; render() } });
 
 // Inline onclick handlers in the templates call these.
-Object.assign(window, { bracketScore, setSchedule, playoffSheet, startPlayoffs, mediaSize, mapsAppSheet, setMapsApp, potwInfo, pgCelebrate, pgClaim, pgUnclaim, pgChoose, pgAdmin, pgAdminCopy, refreshFeed, sharePost, shareOutside, editPost, openPostById, acceptWithBall, toggleBall, autoHereSheet, setAutoHere, addFromList, rematch, shareGameLink, checkIn, checkOut, deleteAccountSheet, openPlans, subscribe, setRole, openInvite, shareInvite, toggleWatch, openWatchlist, addFriend, declineFriend, unfriend, openFriends, openThemes, applyLook, toggleReplies, closeReelComments, replyTo, voteComment, challengeFrom, makeResultCard, CARD_THEMES, vidSound, shareFromSB, shareGame, openEditor, confirmPlace, practiceSetup, practicePick, practiceStart, toggleInboxWho, switchInbox, openChat, messageTeam, sendMedia, openQuickChallenge, openCamera, changePhoto, removePhoto, setBracket, pickWinner, togglePaid, togglePrizePaid, mapFilter, openPlace, addPlace, placeMenu, photoMenu, deletePhoto, deletePlace, pfTab, closeCreate, openSettings, openCityPicker, openSearch, closeSearch, pickPlayer, pickTeam, pickPlace, pickRecent, removeRecent, clearRecents, SEARCH, acceptChallenge, declineChallenge, createLeague, openLeague, enterLeague, approveEntry, declineEntry, shareLeague, addKid, approveKid, removeKid, go, render, S, routeTo, setCity, pickScorer, cancelPick, openCreate, openGame, joinGame, leaveGame, cancelGame, postGame, respond, newPost, doWorkout, like, deletePost, share, openComments, delComment, follow, openReels, closeOverlay, editMe, doSignOut, openProfile, openThread, startGame, clockToggle, addPts, undoPts, nextPer, finish, closeSB, reopenSB, submitFromSB, closeSheet, interest, createTeam, openTeam, requestJoin, cancelRequest, approve, decline, removeMember, leaveTeam, renameTeam, shareTeam, openNotifs, clearNotifs, enablePush, moreMenu, reportSheet, blockSheet, unblock, manageBlocked });
+Object.assign(window, { bracketScore, setSchedule, playoffSheet, startPlayoffs, mediaSize, mapsAppSheet, setMapsApp, potwInfo, pgCelebrate, pgClaim, pgUnclaim, pgChoose, pgAdmin, pgAdminCopy, refreshFeed, sharePost, shareOutside, editPost, openPostById, acceptWithBall, toggleBall, autoHereSheet, setAutoHere, addFromList, rematch, shareGameLink, checkIn, checkOut, deleteAccountSheet, openPlans, subscribe, restorePurchases, redeemCode, manageSub, setRole, openInvite, shareInvite, toggleWatch, openWatchlist, addFriend, declineFriend, unfriend, openFriends, openThemes, applyLook, toggleReplies, closeReelComments, replyTo, voteComment, challengeFrom, makeResultCard, CARD_THEMES, vidSound, shareFromSB, shareGame, openEditor, confirmPlace, practiceSetup, practicePick, practiceStart, toggleInboxWho, switchInbox, openChat, messageTeam, sendMedia, openQuickChallenge, openCamera, changePhoto, removePhoto, setBracket, pickWinner, togglePaid, togglePrizePaid, mapFilter, openPlace, addPlace, placeMenu, photoMenu, deletePhoto, deletePlace, pfTab, closeCreate, openSettings, openCityPicker, openSearch, closeSearch, pickPlayer, pickTeam, pickPlace, pickRecent, removeRecent, clearRecents, SEARCH, acceptChallenge, declineChallenge, createLeague, openLeague, enterLeague, approveEntry, declineEntry, shareLeague, addKid, approveKid, removeKid, go, render, S, routeTo, setCity, pickScorer, cancelPick, openCreate, openGame, joinGame, leaveGame, cancelGame, postGame, respond, newPost, doWorkout, like, deletePost, share, openComments, delComment, follow, openReels, closeOverlay, editMe, doSignOut, openProfile, openThread, startGame, clockToggle, addPts, undoPts, nextPer, finish, closeSB, reopenSB, submitFromSB, closeSheet, interest, createTeam, openTeam, requestJoin, cancelRequest, approve, decline, removeMember, leaveTeam, renameTeam, shareTeam, openNotifs, clearNotifs, enablePush, moreMenu, reportSheet, blockSheet, unblock, manageBlocked });

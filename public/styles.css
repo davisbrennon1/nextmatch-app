@@ -1719,3 +1719,10 @@ html.is-offline .topbar::after{content:"Offline · scores and messages will send
 .addr-sug button:active,.addr-sug button:hover{background:var(--surface-2)}
 .addr-sug b{font-size:15px}.addr-sug small{font-size:13px;color:var(--muted)}
 .addr-sug[hidden]{display:none}
+.plan-trial{margin:8px 0 0;font-size:13px;font-weight:600;color:var(--brand)}
+.plan-on{margin:12px 0 0;font-weight:700;color:var(--brand)}
+.plan-launch{margin-top:14px;padding:12px 14px;border-radius:14px;background:color-mix(in srgb,var(--brand) 12%,var(--surface));display:grid;gap:2px}
+.plan-launch b{font-size:15px}.plan-launch span{font-size:13px;color:var(--muted)}
+.plan-links{margin-top:14px;text-align:center;font-size:14px;color:var(--muted)}
+.plan-links .link{background:none;border:0;padding:0;font:inherit;color:var(--brand);cursor:pointer}
+.plan-legal{margin:10px 0 0;font-size:11.5px;line-height:1.45;color:var(--muted);text-align:center}
