@@ -158,8 +158,16 @@ def editable_version(app):
     v = next((v for v in vs if (v['attributes'].get('appStoreState') or v['attributes'].get('appVersionState')) in open_states
               or v['attributes'].get('appVersionState') in ('PREPARE_FOR_SUBMISSION', 'DEVELOPER_REJECTED', 'REJECTED', 'METADATA_REJECTED', 'INVALID_BINARY')), None)
     if not v:
-        states = ', '.join(f"{x['attributes'].get('versionString')} ({x['attributes'].get('appStoreState')})" for x in vs)
-        raise SystemExit(f'No version is open for editing. Versions: {states or "none"}.')
+        # Nothing open: make the version the app is built as (MARKETING_VERSION in the Xcode project), e.g. 1.1.
+        import re, pathlib
+        proj = pathlib.Path(__file__).resolve().parents[1] / 'ios/App/App.xcodeproj/project.pbxproj'
+        want = re.search(r'MARKETING_VERSION = ([0-9.]+);', proj.read_text()).group(1)
+        if any(x['attributes'].get('versionString') == want for x in vs):
+            states = ', '.join(f"{x['attributes'].get('versionString')} ({x['attributes'].get('appStoreState')})" for x in vs)
+            raise SystemExit(f'Version {want} is not open for editing. Versions: {states}. Raise MARKETING_VERSION for the next update.')
+        v = call('POST', '/appStoreVersions', {'data': {'type': 'appStoreVersions', 'attributes': {'platform': 'IOS', 'versionString': want},
+                                                         'relationships': {'app': {'data': {'type': 'apps', 'id': app}}}}})['data']
+        print(f'   Made version {want} in App Store Connect.')
     print(f"Version {v['attributes']['versionString']} ({v['attributes'].get('appStoreState')})")
     return v['id']
 

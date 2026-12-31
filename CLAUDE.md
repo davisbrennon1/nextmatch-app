@@ -216,6 +216,7 @@ App Store screenshots (1320×2868) are in `marketing/app-store/`.
 ## Checks before saving to GitHub
 
 - `node --check public/app.js`
+- Each App Store update needs a higher `MARKETING_VERSION` in `mobile/ios/App/App.xcodeproj/project.pbxproj` (now 1.1); Fill in App Store page makes that version in App Store Connect if none is open.
 - `npm test` runs 373 security-rule checks and 118 server-code checks (needs Java and
   `npm install` in the root and in `functions/`). GitHub Actions runs the same on every push.
 - Pushing to `main` publishes the live site once the owner has finished the README's
