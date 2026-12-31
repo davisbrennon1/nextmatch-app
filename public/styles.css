@@ -1768,3 +1768,7 @@ html.is-offline .topbar::after{content:"Offline · scores and messages will send
 .ct-banner b{display:block}
 .ct-banner small{display:block;color:var(--muted);font-size:13px}
 .ofc.big{font-size:13px;padding:3px 9px}
+/* "Set your own rules" game mode: scoring, play to, time limit */
+.own-rules{display:grid;gap:6px;margin:4px 0 12px}
+.own-rules .label{margin-top:6px}
+.own-rules input{width:100%;max-width:220px}

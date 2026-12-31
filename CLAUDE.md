@@ -184,6 +184,9 @@ in `inviteCodes/{code}`; a sign-up with a code counts for the inviter only once 
   (`bracketAuto`/`meetings`); the organizer can also type a score (`bracketScore`, saved as `sa`/`sb` + `w` on the bracket entry) or tap Won?.
   Seasons: organizer makes a round-robin `schedule` ({w, a, b}; `makeSchedule`, captains tap Set up) and starts playoffs from the standings (`playoffSheet`).
   Bracket scores typed by the organizer move teams on but don't give player points (those come from confirmed games).
+- "Set your own rules" basketball mode (`bown`, any size): scoring 1s & 2s or 2s & 3s, play to 11/15/21 or none, time limit
+  none/5–30 min or any 1–90 (`OWN` in postGame, saved as `custom {inc, to, min}`, built by `customMode`; `modeFull(g)` gives a
+  game's mode with it). Rules check it (`ownRules` in firestore.rules); weekly games copy it. Not offered in practice scoreboard.
 - Rematch button on finished games; share button on every game (link `/#game/{id}`).
 
 ## Organizer tools
@@ -219,7 +222,7 @@ App Store screenshots (1320×2868) are in `marketing/app-store/`.
 
 - `node --check public/app.js`
 - Each App Store update needs a higher `MARKETING_VERSION` in `mobile/ios/App/App.xcodeproj/project.pbxproj` (now 1.1); Fill in App Store page makes that version in App Store Connect if none is open.
-- `npm test` runs 373 security-rule checks and 118 server-code checks (needs Java and
+- `npm test` runs 379 security-rule checks and 118 server-code checks (needs Java and
   `npm install` in the root and in `functions/`). GitHub Actions runs the same on every push.
 - Pushing to `main` publishes the live site once the owner has finished the README's
   "Automatic publishing" setup. Server code is published by hand: `firebase deploy --only functions`.

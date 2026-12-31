@@ -41,7 +41,7 @@ function gameFor(sid, s, when) {
     status: 'open', seriesId: sid, createdAt: FieldValue.serverTimestamp(),
   };
   if (s.organized) g.organized = true;
-  for (const k of ['mode', 'venueLat', 'venueLng', 'placeId', 'centerId', 'centerName']) if (s[k] !== undefined) g[k] = s[k];
+  for (const k of ['mode', 'custom', 'venueLat', 'venueLng', 'placeId', 'centerId', 'centerName']) if (s[k] !== undefined) g[k] = s[k];
   return g;
 }
 

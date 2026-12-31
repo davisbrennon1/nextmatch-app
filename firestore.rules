@@ -32,6 +32,10 @@ service cloud.firestore {
     function blockedBy(uid) { return exists(/databases/$(database)/documents/users/$(uid)/blocked/$(me())); }
     function sports() { return ['Basketball', 'Flag football', 'Football']; }
     function formats() { return ['1v1', '2v2', '3v3', '4v4', '5v5', '6v6', '7v7', '8v8', '9v9', '11v11']; }
+    function ownRules(c) {
+      return c is map && c.keys().hasOnly(['inc', 'to', 'min']) && c.inc in [2, 3] && c.to in [0, 11, 15, 21]
+        && c.min is int && c.min >= 0 && c.min <= 90 && (c.to > 0 || c.min > 0);
+    }
     function seriesDoc(id) { return get(/databases/$(database)/documents/series/$(id)).data; }
     function centerDoc(id) { return get(/databases/$(database)/documents/centers/$(id)).data; }
     function leagueDoc(lid) { return get(/databases/$(database)/documents/leagues/$(lid)).data; }
@@ -298,12 +302,14 @@ service cloud.firestore {
 
       allow read: if signedIn();
       allow create: if canPlay() && signedIn()
-        && data().keys().hasOnly(['hostUid', 'hostName', 'sport', 'format', 'need', 'venue', 'venueLat', 'venueLng', 'city', 'when', 'home', 'away', 'players', 'status', 'homeTeamId', 'homeTeamName', 'awayTeamId', 'awayTeamName', 'leagueId', 'leagueName', 'challengedUid', 'placeId', 'mode', 'balls', 'createdAt', 'organized', 'seriesId', 'centerId', 'centerName'])
+        && data().keys().hasOnly(['hostUid', 'hostName', 'sport', 'format', 'custom', 'need', 'venue', 'venueLat', 'venueLng', 'city', 'when', 'home', 'away', 'players', 'status', 'homeTeamId', 'homeTeamName', 'awayTeamId', 'awayTeamName', 'leagueId', 'leagueName', 'challengedUid', 'placeId', 'mode', 'balls', 'createdAt', 'organized', 'seriesId', 'centerId', 'centerName'])
         // Game ball: the person posting says if they'll bring one.
         && (data().get('balls', []) == [] || data().balls == [me()])
         && (!('placeId' in data()) || str(data().placeId, 1, 40))
         // The game mode (rules both sides agree to), picked from the list in the app.
-        && (!('mode' in data()) || data().mode in ['b11', 'b15', 'b21', 'b3x3', 'bq', 'bh', 'horse', 'pig', 'fh', 'fnfl', 'f7', 'f28', 'ftouch', 'f1v1', 'fcatch'])
+        // "Set your own rules": scoring 2 (1s & 2s) or 3 (2s & 3s), a score to play to (0 = none) and minutes (0 = none).
+        && (!('custom' in data()) || (data().get('mode', '') == 'bown' && ownRules(data().custom)))
+        && (!('mode' in data()) || data().mode in ['b11', 'b15', 'b21', 'b3x3', 'bq', 'bh', 'bown', 'horse', 'pig', 'fh', 'fnfl', 'f7', 'f28', 'ftouch', 'f1v1', 'fcatch'])
         // A challenge to one player by name: a real player who isn't you and hasn't blocked you.
         && (!('challengedUid' in data()) || (data().challengedUid is string && data().challengedUid != me()
             && data().get('leagueId', null) == null
@@ -415,10 +421,11 @@ service cloud.firestore {
     // "Every Tuesday at 6 PM": the server posts each week's game a week ahead (Texas time) and records lastWhen.
     match /series/{sid} {
       function seriesOk() {
-        return data().keys().hasOnly(['hostUid', 'hostName', 'sport', 'format', 'mode', 'need', 'venue', 'venueLat', 'venueLng', 'placeId', 'city', 'day', 'hour', 'minute', 'organized', 'centerId', 'centerName', 'active', 'firstWhen', 'createdAt'])
+        return data().keys().hasOnly(['hostUid', 'hostName', 'sport', 'format', 'mode', 'custom', 'need', 'venue', 'venueLat', 'venueLng', 'placeId', 'city', 'day', 'hour', 'minute', 'organized', 'centerId', 'centerName', 'active', 'firstWhen', 'createdAt'])
           && data().hostUid == me() && str(data().hostName, 1, 40)
           && data().sport in ['Basketball', 'Flag football'] && data().format in formats()
           && (!('mode' in data()) || str(data().mode, 1, 10))
+          && (!('custom' in data()) || ownRules(data().custom))
           && str(data().need, 1, 40) && str(data().venue, 2, 100) && str(data().city, 2, 40)
           && (!('placeId' in data()) || str(data().placeId, 1, 40))
           && (!('venueLat' in data()) || (data().venueLat is number && data().venueLng is number))

@@ -112,6 +112,7 @@ const GAME_MODES = [
     rules: ['Full court, regular scoring: 2s, 3s, and 1 point for each free throw.', 'Four 10-minute quarters. Highest score at the end wins.', 'Tied at the end: a 3-minute overtime.', 'Clock stops on fouls and timeouts; otherwise it keeps running.', 'Shooting fouls are 2 free throws (3 for a 3-point shot).'] },
   { id: 'bh', sport: 'Basketball', name: '2 × 20-min halves', sizes: ['3v3', '4v4', '5v5'], inc: [1, 2, 3], clock: { n: 2, len: 1200, unit: 'Half' },
     rules: ['Full court, regular scoring: 2s, 3s, and 1 point for each free throw.', 'Two 20-minute halves, running clock.', 'Tied at the end: next basket wins.', 'Call your own fouls; shooting fouls are 1 free throw worth 2 (or 3 behind the arc).'] },
+  { id: 'bown', sport: 'Basketball', name: 'Set your own rules', sizes: null, inc: [1, 2, 3], to: 21, by: 2, rules: [] },
   { id: 'horse', sport: 'Basketball', name: 'H-O-R-S-E', sizes: ['1v1', '2v2'], letters: 'HORSE', inc: [1],
     rules: ['Take turns. Call your shot (spot and style), then make it.', 'If you make it, the other side has to make the same shot.', 'Miss a copied shot and you get a letter.', 'Spell H-O-R-S-E and you lose.', 'On the scoreboard, tap “+ Letter” on the side that missed. The score is the letters you put on the other side.'] },
   { id: 'pig', sport: 'Basketball', name: 'P-I-G (quick)', sizes: ['1v1', '2v2'], letters: 'PIG', inc: [1],
@@ -134,12 +135,26 @@ const GAME_MODES = [
 const OLD_RULES = { Basketball: 'Games to 21, win by 2 unless captains agree otherwise.', 'Flag football': 'Flag pulls end the play. No tackling. Captains confirm field size and scoring before kickoff.' };
 const modesFor = (sport, fmt) => GAME_MODES.filter(m => m.sport === sport && (!m.sizes || m.sizes.includes(fmt)));
 const modeById = id => GAME_MODES.find(m => m.id === id);
+// "Set your own rules" (basketball, any size): scoring 1s & 2s or 2s & 3s, a score to play to and/or a time limit,
+// saved on the game as custom { inc: 2|3, to: points or 0, min: minutes or 0 }.
+const OWN_TO = [11, 15, 21, 0], OWN_MIN = [0, 5, 10, 15, 20, 30];
+const ownRules = c => ({ inc: c?.inc === 2 ? 2 : 3, to: OWN_TO.includes(+c?.to) ? +c.to : c?.to === 0 ? 0 : 21, min: Math.max(0, Math.min(90, Math.round(+c?.min || 0))) });
+function customMode(c) {
+  c = ownRules(c); if (!c.to && !c.min) c.to = 21;
+  const sc = c.inc === 2 ? '1s & 2s' : '2s & 3s', name = [sc, c.to ? 'to ' + c.to : '', c.min ? c.min + ' min' : ''].filter(Boolean).join(' · ');
+  return { id: 'bown', sport: 'Basketball', name, inc: c.inc === 2 ? [1, 2] : [1, 2, 3], ...(c.to ? { to: c.to, by: c.min ? 1 : 2 } : {}), ...(c.min ? { clock: { n: 1, len: c.min * 60, unit: 'Game' } } : {}),
+    rules: [c.inc === 2 ? 'Inside the 3-point line = 1 point. Behind the 3-point line = 2 points.' : 'Regular scoring: 2 points inside the arc, 3 points behind it (free throws are 1).',
+      c.to && c.min ? `First to ${c.to} wins right away. If no one gets there, whoever is ahead after ${c.min} minutes wins.` : c.to ? `First to ${c.to} wins. You must win by 2.` : `${c.min}-minute game, running clock. Highest score at the end wins.`,
+      ...(c.min ? ['Tied when time runs out: next basket wins.'] : []), 'Call your own fouls. The side fouled keeps the ball.'] };
+}
+// The full mode of a game, custom rules included (null if it has none).
+const modeFull = g => g?.mode === 'bown' ? customMode(g.custom) : modeById(g?.mode);
 function defaultMode(sport, fmt) {
   const pref = { Basketball: { '1v1': 'b11', '2v2': 'b21', '3v3': 'b21', '4v4': 'b15', '5v5': 'bq' }, 'Flag football': { '1v1': 'f1v1', '5v5': 'fnfl', '7v7': 'f7', '6v6': 'f7' } }[sport]?.[fmt];
   const list = modesFor(sport, fmt); return list.find(m => m.id === pref) || list[0] || null;
 }
 // The mode a game is played with, or a fill-in for older games (timed, like before).
-const modeOf = g => modeById(g.mode) || (g.sport === 'Flag football' ? modeById('fh') : g.format === '1v1' ? null : modeById('bq')) || { id: '', sport: g.sport, name: '', inc: [1, 2, 3], clock: { n: 4, len: 600, unit: 'Quarter' }, rules: [] };
+const modeOf = g => modeFull(g) || (g.sport === 'Flag football' ? modeById('fh') : g.format === '1v1' ? null : modeById('bq')) || { id: '', sport: g.sport, name: '', inc: [1, 2, 3], clock: { n: 4, len: 600, unit: 'Quarter' }, rules: [] };
 const rulesHTML = m => `<ul class="rules">${m.rules.map(r => `<li>${esc(r)}</li>`).join('')}</ul>`;
 // Seasons and tournaments: what someone can organize.
 const DIVISIONS = [
@@ -1348,8 +1363,18 @@ function postGame(vs = '', vsTeam = '', leagueId = '', vsUid = '', preset = null
       box.onclick = e => { const b = e.target.closest('[data-v]'); if (!b) return; sel.value = b.dataset.v; sel.dispatchEvent(new Event('change')); syncAll() };
     });
     drawWhen();
-    const m = modeById($('#pgm').value);
-    $('#pgm-sec').hidden = !m; $('#pgm-rules').innerHTML = m ? `<div class="label">Rules both sides agree to</div>${rulesHTML(m)}` : '';
+    const own = $('#pgm').value === 'bown', m = own ? customMode(OWN) : modeById($('#pgm').value);
+    const ob = (k, v, label) => `<button type="button" class="bub sm ${OWN[k] === v ? 'on' : ''}" aria-pressed="${OWN[k] === v}" data-ok="${k}" data-ov="${v}">${label}</button>`;
+    $('#pgm-sec').hidden = !m; $('#pgm-rules').innerHTML = !m ? '' : (own ? `<div class="own-rules">
+      <div class="label">Scoring</div><div class="bubs">${ob('inc', 2, '1s &amp; 2s')}${ob('inc', 3, '2s &amp; 3s')}</div>
+      <div class="label">Play to</div><div class="bubs">${OWN_TO.map(v => ob('to', v, v ? v : 'No score limit')).join('')}</div>
+      <div class="label">Time limit</div><div class="bubs">${OWN_MIN.map(v => ob('min', v, v ? v + ' min' : 'No time limit')).join('')}<button type="button" class="bub sm ${OWN_MIN.includes(OWN.min) ? '' : 'on'}" data-ok="min" data-ov="other">${OWN_MIN.includes(OWN.min) ? 'Other' : OWN.min + ' min'}</button></div>
+      <div id="own-min-wrap" ${OWN.other ? '' : 'hidden'} style="margin-top:8px"><input id="own-min" type="number" inputmode="numeric" min="1" max="90" placeholder="Minutes (1 to 90)" value="${OWN_MIN.includes(OWN.min) ? '' : OWN.min}" aria-label="Time limit in minutes"></div>
+      ${!OWN.to && !OWN.min ? '<p class="muted">Pick a score to play to or a time limit (or both).</p>' : ''}</div>` : '') + `<div class="label">Rules both sides agree to</div>${rulesHTML(m)}`;
+    if (own) {
+      $('#pgm-rules').querySelectorAll('[data-ok]').forEach(b => b.onclick = () => { const k = b.dataset.ok, v = b.dataset.ov; if (v === 'other') { OWN.other = true; syncAll(); $('#own-min')?.focus(); return } OWN[k] = +v; if (k === 'min') OWN.other = false; syncAll() });
+      const mi = $('#own-min'); if (mi) mi.onchange = () => { const n = Math.round(+mi.value); if (n >= 1 && n <= 90) OWN.min = n; syncAll() };
+    }
     const d = new Date($('#pgd').value), v = $('#pgv').value.trim();
     // Another NextMatch game at the same place around then: just a friendly note. Several games can run at
     // once (half court), and NextMatch doesn't own the courts, so nobody is ever stopped from posting.
@@ -1358,6 +1383,7 @@ function postGame(vs = '', vsTeam = '', leagueId = '', vsUid = '', preset = null
     $('#pg-sum').innerHTML = `<b>${esc($('#pgf').value)} ${esc($('#pgs').value === 'Football' ? 'Tackle' : $('#pgs').value)}${m ? ' · ' + esc(m.name) : ''}</b><span>${isNaN(d) ? 'Pick a time' : dayLabel(d) + ', ' + timeOf(d)}${v ? ' · ' + esc(v) : ''}</span>`;
   }
   let lid = leagueId;
+  const OWN = { ...ownRules(preset?.custom || { inc: 2, to: 11, min: 0 }) };
   const fill = () => {
     const sp = $('#pgs').value, leagues = myLeagues().filter(l => l.sport === sp && (l.teamIds || []).some(t => myTeamIds().has(t)) && leagueStatus(l) !== 'Finished');
     if (!leagues.some(l => l.id === lid)) lid = '';
@@ -1403,7 +1429,7 @@ function postGame(vs = '', vsTeam = '', leagueId = '', vsUid = '', preset = null
     const ballAns = $('#pgball .on')?.dataset.b; if (ballAns === undefined) { err.hidden = false; err.textContent = 'Answer: do you have a game ball?'; $('#pgball').scrollIntoView({ block: 'center', behavior: 'smooth' }); return }
     $('#pggo').disabled = true;
     try {
-      const g = { hostUid: S.uid, hostName: myName(), sport: $('#pgs').value, format: $('#pgf').value, ...($('#pgm').value ? { mode: $('#pgm').value } : {}), need: $('#pgn').value, venue, city: myCity(), when: Timestamp.fromDate(when), home: org ? [] : [S.uid], away: [], players: org ? [] : [S.uid], balls: ballAns === '1' && !org ? [S.uid] : [], status: 'open', createdAt: serverTimestamp() };
+      const g = { hostUid: S.uid, hostName: myName(), sport: $('#pgs').value, format: $('#pgf').value, ...($('#pgm').value ? { mode: $('#pgm').value } : {}), ...($('#pgm').value === 'bown' ? { custom: (({ inc, to, min }) => ({ inc, to: !to && !min ? 21 : to, min }))(OWN) } : {}), need: $('#pgn').value, venue, city: myCity(), when: Timestamp.fromDate(when), home: org ? [] : [S.uid], away: [], players: org ? [] : [S.uid], balls: ballAns === '1' && !org ? [S.uid] : [], status: 'open', createdAt: serverTimestamp() };
       if (org) g.organized = true;
       if (center) Object.assign(g, { centerId: center.id, centerName: center.name });
       const spot = venueBox.picked() || (preset?.venue && venue === preset.venue.name && Number.isFinite(preset.venue.lat) ? preset.venue : null); if (spot) Object.assign(g, { venueLat: spot.lat, venueLng: spot.lng });
@@ -1414,7 +1440,7 @@ function postGame(vs = '', vsTeam = '', leagueId = '', vsUid = '', preset = null
       if (preset?.placeId && preset.venue && venue === preset.venue.name) g.placeId = preset.placeId;
       // Every week: save the repeating game first; the server posts each next one a week ahead.
       if (weekly) {
-        const keep = ['hostUid', 'hostName', 'sport', 'format', 'mode', 'need', 'venue', 'venueLat', 'venueLng', 'placeId', 'city', 'centerId', 'centerName'];
+        const keep = ['hostUid', 'hostName', 'sport', 'format', 'mode', 'custom', 'need', 'venue', 'venueLat', 'venueLng', 'placeId', 'city', 'centerId', 'centerName'];
         const sr = await addDoc(collection(db, 'series'), { ...Object.fromEntries(keep.filter(k => g[k] !== undefined).map(k => [k, g[k]])), day: when.getDay(), hour: when.getHours(), minute: when.getMinutes(), organized: org, active: true, firstWhen: g.when, createdAt: serverTimestamp() });
         g.seriesId = sr.id;
       }
@@ -2005,7 +2031,7 @@ async function placeSchedule(p) {
   const day = days[SCHED.day], list = on(day);
   window._schedPick = i => { SCHED.day = i; placeSchedule(p) };
   el.innerHTML = `<div class="cal-strip" role="tablist" aria-label="Pick a day">${days.map((d, i) => { const n = on(d).length; return `<button class="cal-day ${i === SCHED.day ? 'on' : ''} ${n ? 'busy' : ''}" role="tab" aria-selected="${i === SCHED.day}" aria-label="${d.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}: ${n ? n + ' game' + (n > 1 ? 's' : '') : 'no games yet'}" onclick="_schedPick(${i})"><small>${i === 0 ? 'Today' : d.toLocaleDateString('en-US', { weekday: 'short' })}</small><b>${d.getDate()}</b><i>${n ? '●'.repeat(Math.min(n, 3)) : ''}</i></button>` }).join('')}</div>
-  <div class="cal-list">${list.length ? list.map(g => { const w = toDate(g.when), m = modeById(g.mode), lv = liveOf(g); return `<button class="cal-slot ${sportCls(g.sport)}" onclick="closeSheet();openGame('${g.id}')"><span class="cal-time"><b>${timeOf(w)}</b><small>${lv ? `<span class="live-tag">Live</span> ${lv.h}–${lv.a}` : started(g) ? 'Started' : 'Starts'}</small></span><span style="min-width:0"><b>${esc(g.format)} ${esc(g.sport)}${m ? ' · ' + esc(m.name) : ''}</b><small>${esc(gameTitle(g))}${g.status === 'open' && !started(g) ? ` · ${(g.home?.length || 0) + (g.away?.length || 0)}/${size(g) * 2} players` : ''}</small></span><span class="muted">›</span></button>` }).join('') : `<p class="cal-free">Nothing booked on NextMatch ${SCHED.day === 0 ? 'today' : 'on ' + day.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' })}. Post one for any time.</p>`}</div>
+  <div class="cal-list">${list.length ? list.map(g => { const w = toDate(g.when), m = modeFull(g), lv = liveOf(g); return `<button class="cal-slot ${sportCls(g.sport)}" onclick="closeSheet();openGame('${g.id}')"><span class="cal-time"><b>${timeOf(w)}</b><small>${lv ? `<span class="live-tag">Live</span> ${lv.h}–${lv.a}` : started(g) ? 'Started' : 'Starts'}</small></span><span style="min-width:0"><b>${esc(g.format)} ${esc(g.sport)}${m ? ' · ' + esc(m.name) : ''}</b><small>${esc(gameTitle(g))}${g.status === 'open' && !started(g) ? ` · ${(g.home?.length || 0) + (g.away?.length || 0)}/${size(g) * 2} players` : ''}</small></span><span class="muted">›</span></button>` }).join('') : `<p class="cal-free">Nothing booked on NextMatch ${SCHED.day === 0 ? 'today' : 'on ' + day.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' })}. Post one for any time.</p>`}</div>
   <p class="cal-note">Games posted on NextMatch and when they start. More than one game can be here at the same time, and others may be playing too.</p>`;
 }
 // Everyone who has been in a game here that has already started: games linked to the place, or with the same place name.
@@ -3031,7 +3057,7 @@ function shareFromSB() {
 }
 function shareGame(id) {
   const g = getGame(id); if (!g?.final) return; closeSheet();
-  shareResult({ sport: g.sport, format: g.format, mode: modeById(g.mode)?.name || '', home: sideName(g, 'home'), away: sideName(g, 'away'), hs: g.final.home, as: g.final.away, homeIds: g.homeTeamId ? [] : g.home || [], awayIds: g.awayTeamId ? [] : g.away || [], venue: g.venue, when: toDate(g.when) });
+  shareResult({ sport: g.sport, format: g.format, mode: modeFull(g)?.name || '', home: sideName(g, 'home'), away: sideName(g, 'away'), hs: g.final.home, as: g.final.away, homeIds: g.homeTeamId ? [] : g.home || [], awayIds: g.awayTeamId ? [] : g.away || [], venue: g.venue, when: toDate(g.when) });
 }
 function newPost(kind = 'Highlight', prefill = '', file0 = null, result = null) {
   if (needPlan()) return;
@@ -3842,7 +3868,7 @@ function liveBox(g) {
 /* ================= Rematch, game links ================= */
 function rematch(id) {
   const g = getGame(id), sd = g && sideOf(g); if (!sd) return; const o = other(sd);
-  const preset = { sport: g.sport, format: g.format, mode: g.mode, venue: { name: g.venue, lat: g.venueLat, lng: g.venueLng }, placeId: g.placeId };
+  const preset = { sport: g.sport, format: g.format, mode: g.mode, custom: g.custom, venue: { name: g.venue, lat: g.venueLat, lng: g.venueLng }, placeId: g.placeId };
   closeSheet();
   if (g[o + 'TeamId']) return postGame('', g[o + 'TeamId'], '', '', preset);
   const opp = g[o] || []; if (opp.length === 1) return postGame(nameOf(opp[0]), '', '', opp[0], preset);
@@ -4661,7 +4687,7 @@ function practiceSetup() {
   closeSheet(); clearInterval(T);
   const sp = PRAC.sport || ((S.me.sports || []).find(x => SPORTS.includes(x)) || 'Basketball'); PRAC.sport = sp;
   if (!FORMATS[sp].includes(PRAC.format)) PRAC.format = sp === 'Basketball' ? '1v1' : '5v5';
-  const list = modesFor(sp, PRAC.format); if (!list.some(m => m.id === PRAC.mode)) PRAC.mode = defaultMode(sp, PRAC.format)?.id || '';
+  const list = modesFor(sp, PRAC.format).filter(x => x.id !== 'bown'); if (!list.some(m => m.id === PRAC.mode)) PRAC.mode = defaultMode(sp, PRAC.format)?.id || '';
   const m = modeById(PRAC.mode), bub = (k, v, label, on) => `<button class="bub ${on ? 'on' : ''}" aria-pressed="${on}" onclick="practicePick('${k}','${v}')">${label}</button>`;
   G = null;
   $('#overlay').innerHTML = `<div class="sb" role="dialog" aria-label="Practice scoreboard"><div class="sb-in"><div class="sb-top"><button class="sb-x" aria-label="Close" onclick="closeSB()">✕</button><div class="sb-steps"></div><span class="label">Practice</span></div>

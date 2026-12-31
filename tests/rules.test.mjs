@@ -173,6 +173,12 @@ await t('game linked to a place', assertSucceeds(setDoc(doc(A, 'games/gp1'), gam
 await t('games at a place query', assertSucceeds(getDocs(query(collection(B, 'games'), where('placeId', '==', 'pl1')))));
 await t('game with a game mode', assertSucceeds(setDoc(doc(A, 'games/gm1'), game('alice', { mode: 'b11' }))));
 await t('game with an unknown game mode', assertFails(setDoc(doc(A, 'games/gm2'), game('alice', { mode: 'anything goes' }))));
+await t('game with your own rules (1s & 2s, to 11, 10 min)', assertSucceeds(setDoc(doc(A, 'games/gm3'), game('alice', { mode: 'bown', custom: { inc: 2, to: 11, min: 10 } }))));
+await t('own rules: time limit only', assertSucceeds(setDoc(doc(A, 'games/gm4'), game('alice', { mode: 'bown', custom: { inc: 3, to: 0, min: 25 } }))));
+await t('own rules need a score or a time limit', assertFails(setDoc(doc(A, 'games/gm5'), game('alice', { mode: 'bown', custom: { inc: 3, to: 0, min: 0 } }))));
+await t('own rules: odd scoring refused', assertFails(setDoc(doc(A, 'games/gm6'), game('alice', { mode: 'bown', custom: { inc: 5, to: 11, min: 0 } }))));
+await t('own rules: time limit over 90 min refused', assertFails(setDoc(doc(A, 'games/gm7'), game('alice', { mode: 'bown', custom: { inc: 2, to: 11, min: 120 } }))));
+await t('custom rules only with the own-rules mode', assertFails(setDoc(doc(A, 'games/gm8'), game('alice', { mode: 'b11', custom: { inc: 2, to: 11, min: 0 } }))));
 await t('report a place', assertSucceeds(addDoc(collection(C, 'reports'), { by: 'carol', targetType: 'place', targetId: 'pl1', targetUid: 'alice', reason: 'Spam or scam', details: '', at: serverTimestamp() })));
 const here = (u, extra = {}) => ({ uid: u, name: u, place: 'pl1', placeName: 'Pease Park Courts', city: 'Austin', at: serverTimestamp(), ...extra });
 await t('bob checks in at a court', assertSucceeds(setDoc(doc(B, 'places/pl1/here/bob'), here('bob'))));
