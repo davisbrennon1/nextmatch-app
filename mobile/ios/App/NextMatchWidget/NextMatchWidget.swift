@@ -50,11 +50,11 @@ struct Provider: TimelineProvider {
                                      WGame(id: "", format: "7v7", sport: "Flag football", venue: "Fretz Park", when: Date().addingTimeInterval(50 * 3600), spots: 6)])
     func placeholder(in context: Context) -> Entry { Entry(date: Date(), data: Provider.sample, signedIn: true) }
     func getSnapshot(in context: Context, completion: @escaping (Entry) -> Void) {
-        let cached = decode(WidgetStore.get("data"))
+        let cached = decode(WidgetStore.read("data"))
         completion(Entry(date: Date(), data: context.isPreview && cached == nil ? Provider.sample : cached, signedIn: WidgetStore.token != nil || context.isPreview))
     }
     func getTimeline(in context: Context, completion: @escaping (Timeline<Entry>) -> Void) {
-        let cached = decode(WidgetStore.get("data"))
+        let cached = decode(WidgetStore.read("data"))
         let done: (WData?) -> Void = { d in
             let now = Date(), data = d ?? cached
             // Refresh every 30 minutes, and right after the next game starts.

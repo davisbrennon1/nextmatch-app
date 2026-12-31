@@ -19,10 +19,10 @@ enum WidgetStore {
         var add = q; add[kSecValueData as String] = value; add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
         SecItemAdd(add as CFDictionary, nil)
     }
-    static func get(_ key: String) -> Data? {
+    static func read(_ key: String) -> Data? {
         var q = query(key); q[kSecReturnData as String] = true; q[kSecMatchLimit as String] = kSecMatchLimitOne
         var out: AnyObject?
         return SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess ? out as? Data : nil
     }
-    static var token: String? { get("token").flatMap { String(data: $0, encoding: .utf8) } }
+    static var token: String? { read("token").flatMap { String(data: $0, encoding: .utf8) } }
 }

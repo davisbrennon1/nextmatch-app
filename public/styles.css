@@ -1796,3 +1796,15 @@ html.is-offline .topbar::after{content:"Offline · scores and messages will send
 .wp-strip{margin:0 -16px;padding:22px 0;text-align:center;font:900 22px sans-serif;letter-spacing:4px;color:#0a0a0a;background:linear-gradient(135deg,#9a6f08,#f0c94a 50%,#fff1b8)}
 .wp-qr{width:120px;height:120px;margin:4px auto 0;border-radius:8px;background:#fff repeating-conic-gradient(#000 0 25%,#fff 0 50%) 0 0/16px 16px;border:8px solid #fff}
 .wp-alt{text-align:center;color:#a89f8c}
+/* Settings → Widgets pictures */
+.wg-demo{display:flex;gap:12px;margin:6px 0 12px}
+.wg{background:#0a0a0a;color:#f6f1e4;border-radius:22px;padding:14px;display:flex;flex-direction:column;gap:3px;box-shadow:0 8px 24px #0006}
+.wg.sm{flex:1;aspect-ratio:1;min-width:0;overflow:hidden}
+.wg small{font-size:10px;font-weight:800;color:#f0c94a;letter-spacing:.5px}
+.wg b{font-size:15px}
+.wg.sm>b{font-size:22px}
+.wg span{font-size:12px}
+.wg .mut{opacity:.7}
+.wg.lock{background:#ffffff14;backdrop-filter:blur(10px);border-radius:16px;max-width:240px;margin:0 auto 14px;color:#fff;box-shadow:none;border:1px solid #ffffff22}
+.wg.lock small{color:#fff}
+.wg-steps{padding-left:20px;display:grid;gap:10px;font-size:14px;line-height:1.4}
