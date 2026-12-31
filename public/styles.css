@@ -1808,3 +1808,48 @@ html.is-offline .topbar::after{content:"Offline · scores and messages will send
 .wg.lock{background:#ffffff14;backdrop-filter:blur(10px);border-radius:16px;max-width:240px;margin:0 auto 14px;color:#fff;box-shadow:none;border:1px solid #ffffff22}
 .wg.lock small{color:#fff}
 .wg-steps{padding-left:20px;display:grid;gap:10px;font-size:14px;line-height:1.4}
+/* Open runs and open gyms */
+.runs-sec{margin-bottom:18px}
+.runs-sec .od-h{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+.run-fee{font-weight:800}
+.run-fee.free{color:var(--ok,#3fbf6f)}
+.run-card{background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:16px;margin-top:6px}
+.run-price{display:flex;align-items:baseline;gap:8px;margin-bottom:10px}
+.run-price b{font-family:var(--display,inherit);font-size:40px;line-height:1;color:var(--brand)}
+.run-price.free b{color:var(--ok,#3fbf6f)}
+.run-price small{color:var(--muted);font-size:13px}
+.run-pay{background:var(--surface-2);border:1px solid var(--line);border-radius:16px;padding:14px;margin-top:12px}
+.run-pay>b{display:block;font-size:17px;margin-top:4px}
+.run-to{display:block;font-size:20px;font-weight:800;color:var(--brand);margin-top:2px;word-break:break-all}
+.run-safe{font-size:12px;margin-top:8px}
+.run-going{margin-top:14px}
+.run-faces{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.run-faces button{background:none;border:0;padding:0}
+.run-when{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.run-when label{display:grid;gap:4px;font-size:12px;color:var(--muted)}
+.run-when input{min-width:0}
+/* League details (flyer) */
+.ld-h{font-family:var(--display,inherit);font-size:20px;text-transform:uppercase;margin:18px 0 6px;color:var(--brand)}
+.ld .two-up{margin-top:8px}
+.ld-agents{margin:12px 0}
+.ld-card{margin-top:14px;padding:16px;border:1px solid var(--line)}
+.ld-top{display:grid;grid-template-columns:1fr 1fr;gap:10px;border:2px solid var(--line);border-radius:18px;padding:12px;text-align:center}
+.ld-top b{display:block;font-family:var(--display,inherit);font-size:24px;color:var(--brand);line-height:1.1}
+.ld-top small{display:block;font-size:12px;color:var(--muted);margin-top:4px;line-height:1.35}
+.ld-trio{display:grid;grid-template-columns:repeat(3,1fr);border-top:1px solid var(--line);border-bottom:1px solid var(--line);margin:14px 0;text-align:center}
+.ld-trio>div{padding:10px 4px}
+.ld-trio>div+div{border-left:1px solid var(--line)}
+.ld-trio span{display:block;font-size:10px;text-transform:uppercase;letter-spacing:.5px;color:var(--muted)}
+.ld-trio b{display:block;font-family:var(--display,inherit);font-size:17px;color:var(--brand);margin-top:3px}
+.ld-cost{display:flex;gap:10px;margin-top:12px}
+.ld-cost>div{flex:1;background:var(--surface-2);border-radius:14px;padding:10px;text-align:center}
+.ld-cost span{display:block;font-size:11px;color:var(--muted)}
+.ld-cost b{font-size:20px}
+.ld-rules{margin-top:14px}
+.ld-r{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px solid var(--line);font-size:14px}
+.ld-r span{color:var(--muted)}
+.ld-own{white-space:pre-wrap;margin-top:10px;font-size:14px;line-height:1.45}
+.ld-foot{margin:12px 0 10px;font-size:13px;color:var(--muted)}
+.ld-empty{margin-top:14px;padding:16px}
+.ld-empty p{font-size:13px;margin:4px 0 10px}
+a.btn{text-decoration:none}

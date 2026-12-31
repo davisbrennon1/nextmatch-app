@@ -25,6 +25,9 @@ exports.gameCreated = onDocumentCreated('games/{gid}', async ev => {
   await wallet.touch(ev.data.data().players || []).catch(e => console.error('wallet', e));
 });
 exports.gameDeleted = onDocumentDeleted('games/{gid}', ev => alerts.onGameDeleted(ev.params.gid, ev.data.data()));
+exports.runCreated = onDocumentCreated('runs/{rid}', ev => alerts.onRunCreated(ev.params.rid, ev.data.data()));
+exports.runUpdated = onDocumentUpdated('runs/{rid}', ev => alerts.onRunUpdated(ev.params.rid, ev.data.before.data(), ev.data.after.data()));
+exports.runDeleted = onDocumentDeleted('runs/{rid}', ev => alerts.onRunDeleted(ev.params.rid, ev.data.data()));
 exports.placeCreated = onDocumentCreated('places/{pid}', ev => alerts.onPlaceCreated(ev.params.pid, ev.data.data()));
 exports.checkIn = onDocumentCreated('places/{pid}/here/{uid}', ev => alerts.onCheckIn(ev.params.pid, ev.params.uid));
 
@@ -69,6 +72,10 @@ exports.postUpdated = onDocumentUpdated('posts/{pid}', async ev => {
 });
 exports.commentCreated = onDocumentCreated('posts/{pid}/comments/{cid}', ev => lib.onComment(ev.params.pid, ev.data.data()));
 exports.commentDeleted = onDocumentDeleted('posts/{pid}/comments/{cid}', ev => lib.onCommentDeleted(ev.params.pid));
+exports.leagueAgent = onDocumentCreated('leagues/{lid}/agents/{uid}', async ev => {
+  const l = (await require('firebase-admin/firestore').getFirestore().doc(`leagues/${ev.params.lid}`).get()).data(), a = ev.data.data();
+  if (l) await lib.notify([l.organizerUid], { type: 'signup', title: `New free agent for ${l.name}`, body: `${a.name} wants to be placed on a team.`, link: `league/${ev.params.lid}` });
+});
 exports.leagueCreated = onDocumentCreated('leagues/{lid}', ev => lib.onLeagueCreated(ev.params.lid, ev.data.data()));
 exports.pgClaim = onDocumentCreated('pgEntries/{eid}/claims/{uid}', ev => lib.onPgClaim(ev.params.eid, ev.params.uid));
 exports.centerFan = onDocumentCreated('centers/{cid}/fans/{uid}', ev => org.onCenterFan(ev.params.cid, 1));

@@ -65,6 +65,33 @@ async function onGameUpdated(id, before, g) {
   }
 }
 
+// ── Open runs and open gyms: tell the city (same as a new open game), and the people going when it changes. ──
+const feeLine = r => r.fee > 0 ? `$${r.fee} to get in` : 'Free';
+const runName = r => r.title || (r.kind === 'gym' ? 'Open gym' : 'Open run');
+async function onRunCreated(id, r) {
+  if (!r || !r.when || r.when.toMillis() < Date.now()) return;
+  const link = `run/${id}`, sent = new Set([r.hostUid]);
+  const send = async (uids, n) => { const to = uids.filter(u => !sent.has(u)); to.forEach(u => sent.add(u)); if (to.length) await lib.notify(to, { ...n, link }) };
+  const line = `${r.venue}, ${lib.when(r)}. ${feeLine(r)}.`;
+  if (r.hostUid) await send(await friendsOf(r.hostUid), { type: 'friendgame', title: `${r.hostName || 'Your friend'} posted an ${runName(r).toLowerCase()}`, body: line });
+  if (r.centerId) { const f = await db().collection(`centers/${r.centerId}/fans`).limit(500).get(); await send(f.docs.map(d => d.id), { type: 'center', title: `${r.centerName || 'A rec center you follow'}: ${runName(r)}`, body: line }) }
+  await send(await cityPlayers(r.city, r.sport), { type: 'open', title: `${r.sport === 'Flag football' ? '🏈' : '🏀'} ${runName(r)} in ${cityShort(r.city)}`, body: `${line} Tap to see details.` });
+}
+async function onRunUpdated(id, before, r) {
+  if (!before || !r) return;
+  const going = (r.going || []).filter(u => u !== r.hostUid);
+  const moved = before.when?.toMillis?.() !== r.when?.toMillis?.() || before.venue !== r.venue || before.fee !== r.fee;
+  if (moved && going.length && r.when?.toMillis?.() > Date.now()) {
+    const what = before.when?.toMillis?.() !== r.when?.toMillis?.() ? `New time: ${lib.when(r)}.` : before.venue !== r.venue ? `New place: ${r.venue}.` : `New price: ${feeLine(r)}.`;
+    await lib.notify(going, { type: 'changed', title: `${runName(r)} changed`, body: `${what} ${r.venue}.`, link: `run/${id}` });
+  }
+}
+async function onRunDeleted(id, r) {
+  if (!r || !r.when || r.when.toMillis() < Date.now()) return;
+  const going = (r.going || []).filter(u => u !== r.hostUid);
+  if (going.length) await lib.notify(going, { type: 'canceled', title: `${runName(r)} canceled`, body: `${r.hostName || 'The organizer'} canceled ${runName(r).toLowerCase()} at ${r.venue}, ${lib.when(r)}.`, link: 'play' });
+}
+
 // ── A game was deleted (canceled) before it started. ──
 async function onGameDeleted(id, g) {
   if (!g || !g.when || g.when.toMillis() < Date.now() || ['final', 'confirmed'].includes(g.status)) return;
@@ -105,6 +132,13 @@ async function onLeagueUpdated(lid, before, l) {
   const players = l.players || [], link = `league/${lid}`;
   if (!before.bracketAt && l.bracketAt) await lib.notify(players, { type: 'bracket', title: `The ${l.name} bracket is out`, body: 'See who you play first.', link });
   if (!before.schedule && l.schedule) await lib.notify(players, { type: 'bracket', title: `The ${l.name} schedule is out`, body: 'See your games for the season.', link });
+  // The organizer tapped "Tell players there are spots open" (the rules allow it once every 3 days).
+  const at = l.info?.spotsAt?.toMillis?.(), was = before.info?.spotsAt?.toMillis?.();
+  if (at && at !== was && l.start?.toMillis?.() > Date.now() - 14 * 864e5) {
+    const left = l.maxTeams ? l.maxTeams - (l.teamIds || []).length : 0;
+    const need = left > 0 ? `needs ${plural(left, 'more team')}` : 'has spots open';
+    await lib.notify((await cityPlayers(l.city, l.sport)).filter(u => u !== l.organizerUid && !(l.players || []).includes(u)), { type: 'signup', title: `${l.name} ${need}`, body: `${lib.leagueLine(l)}.${l.info?.agents ? ' No team? Sign up as a free agent.' : ''}`, link });
+  }
 }
 
 // ── The 15-minute job. Each alert is sent once (a flag on the game, league or config/alerts). ──
@@ -145,9 +179,10 @@ async function gameJobs(now) {
   // Tournaments starting in 2 days with room left: last call for teams in that city.
   const ls = await db().collection('leagues').where('start', '>=', Timestamp.fromMillis(t + 36 * H)).where('start', '<=', Timestamp.fromMillis(t + 60 * H)).get();
   for (const d of ls.docs) {
-    const l = d.data(); if (l.type !== 'tournament' || l.closeAlert || (l.maxTeams && (l.teamIds || []).length >= l.maxTeams)) continue;
+    const l = d.data(); if ((l.type !== 'tournament' && l.division !== 'adult') || l.closeAlert || (l.maxTeams && (l.teamIds || []).length >= l.maxTeams)) continue;
     await d.ref.update({ closeAlert: true });
-    await lib.notify((await cityPlayers(l.city, l.sport)).filter(u => u !== l.organizerUid), { type: 'signup', title: `Last call: ${l.name}`, body: `It starts in 2 days. Sign your team up before it fills.`, link: `league/${d.id}` });
+    const left = l.maxTeams ? l.maxTeams - (l.teamIds || []).length : 0;
+    await lib.notify((await cityPlayers(l.city, l.sport)).filter(u => u !== l.organizerUid && !(l.players || []).includes(u)), { type: 'signup', title: `Last call: ${l.name}`, body: `It starts in 2 days${left > 0 ? ` and still needs ${plural(left, 'team')}` : ''}. Sign your team up${l.info?.agents ? ' or join as a free agent' : ''} before it fills.`, link: `league/${d.id}` });
   }
 }
 
@@ -199,11 +234,22 @@ async function weekJobs(now) {
   }
 }
 
+// 1–3 hours before an open run: remind the people going (with the price, so they bring the money).
+async function runReminders(now = new Date()) {
+  const q = await db().collection('runs').where('when', '>=', Timestamp.fromMillis(now.getTime() + 36e5)).where('when', '<=', Timestamp.fromMillis(now.getTime() + 3 * 36e5)).limit(200).get();
+  for (const d of q.docs) {
+    const r = d.data(); if (r.remindAlert) continue;
+    await d.ref.update({ remindAlert: true });
+    const going = (r.going || []).filter(u => u !== r.hostUid);
+    if (going.length) await lib.notify(going, { type: 'reminder', title: `${runName(r)} soon`, body: `${r.venue}, ${lib.when(r)}. ${r.fee > 0 ? `$${r.fee} to get in.` : 'Free.'}`, link: `run/${d.id}` });
+  }
+}
 async function runJobs(now = new Date()) {
   await gameJobs(now).catch(e => console.error('game alerts', e));
+  await runReminders(now).catch(e => console.error('run reminders', e));
   const day = lib.dayKey(now), flag = db().doc('config/alerts');
   if (texas(now).h >= 10 && ((await flag.get()).data() || {}).rankDay !== day) { await flag.set({ rankDay: day }, { merge: true }); await rankJobs(now).catch(e => console.error('rank alerts', e)) }
   await weekJobs(now).catch(e => console.error('weekly alerts', e));
 }
 
-module.exports = { onGameCreated, onGameUpdated, onGameDeleted, onSeriesPosted, onPlaceCreated, onCheckIn, onPostLikes, onLeagueUpdated, runJobs, gameJobs, rankJobs, weekJobs, spotsLeft };
+module.exports = { runReminders, onRunCreated, onRunUpdated, onRunDeleted, onGameCreated, onGameUpdated, onGameDeleted, onSeriesPosted, onPlaceCreated, onCheckIn, onPostLikes, onLeagueUpdated, runJobs, gameJobs, rankJobs, weekJobs, spotsLeft };

@@ -231,16 +231,54 @@ service cloud.firestore {
       // Only adult tournaments can have an entry fee; never seasons or youth events.
       function feesOk() {
         return data().get('entryFee', 0) is number && data().get('entryFee', 0) >= 0 && data().get('entryFee', 0) <= 1000
-          && (data().get('entryFee', 0) == 0 || (data().type == 'tournament' && data().division == 'adult'))
+          && (data().get('entryFee', 0) == 0 || data().division == 'adult')
           && data().get('prize', '') is string && data().get('prize', '').size() <= 80
-          && (data().get('prize', '') == '' || data().type == 'tournament')
-          && data().get('maxTeams', 64) in [4, 8, 16, 32, 64]
+          && (data().get('prize', '') == '' || data().division == 'adult')
+          && (data().type == 'tournament' ? data().get('maxTeams', 64) in [4, 8, 16, 32, 64] : (data().get('maxTeams', 64) is int && data().get('maxTeams', 64) >= 2 && data().get('maxTeams', 64) <= 64))
           && data().teamIds.size() <= data().get('maxTeams', 64);
+      }
+      // League details, like a flyer: ages, game days and times, where, how many games, playoffs, players per
+      // team, free agents, contact, where to pay, and the rules (pick options or type your own).
+      function infoOk() { return !('info' in data()) || lgInfoOk(data().info, data().division == 'adult'); }
+      function upTo(v, n) { return v is string && v.size() <= n; }
+      function intIn(v, lo, hi) { return v is int && v >= lo && v <= hi; }
+      function lgInfoOk(i, adult) {
+        return i is map
+          && i.keys().hasOnly(['ages', 'days', 'from', 'to', 'venue', 'address', 'placeId', 'venueLat', 'venueLng', 'games', 'playoffs', 'roster', 'agents', 'agentFee', 'contact', 'pay', 'rules', 'spotsAt'])
+          && upTo(i.get('ages', ''), 20) && i.get('days', []) is list && i.get('days', []).size() <= 7
+          && upTo(i.get('from', ''), 5) && upTo(i.get('to', ''), 5) && upTo(i.get('venue', ''), 100) && upTo(i.get('address', ''), 160)
+          && upTo(i.get('placeId', ''), 40) && upTo(i.get('contact', ''), 60)
+          && intIn(i.get('games', 0), 0, 40) && intIn(i.get('roster', 0), 0, 30)
+          && i.get('playoffs', false) is bool && i.get('agents', false) is bool
+          && i.get('agentFee', 0) is number && i.get('agentFee', 0) >= 0 && i.get('agentFee', 0) <= 1000 && (adult || i.get('agentFee', 0) == 0)
+          && (!('pay' in i) || (i.pay is map && i.pay.keys().hasOnly(['how', 'to']) && i.pay.how in ['door', 'cashapp', 'venmo', 'paypal', 'zelle', 'applecash', 'other'] && upTo(i.pay.get('to', ''), 80)))
+          && (!('rules' in i) || lgRulesOk(i.get('rules', {})))
+          && (!('spotsAt' in i) || i.spotsAt is timestamp);
+      }
+      function lgRulesOk(r) {
+        return r is map && r.keys().hasOnly(['score', 'to', 'min', 'halves', 'refs', 'timeouts', 'ot', 'fouls', 'subs', 'text'])
+          && upTo(r.get('text', ''), 1500) && r.get('score', '') in ['', '1s2s', '2s3s'] && r.get('to', 0) in [0, 11, 15, 21, 25, 30]
+          && intIn(r.get('min', 0), 0, 90) && intIn(r.get('timeouts', 0), 0, 5) && intIn(r.get('fouls', 0), 0, 10)
+          && r.get('halves', '') in ['', 'none', 'halves', 'quarters'] && r.get('refs', '') in ['', 'refs', 'self']
+          && r.get('ot', '') in ['', 'none', 'sudden', '2', '3', '5'] && r.get('subs', '') in ['', 'dead', 'any'];
+      }
+      // "Tell players there are spots open": the server sends the alert; at most once every 3 days.
+      function spotsOk() {
+        return (data().info.spotsAt == request.time
+              && (resource.data.get('info', {}).get('spotsAt', null) == null || resource.data.info.spotsAt < request.time - duration.value(3, 'd')));
+      }
+      // Free agents: a player with no team signs up; the organizer (and staff) see the list and place them on a team.
+      match /agents/{uid} {
+        allow read: if isMe(uid) || me() in get(/databases/$(database)/documents/leagues/$(lid)).data.staff;
+        allow create: if isMe(uid) && data().keys().hasOnly(['name', 'note', 'at']) && str(data().name, 1, 40)
+          && data().get('note', '') is string && data().get('note', '').size() <= 200 && data().at == request.time
+          && get(/databases/$(database)/documents/leagues/$(lid)).data.get('info', {}).get('agents', false) == true;
+        allow delete: if isMe(uid) || get(/databases/$(database)/documents/leagues/$(lid)).data.organizerUid == me();
       }
       allow read: if signedIn();
       allow create: if canPlay() && signedIn()
-        && data().keys().hasOnly(['type', 'division', 'sport', 'format', 'ageGroup', 'name', 'description', 'city', 'start', 'end', 'organizerUid', 'organizerName', 'teamIds', 'teamNames', 'staff', 'entryFee', 'prize', 'maxTeams', 'createdAt'])
-        && feesOk()
+        && data().keys().hasOnly(['type', 'division', 'sport', 'format', 'ageGroup', 'name', 'description', 'city', 'start', 'end', 'organizerUid', 'organizerName', 'teamIds', 'teamNames', 'staff', 'entryFee', 'prize', 'maxTeams', 'info', 'createdAt'])
+        && feesOk() && infoOk() && data().get('info', {}).get('spotsAt', null) == null
         && data().type in ['season', 'tournament'] && data().division in ['adult', 'youth']
         && data().sport in sports() && data().format in formats()
         && (data().sport != 'Football' || data().division == 'youth')
@@ -249,9 +287,17 @@ service cloud.firestore {
         && data().start is timestamp && data().end is timestamp && data().end > data().start
         && data().organizerUid == me() && str(data().organizerName, 1, 40)
         && data().teamIds == [] && data().teamNames == {} && data().staff == [me()];
+      // League details (and the cost, prize and team limit that go with them). The spots-open time can't be set here.
+      allow update: if canPlay() && signedIn() && organizer() && changedOnly(['info', 'entryFee', 'prize', 'maxTeams'])
+        && feesOk() && infoOk() && data().get('info', {}).get('spotsAt', null) == resource.data.get('info', {}).get('spotsAt', null);
+      // "Tell players there are spots open": only the time changes.
+      allow update: if signedIn() && organizer() && changedOnly(['info']) && resource.data.get('info', null) is map
+        && data().info.diff(resource.data.info).affectedKeys().hasOnly(['spotsAt']) && spotsOk();
       allow update: if signedIn() && organizer()
-        && changedOnly(['name', 'description', 'start', 'end', 'teamIds', 'teamNames', 'staff', 'lastChange', 'entryFee', 'prize', 'maxTeams', 'paid', 'bracket', 'prizePaid', 'bracketAt', 'schedule'])
+        && changedOnly(['name', 'description', 'start', 'end', 'teamIds', 'teamNames', 'staff', 'lastChange', 'entryFee', 'prize', 'maxTeams', 'paid', 'bracket', 'prizePaid', 'bracketAt', 'schedule', 'info'])
         && feesOk()
+        // League details change through their own rule below.
+        && data().get('info', null) == resource.data.get('info', null)
         // Organizer's checklist of teams that paid, the bracket (one entry per game), and whether the prize was handed over.
         && data().get('paid', {}) is map && data().get('paid', {}).size() <= 64
         && (data().get('bracket', null) == null || (data().bracket is list && data().bracket.size() <= 64))
@@ -444,6 +490,41 @@ service cloud.firestore {
       allow create: if canPlay() && signedIn() && seriesOk() && data().active == true;
       // Pause or start again (only the person who set it up).
       allow update: if canPlay() && signedIn() && resource.data.hostUid == me() && changedOnly(['active']) && data().active is bool;
+      allow delete: if signedIn() && resource.data.hostUid == me();
+    }
+
+    // ───────── Open runs and open gyms ─────────
+    // An organizer (or rec center staff) posts a drop-in time at a court or gym: when, where, what it costs, and
+    // where to send the money. NextMatch never handles the money. Players tap "I'm going" (adds only themselves).
+    match /runs/{rid} {
+      function runOk() {
+        return data().keys().hasOnly(['hostUid', 'hostName', 'kind', 'sport', 'title', 'when', 'endsAt', 'venue', 'address', 'venueLat', 'venueLng', 'placeId', 'city', 'fee', 'pay', 'note', 'cap', 'going', 'centerId', 'centerName', 'createdAt', 'editedAt', 'remindAlert'])
+          && data().hostUid == me() && str(data().hostName, 1, 40)
+          && data().kind in ['run', 'gym'] && data().sport in ['Basketball', 'Flag football']
+          && (!('title' in data()) || str(data().title, 0, 60))
+          && data().when is timestamp && data().endsAt is timestamp
+          && data().endsAt > data().when && data().endsAt <= data().when + duration.value(12, 'h')
+          && str(data().venue, 2, 100) && str(data().address, 0, 160) && str(data().city, 2, 40)
+          && (!('placeId' in data()) || str(data().placeId, 1, 40))
+          && (!('venueLat' in data()) || (data().venueLat is number && data().venueLng is number))
+          && data().fee is number && data().fee >= 0 && data().fee <= 500
+          && (data().fee == 0 ? !('pay' in data()) : (data().pay is map && data().pay.keys().hasOnly(['how', 'to'])
+              && data().pay.how in ['door', 'cashapp', 'venmo', 'paypal', 'zelle', 'applecash', 'other']
+              && (data().pay.how == 'door' ? (!('to' in data().pay) || str(data().pay.to, 0, 80)) : str(data().pay.to, 2, 80))))
+          && (!('note' in data()) || str(data().note, 0, 400))
+          && data().cap is int && data().cap >= 0 && data().cap <= 200
+          && data().going is list && data().going.size() <= 200
+          && (!('centerId' in data()) || (str(data().centerId, 1, 40) && me() in centerDoc(data().centerId).staff && str(data().centerName, 1, 60)));
+      }
+      allow read: if signedIn();
+      allow create: if signedIn() && runOk() && data().going == [] && data().createdAt == request.time && !('remindAlert' in data());
+      // The host edits everything (the list of who's going stays as it is).
+      allow update: if signedIn() && resource.data.hostUid == me() && runOk() && data().going == resource.data.going && data().createdAt == resource.data.createdAt && data().get('remindAlert', false) == resource.data.get('remindAlert', false);
+      // Anyone else adds or removes only themselves; a full run (cap) takes no one new.
+      allow update: if signedIn() && changedOnly(['going']) && data().going is list && (
+          (data().going.toSet().difference(resource.data.going.toSet()) == [me()].toSet() && resource.data.going.toSet().difference(data().going.toSet()).size() == 0
+            && (resource.data.cap == 0 || data().going.size() <= resource.data.cap))
+          || (resource.data.going.toSet().difference(data().going.toSet()) == [me()].toSet() && data().going.toSet().difference(resource.data.going.toSet()).size() == 0));
       allow delete: if signedIn() && resource.data.hostUid == me();
     }
 

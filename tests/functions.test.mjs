@@ -434,6 +434,21 @@ console.log('— Alerts: open games, switches, daily limit, changes, cancel');
   await A.onPostLikes('px', { uid: 'pa', likedBy: Array(9).fill('x') }, { uid: 'pa', likedBy: Array(10).fill('x'), caption: 'Dunk' });
   check('a post hitting 10 likes is celebrated', (await notifs('pa')).some(n => n.type === 'likes' && /10 likes/.test(n.title)));
   check('quiet hours: 11 PM Texas is quiet, noon is not', lib.quietNow(new Date('2027-03-02T05:00:00Z')) && !lib.quietNow(new Date('2027-03-02T18:00:00Z')));
+  // Open runs / open gyms and leagues.
+  const rn = { hostUid: 'pa', hostName: 'PA', kind: 'gym', sport: 'Basketball', title: '', venue: 'Dewey Rec Center', city: 'Waco', when: soon, endsAt: Timestamp.fromMillis(soon.toMillis() + 3 * 36e5), fee: 5, pay: { how: 'cashapp', to: '$PA' }, going: ['pb'] };
+  await A.onRunCreated('rn1', rn);
+  const rnb = (await notifs('pb')).find(n => n.link === 'run/rn1');
+  check('a new open gym alerts city players with the price', !!rnb && /Open gym in Waco/.test(rnb.title) && /\$5 to get in/.test(rnb.body), JSON.stringify(rnb));
+  await A.onRunUpdated('rn1', rn, { ...rn, fee: 10 });
+  check('people going hear when the price changes', (await notifs('pb')).some(n => n.type === 'changed' && /New price: \$10/.test(n.body)));
+  await A.onRunDeleted('rn1', rn);
+  check('people going hear when an open gym is canceled', (await notifs('pb')).some(n => n.type === 'canceled' && /Open gym canceled/.test(n.title)));
+  const lgx = { type: 'season', division: 'adult', sport: 'Basketball', format: '4v4', name: 'Overtime League', city: 'Waco', organizerUid: 'pa', start: Timestamp.fromMillis(Date.now() + 20 * 864e5), entryFee: 300, maxTeams: 8, teamIds: ['t1', 't2'], info: { days: [2], from: '18:00', to: '21:00', agents: true } };
+  await lib.onLeagueCreated('lg1', lgx);
+  const lgn = (await notifs('pb')).find(n => n.link === 'league/lg1');
+  check('a new league alerts city players (days, times, cost)', !!lgn && /New 4v4 league in Waco/.test(lgn.title) && /Tuesdays 6 PM–9 PM/.test(lgn.body) && /\$300 per team/.test(lgn.body) && /free agents/.test(lgn.body), JSON.stringify(lgn));
+  await A.onLeagueUpdated('lg1', lgx, { ...lgx, info: { ...lgx.info, spotsAt: Timestamp.now() } });
+  check('"spots open" tells city players how many teams are needed', (await notifs('pb')).some(n => n.type === 'signup' && /needs 6 more teams/.test(n.title)));
   // Rankings once a day: moving up.
   await admin(db => updateDoc(doc(db, 'users/pb'), { rp: 900, cityRank: 3 }));
   await admin(db => updateDoc(doc(db, 'users/pa'), { rp: 100, cityRank: 1 }));

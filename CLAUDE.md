@@ -213,6 +213,24 @@ in `inviteCodes/{code}`; a sign-up with a code counts for the inviter only once 
   (`onCenterFan`); the ✓ Official badge is set by admins only (`centerOfficial` callable, button on the page). A court's page links
   the rec center that uses it (`placeCenter`). Page: `openCenter`; edit: `editCenter`; staff: `centerStaff`.
 
+## Open runs and leagues (organizer posts with cost and where to pay)
+
+- Open runs / open gyms: `runs/{id}` (kind run|gym, sport, title, when, endsAt, venue, address, placeId, city, `fee` (0 = free),
+  `pay {how, to}` (door, cashapp, venmo, paypal, zelle, applecash, other), cap, note, `going` (uids; players add/remove only
+  themselves, a full cap takes no one)). App: `postRun` (form), `openRun`/`drawRunPage` (page; `payLink` opens the organizer's
+  payment app), `runRow`/`runsSection` (top of Play → Games, court pages, organizer dashboard, ＋ menu), link `/#run/{id}`.
+  Server (`functions/alerts.js`): `onRunCreated` (friends, center fans, city players of the sport), `onRunUpdated` (time, place
+  or price changed), `onRunDeleted`, `runReminders` (1–3 h before, flag `remindAlert`). NextMatch never handles the money.
+- Leagues: the Play tab says "Leagues" (type is still `season` in the data). Adult leagues and tournaments can have
+  `entryFee`, `prize`, `maxTeams` and `info` (the flyer: ages, days, from/to, venue/address, games, playoffs, roster, agents,
+  agentFee, contact, `pay`, `rules` {score, to, min, halves, refs, timeouts, fouls, ot, subs, text}, `spotsAt`).
+  Form: `detailsFormHTML`/`wireDetails` (in `createLeague` and `editLeagueDetails`); page card: `leagueInfoHTML`.
+  Free agents: `leagues/{id}/agents/{uid}` (`joinAgent`; organizer/staff see the list; server tells the organizer).
+  "Tell players there are spots open" sets `info.spotsAt` (rules: once every 3 days) → `onLeagueUpdated` alerts the city.
+  New adult leagues alert city players (`lib.onLeagueCreated`, `leagueLine`); last call 2 days before also covers leagues.
+  Rules note: league checks are split into separate `allow update` rules (details, spots-open) to stay under Firestore's
+  1000-step limit per check, and the rules map is read with `.get('rules', {})`.
+
 ## Apple Wallet
 
 `functions/wallet.js`: the player card (generic pass: title, points, record, city rank, next game with its court for the
@@ -253,7 +271,7 @@ App Store screenshots (1320×2868) are in `marketing/app-store/`.
 
 - `node --check public/app.js`
 - Each App Store update needs a higher `MARKETING_VERSION` in `mobile/ios/App/App.xcodeproj/project.pbxproj` (now 1.1); Fill in App Store page makes that version in App Store Connect if none is open.
-- `npm test` runs 384 security-rule checks and 135 server-code checks (needs Java and
+- `npm test` runs 419 security-rule checks and 140 server-code checks (needs Java and
   `npm install` in the root and in `functions/`). GitHub Actions runs the same on every push.
 - Pushing to `main` publishes the live site once the owner has finished the README's
   "Automatic publishing" setup. Server code is published by hand: `firebase deploy --only functions`.

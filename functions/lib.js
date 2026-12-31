@@ -431,11 +431,23 @@ async function backfillCommentCounts() {
   return n;
 }
 // A new tournament: everyone in that city hears about it (up to 500 players).
+// A league line for alerts: "Tuesdays 6–9 PM · starts Feb 16 · $250 per team".
+const DAYS = ['Sundays', 'Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays'];
+function hm12(t) { const [h, m] = String(t || '').split(':').map(Number); if (!Number.isFinite(h)) return ''; return `${h % 12 || 12}${m ? ':' + String(m).padStart(2, '0') : ''} ${h < 12 ? 'AM' : 'PM'}` }
+function leagueLine(l) {
+  const i = l.info || {}, parts = [];
+  if ((i.days || []).length) parts.push(i.days.map(d => DAYS[d]).join(' & ') + (i.from ? ` ${hm12(i.from)}${i.to ? '–' + hm12(i.to) : ''}` : ''));
+  if (l.start) parts.push('starts ' + l.start.toDate().toLocaleDateString('en-US', { timeZone: TZ, month: 'short', day: 'numeric' }));
+  parts.push(l.entryFee > 0 ? `$${l.entryFee} per team` : 'free to enter');
+  return parts.join(' · ');
+}
+// New adult league (season) or tournament: tell players in the city who play that sport.
 async function onLeagueCreated(lid, l) {
-  if (l.type !== 'tournament') return;
+  if (l.type !== 'tournament' && l.division !== 'adult') return;
   const q = await db().collection('users').where('city', '==', l.city).limit(500).get();
-  const to = q.docs.map(d => d.id).filter(u => u !== l.organizerUid);
-  await notify(to, { type: 'tournament', title: `New tournament near you: ${l.name}`, body: `${l.sport} · ${l.format}${l.entryFee > 0 ? ` · $${l.entryFee} entry` : ' · free to enter'}. Tap to see it.`, link: `league/${lid}` });
+  const to = q.docs.filter(d => { const sp = d.data().sports; return !Array.isArray(sp) || !sp.length || sp.includes(l.sport) }).map(d => d.id).filter(u => u !== l.organizerUid);
+  const what = l.type === 'tournament' ? 'tournament' : 'league', em = l.sport === 'Flag football' ? '🏈' : '🏀';
+  await notify(to, { type: 'tournament', title: `${em} New ${l.format} ${what} in ${String(l.city).split(',')[0]}: ${l.name}`, body: `${leagueLine(l)}.${l.info?.agents ? ' Teams and free agents welcome.' : ''} Tap to sign up.`, link: `league/${lid}` });
 }
 
 // ───────── Invites and payments ─────────
@@ -508,4 +520,4 @@ async function deleteAccountData(uid) {
   await d.recursiveDelete(d.doc(`users/${uid}`));
 }
 
-module.exports = { onPgClaim, PG_EVENTS, awardPlayerOfWeek, POTW_BONUS, deleteAccountData, onUserCreated, onPayment, INVITE_GOAL, onFollowCreated, onPostCreated, onPostUpdated, onComment, onCommentDeleted, backfillCommentCounts, onLeagueCreated, syncLeaguePlayers, onTeamUpdated, onLeagueMessage, onTeamInboxMessage, onGameCreated, onLeagueEntry, onLeagueUpdated, onKidAdded, WIN_POINTS, earnedFor, splitResult, seasonKey, weekKey, weeklyStreak, sportStats, backfillSportStats, awardResult, onGameUpdated, onDirectMessage, onTeamMessage, onTeamRequest, onReport, sendReminders, notify, quietNow, dayKey, nameOf, when };
+module.exports = { leagueLine, onPgClaim, PG_EVENTS, awardPlayerOfWeek, POTW_BONUS, deleteAccountData, onUserCreated, onPayment, INVITE_GOAL, onFollowCreated, onPostCreated, onPostUpdated, onComment, onCommentDeleted, backfillCommentCounts, onLeagueCreated, syncLeaguePlayers, onTeamUpdated, onLeagueMessage, onTeamInboxMessage, onGameCreated, onLeagueEntry, onLeagueUpdated, onKidAdded, WIN_POINTS, earnedFor, splitResult, seasonKey, weekKey, weeklyStreak, sportStats, backfillSportStats, awardResult, onGameUpdated, onDirectMessage, onTeamMessage, onTeamRequest, onReport, sendReminders, notify, quietNow, dayKey, nameOf, when };
