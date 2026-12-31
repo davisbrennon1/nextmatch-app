@@ -72,7 +72,7 @@ async function applyTransaction(tx, { uid = null, verifyFp } = {}) {
   const uref = db().doc(`users/${owner}`), u = (await uref.get()).data(); if (!u) return null;
   if (revoked) {
     // Refunded: the paid time ends now (time from invites or the launch month is kept by the owner's console).
-    if (u.paidSource === 'appstore') await uref.update({ paidUntil: Timestamp.now() });
+    if (u.paidSource === 'appstore' && !u.comp) await uref.update({ paidUntil: Timestamp.now() });
     return { uid: owner, plan, until: Date.now(), revoked: true };
   }
   // Organizer plan after the grace period: no longer unlocks playing.
@@ -121,7 +121,7 @@ async function grantLaunchFree(uid, notify) {
   const cref = db().doc('config/launchFree'), uref = db().doc(`users/${uid}`);
   const n = await db().runTransaction(async t => {
     const [c, u] = [(await t.get(cref)).data() || {}, (await t.get(uref)).data()];
-    if (!u || u.launchFree || !['player', 'scout'].includes(u.role || 'player')) return 0;
+    if (!u || u.launchFree || u.comp || !['player', 'scout'].includes(u.role || 'player')) return 0;
     const count = c.count || 0; if (count >= LAUNCH_FREE_MAX) return 0;
     const base = Math.max(Date.now(), u.paidUntil ? u.paidUntil.toMillis() : 0);
     t.set(cref, { count: count + 1 }, { merge: true });
@@ -164,7 +164,7 @@ async function organizerCheck(notify, now = new Date()) {
   const orgs = await db().collection('users').where('paidPlan', '==', 'organizer').get();
   let n = 0;
   for (const d of orgs.docs) {
-    const u = d.data();
+    const u = d.data(); if (u.comp) continue;
     if (u.orgSince && monthKey(u.orgSince.toDate()) >= last) continue; // their first (partial) month doesn't count
     const games = await gamesOrganized(d.id, last), short = games < ORG_GAMES;
     if (!short) { if (u.orgShort || u.orgUntil) await d.ref.update({ orgShort: 0, orgUntil: FieldValue.delete() }); continue }
@@ -181,4 +181,37 @@ async function organizerCheck(notify, now = new Date()) {
   return n;
 }
 
-module.exports = { verifyJWS, tokenFor, iapToken, iapVerify, appStoreNotify, applyTransaction, grantLaunchFree, launchFreeForNewUser, launchFreeBackfill, organizerCheck, gamesOrganized, monthKey, PRODUCTS, LAUNCH_FREE_MAX, LAUNCH_FREE_DAYS, ORG_GAMES, ORG_GRACE_DAYS, APPLE_ROOT_G3 };
+// ───────── Free forever (the owner's gift list) ─────────
+// The owner adds an email in Settings → Free forever (owner only). The list lives in comp/list (no app can read it);
+// people already signed up are unlocked right away, the rest when they sign up. Taking someone off ends it now.
+const FOREVER = Timestamp.fromMillis(Date.UTC(2100, 0, 1));
+const normEmail = e => String(e || '').trim().toLowerCase();
+async function isAdmin(uid, email) {
+  const adm = ((await db().doc('config/app').get()).data()?.admins || []).map(x => String(x).toLowerCase());
+  return adm.includes(String(uid).toLowerCase()) || (!!email && adm.includes(normEmail(email)));
+}
+async function applyComp(uid, on) {
+  const ref = db().doc(`users/${uid}`), u = (await ref.get()).data(); if (!u) return false;
+  if (on) await ref.update({ comp: true, paidUntil: FOREVER, paidSource: 'comp' });
+  else if (u.comp) await ref.update({ comp: false, paidUntil: Timestamp.now(), paidSource: 'comp-ended' });
+  return true;
+}
+async function compSet(email, on, findUid) {
+  const e = normEmail(email); if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)) throw new Error('That doesn’t look like an email address.');
+  const ref = db().doc('comp/list');
+  await ref.set({ emails: on ? FieldValue.arrayUnion(e) : FieldValue.arrayRemove(e) }, { merge: true });
+  const uid = await findUid(e).catch(() => null);
+  const done = uid ? await applyComp(uid, on) : false;
+  return { email: e, signedUp: done };
+}
+async function compList(nameOf) {
+  const emails = ((await db().doc('comp/list').get()).data()?.emails || []).sort();
+  return Promise.all(emails.map(async e => ({ email: e, ...(await nameOf(e).catch(() => ({}))) })));
+}
+async function compOnSignUp(uid, email) {
+  const e = normEmail(email); if (!e) return false;
+  const list = (await db().doc('comp/list').get()).data()?.emails || [];
+  return list.includes(e) ? applyComp(uid, true) : false;
+}
+
+module.exports = { isAdmin, applyComp, compSet, compList, compOnSignUp,  verifyJWS, tokenFor, iapToken, iapVerify, appStoreNotify, applyTransaction, grantLaunchFree, launchFreeForNewUser, launchFreeBackfill, organizerCheck, gamesOrganized, monthKey, PRODUCTS, LAUNCH_FREE_MAX, LAUNCH_FREE_DAYS, ORG_GAMES, ORG_GRACE_DAYS, APPLE_ROOT_G3 };

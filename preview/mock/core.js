@@ -368,6 +368,9 @@ export function httpsCallable(f, name) {
     await new Promise(r => setTimeout(r, 400));
     // Mirrors deleteAccountData in functions/lib.js (profile and posts; the preview keeps the rest simple).
     if (name === 'deleteAccount') { const uid = auth.currentUser?.uid; [...docs.keys()].filter(k => k === 'users/' + uid || k.startsWith('users/' + uid + '/') || (k.startsWith('posts/') && k.split('/').length === 2 && get(k)?.uid === uid)).forEach(k => put(k, null)); return { data: { ok: true } } }
+    // Mirrors compGrant / compList in functions/index.js (the owner's Free forever list).
+    if (name === 'compGrant') { const e = String(data?.email || '').trim().toLowerCase(); if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)) throw err('functions/invalid-argument', 'That doesn’t look like an email address.'); const l = new Set(get('comp/list')?.emails || []); data?.on === false ? l.delete(e) : l.add(e); put('comp/list', { emails: [...l] }); return { data: { email: e, signedUp: false } } }
+    if (name === 'compList') return { data: { people: (get('comp/list')?.emails || []).sort().map(email => ({ email, name: '', signedUp: false })) } };
     if (name === 'venues') return { data: { city: data.city, venues: clone(SAMPLE_VENUES[data.city] || []), source: 'sample' } };
     throw err('functions/not-found', 'Unknown function');
   };

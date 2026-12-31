@@ -89,6 +89,9 @@ sign-up and backfilled oldest-first by the 15-minute job, both only while the pa
 3 months free through Apple one-time offer codes made by the workflow's `codes` option, not listed in the app): `organizerCheck`
 (monthly) counts games they host or run in their leagues that reached `final`; under 8 → `orgShort` warning, twice in a row →
 `orgUntil` (30 days), after which the organizer plan stops extending `paidUntil`. Owner steps: `mobile/APP-STORE.md`, "Plans".
+Free forever (owner's gift list, no codes: Apple codes max out at 1 year): Settings → Free forever (`compAdmin`, admins only) calls
+`compGrant`/`compList`; emails live in `comp/list` (no client access); `applyComp` sets `comp: true`, `paidUntil` 2100-01-01,
+`paidSource: 'comp'` (now, or at sign-up via `compOnSignUp`); removal ends it. Comp accounts skip the launch count, the organizer check and refunds.
 `payments/{id}` documents ({ uid, days | until, source }) can also be added by the owner in the console. Invite codes live
 in `inviteCodes/{code}`; a sign-up with a code counts for the inviter only once they start a paid plan
 (their first payment), and 10 paid sign-ups give the inviter 6 months free.
@@ -195,7 +198,7 @@ App Store screenshots (1320×2868) are in `marketing/app-store/`.
 ## Checks before saving to GitHub
 
 - `node --check public/app.js`
-- `npm test` runs 336 security-rule checks and 101 server-code checks (needs Java and
+- `npm test` runs 336 security-rule checks and 107 server-code checks (needs Java and
   `npm install` in the root and in `functions/`). GitHub Actions runs the same on every push.
 - Pushing to `main` publishes the live site once the owner has finished the README's
   "Automatic publishing" setup. Server code is published by hand: `firebase deploy --only functions`.

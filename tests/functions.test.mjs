@@ -357,6 +357,23 @@ check('weeks start on Monday', lib.weekKey(new Date('2026-12-06T18:00:00Z')) ===
   check('someone else’s App Store plan can’t be used on another account', /another NextMatch account/.test(other), other);
   await iap.applyTransaction({ bundleId: 'com.nextmatch.sports', productId: 'com.nextmatch.sports.scout.monthly', transactionId: 't100', originalTransactionId: 'o100', expiresDate: Date.now() + 30 * 864e5, revocationDate: Date.now() });
   check('a refund ends the paid time', (await read('users/lf2')).paidUntil.toMillis() <= Date.now() + 1000);
+  // Free forever: the owner's list.
+  await setDoc(doc(as('ff1'), 'users', 'ff1'), { ...user('Gift One'), role: 'player' });
+  await waitFor(async () => (await read('users/ff1'))?.launchFree);
+  const r1 = await iap.compSet('Gift1@Example.com ', true, async e => e === 'gift1@example.com' ? 'ff1' : null);
+  const g1 = await read('users/ff1');
+  check('free forever unlocks a signed-up player for good', r1.signedUp && g1.comp === true && g1.paidUntil.toMillis() > Date.UTC(2099, 0, 1) && g1.paidSource === 'comp', JSON.stringify(g1));
+  const r2 = await iap.compSet('later@example.com', true, async () => null);
+  await setDoc(doc(as('ff2'), 'users', 'ff2'), { ...user('Gift Two'), role: 'player' });
+  check('someone on the list who signs up later is unlocked', !r2.signedUp && await iap.compOnSignUp('ff2', 'Later@example.com') && (await read('users/ff2')).comp === true);
+  check('free forever people don’t use a launch spot', (await iap.grantLaunchFree('ff2')) === 0);
+  await iap.applyTransaction({ bundleId: 'com.nextmatch.sports', productId: 'com.nextmatch.sports.player.monthly', transactionId: 't200', originalTransactionId: 'o200', expiresDate: Date.now() + 864e5, revocationDate: Date.now() }, { uid: 'ff1' });
+  check('a refund doesn’t end free forever', (await read('users/ff1')).paidUntil.toMillis() > Date.UTC(2099, 0, 1));
+  await iap.compSet('gift1@example.com', false, async () => 'ff1');
+  const g3 = await read('users/ff1');
+  check('taking someone off the list ends it', g3.comp === false && g3.paidUntil.toMillis() <= Date.now() + 1000 && !((await read('comp/list')).emails || []).includes('gift1@example.com'), JSON.stringify(g3));
+  let bad = ''; try { await iap.compSet('nope', true, async () => null) } catch (e) { bad = e.message }
+  check('a bad email is refused', /email address/.test(bad));
   await admin(db => setDoc(doc(db, 'config/app'), { paywall: false }, { merge: true })); }
 
 console.log(`\n${pass} passed, ${failN} failed`);

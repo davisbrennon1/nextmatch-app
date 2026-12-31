@@ -36,7 +36,10 @@ exports.leagueUpdated = onDocumentUpdated('leagues/{lid}', ev => lib.onLeagueUpd
 exports.kidAdded = onDocumentCreated('teams/{tid}/kids/{kidId}', ev => lib.onKidAdded(ev.params.tid, ev.params.kidId, ev.data.data()));
 
 exports.payment = onDocumentCreated('payments/{pid}', ev => lib.onPayment(ev.params.pid, ev.data.data()));
-exports.userCreated = onDocumentCreated('users/{uid}', async ev => { await iap.launchFreeForNewUser(ev.params.uid, lib.notify).catch(e => console.error('launch month', e)); return lib.onUserCreated(ev.params.uid, ev.data.data()) });
+exports.userCreated = onDocumentCreated('users/{uid}', async ev => {
+  const email = await require('firebase-admin/auth').getAuth().getUser(ev.params.uid).then(u => u.email).catch(() => '');
+  await iap.compOnSignUp(ev.params.uid, email).catch(e => console.error('free forever', e));
+  await iap.launchFreeForNewUser(ev.params.uid, lib.notify).catch(e => console.error('launch month', e)); return lib.onUserCreated(ev.params.uid, ev.data.data()) });
 exports.followCreated = onDocumentCreated('users/{uid}/following/{other}', ev => lib.onFollowCreated(ev.params.uid, ev.params.other));
 exports.postCreated = onDocumentCreated('posts/{pid}', ev => lib.onPostCreated(ev.params.pid, ev.data.data()));
 exports.postUpdated = onDocumentUpdated('posts/{pid}', ev => lib.onPostUpdated(ev.params.pid, ev.data.before.data(), ev.data.after.data()));
@@ -98,4 +101,17 @@ exports.appStoreNotify = onRequest(async (req, res) => {
   if (req.method !== 'POST') return res.status(405).send('POST only');
   try { const r = await iap.appStoreNotify(req.body); console.log('App Store', JSON.stringify(r || {})); res.status(200).send('ok') }
   catch (e) { console.error('App Store message', e); res.status(400).send('not accepted') }
+});
+
+// Free forever list (Settings → Free forever, owner only).
+const adminAuth = () => require('firebase-admin/auth').getAuth();
+exports.compGrant = onCall(async req => {
+  if (!req.auth || !(await iap.isAdmin(req.auth.uid, req.auth.token?.email))) throw new HttpsError('permission-denied', 'Only the owner can do this.');
+  try { return await iap.compSet(req.data?.email, req.data?.on !== false, async e => (await adminAuth().getUserByEmail(e)).uid) }
+  catch (e) { throw new HttpsError('invalid-argument', e.message) }
+});
+exports.compList = onCall(async req => {
+  if (!req.auth || !(await iap.isAdmin(req.auth.uid, req.auth.token?.email))) throw new HttpsError('permission-denied', 'Only the owner can do this.');
+  const { getFirestore } = require('firebase-admin/firestore');
+  return { people: await iap.compList(async e => { const u = await adminAuth().getUserByEmail(e); const d = (await getFirestore().doc(`users/${u.uid}`).get()).data(); return { name: d?.name || '', signedUp: !!d } }) };
 });
