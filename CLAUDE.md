@@ -168,6 +168,7 @@ in `inviteCodes/{code}`; a sign-up with a code counts for the inviter only once 
 - Feed tabs are For you and ▶ Reels (no Friends tab; friends' posts rank high in For you). On phones, feed posts run
   edge to edge (`.feed-col`). On the Feed only, a right-to-left swipe from anywhere slides Reels in (swipe back closes
   it); on every other main page the right-edge swipe opens Messages.
+- Pages opened from Settings get "‹ Settings" (`.sheet-backbtn`; full-page ones reuse their own ‹) and a left-to-right swipe back to Settings (`backToSettings`, `data-fs` on the sheet).
 - Sheets lock the page behind them (`lockPage`/`unlockPage`) and follow the keyboard (`--vvh`/`--vvt`), so iPhone
   keyboards don't scroll the feed.
 - Weather on upcoming games comes from Open-Meteo (`WEATHER` in config.js; the preview uses sample weather), kept on the phone (`nm_wx`).
