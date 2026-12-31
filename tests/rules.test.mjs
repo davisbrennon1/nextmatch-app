@@ -42,6 +42,8 @@ await t('bob reads alice’s cover photo', assertSucceeds(getDoc(doc(B, 'covers/
 await t('bob cannot set alice’s cover photo', assertFails(setDoc(doc(B, 'covers/alice'), { data: jpgP, at: serverTimestamp() })));
 await t('cover that isn’t a JPEG refused', assertFails(setDoc(doc(A, 'covers/alice'), { data: 'data:image/png;base64,AAAA', at: serverTimestamp() })));
 await t('alice removes her cover photo', assertSucceeds(deleteDoc(doc(A, 'covers/alice'))));
+await t('apply to be an organizer', assertSucceeds(updateDoc(doc(A, 'users/alice'), { organizerApply: serverTimestamp() })));
+await t('organizer request can’t be backdated', assertFails(updateDoc(doc(A, 'users/alice'), { organizerApply: Timestamp.fromMillis(0) })));
 await t('tournament interest', assertSucceeds(updateDoc(doc(A, 'users/alice'), { tournamentInterest: arrayUnion('ATX Hoops Classic') })));
 await updateDoc(doc(A, 'users/alice'), { city: 'Austin' });
 await t('alice follows bob', assertSucceeds(setDoc(doc(A, 'users/alice/following/bob'), { at: serverTimestamp() })));

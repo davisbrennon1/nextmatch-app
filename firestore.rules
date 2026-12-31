@@ -94,11 +94,13 @@ service cloud.firestore {
         && data().adult == true
         && schoolOk();
       allow update: if isMe(uid)
-        && changedOnly(['name', 'city', 'sports', 'school', 'tournamentInterest', 'photo', 'bio', 'schoolName', 'position', 'heightIn', 'weightLb', 'pinnedChats', 'mutedChats', 'hiddenChats', 'lastActive', 'showSchool', 'role'])
+        && changedOnly(['name', 'city', 'sports', 'school', 'tournamentInterest', 'photo', 'bio', 'schoolName', 'position', 'heightIn', 'weightLb', 'pinnedChats', 'mutedChats', 'hiddenChats', 'lastActive', 'showSchool', 'role', 'organizerApply'])
         && data().get('role', 'player') in ['player', 'scout', 'viewer']
         && (!('showSchool' in data()) || data().showSchool is bool)
         // "On the app now": only ever the current time.
         && (!data().diff(resource.data).affectedKeys().hasAny(['lastActive']) || data().lastActive == request.time)
+        // "Apply to be an organizer": only ever the current time.
+        && (!data().diff(resource.data).affectedKeys().hasAny(['organizerApply']) || data().organizerApply == request.time)
         && schoolOk() && aboutOk()
         && str(data().name, 2, 40)
         && str(data().city, 2, 40)
