@@ -184,6 +184,21 @@ in `inviteCodes/{code}`; a sign-up with a code counts for the inviter only once 
   Bracket scores typed by the organizer move teams on but don't give player points (those come from confirmed games).
 - Rematch button on finished games; share button on every game (link `/#game/{id}`).
 
+## Organizer tools
+
+- Organizer dashboard (`orgDash`, from the ＋ menu): games organized this month toward `ORG_GAMES` (hosted games + games in
+  leagues they organize, once final), waiting on you (league entries, scores to enter, no game ball), coming up, weekly games,
+  tournaments/seasons, rec center pages. Data: `S.hosted` (games with hostUid = me), `S.mySeries`, `S.myCenters`.
+- Organizer-run games: Post a game → Play as "I'm organizing, not playing" (`organized: true`, nobody on either side at first).
+  The organizer enters the final score (`orgScore`: status `confirmed`, `report.side: 'host'`), which counts without a confirm.
+- Weekly games: Post a game → Repeat "Every week" saves `series/{id}` (day/hour/minute in Texas time, `firstWhen`) and posts the
+  first game with `seriesId`; `postSeriesGames` in `functions/organizer.js` (15-minute job) posts each next one once it's under a
+  week away (game id `{seriesId}_{yyyymmdd}`, `lastWhen` on the series). Pause / stop from the dashboard (`seriesMenu`).
+- Rec center pages: `centers/{id}` (name, city, about, logo JPEG, venue, placeId, `ownerUid`, `staff` up to 10). Staff post games
+  as the center (`centerId`/`centerName` on games and series); followers are `centers/{id}/fans/{uid}`, counted by the server
+  (`onCenterFan`); the ✓ Official badge is set by admins only (`centerOfficial` callable, button on the page). A court's page links
+  the rec center that uses it (`placeCenter`). Page: `openCenter`; edit: `editCenter`; staff: `centerStaff`.
+
 ## iPhone app (App Store)
 
 `mobile/` packages `public/` as an iPhone app with Capacitor 9 (Swift Package Manager, Node 24 for the CLI:
@@ -201,7 +216,7 @@ App Store screenshots (1320×2868) are in `marketing/app-store/`.
 ## Checks before saving to GitHub
 
 - `node --check public/app.js`
-- `npm test` runs 338 security-rule checks and 107 server-code checks (needs Java and
+- `npm test` runs 373 security-rule checks and 118 server-code checks (needs Java and
   `npm install` in the root and in `functions/`). GitHub Actions runs the same on every push.
 - Pushing to `main` publishes the live site once the owner has finished the README's
   "Automatic publishing" setup. Server code is published by hand: `firebase deploy --only functions`.

@@ -1730,3 +1730,41 @@ html.is-offline .topbar::after{content:"Offline · scores and messages will send
 /* "‹ Settings" on pages opened from Settings */
 .sheet-backbtn{display:inline-flex;align-items:center;background:none;border:0;padding:4px 0 6px;margin:0 0 2px;font:inherit;font-weight:700;font-size:15px;color:var(--brand);cursor:pointer}
 .sheet-back.instant,.sheet-back.instant .sheet{transition:none!important}
+
+/* Organizer dashboard and rec center pages */
+.od{padding:4px 2px 24px}
+.org-line{margin:8px 0 0;font-size:13px;color:var(--muted)}
+.od-count{margin-top:14px;padding:16px;border-radius:18px;background:var(--surface);border:1px solid var(--line)}
+.od-count b{display:block;font-size:34px;line-height:1.1;margin-top:4px}
+.od-count b small{font-size:16px;color:var(--muted);font-weight:600}
+.od-count .pg-bar{display:block;height:8px;border-radius:99px;background:var(--surface-2);margin:10px 0 8px;overflow:hidden}
+.od-count .pg-bar i{display:block;height:100%;border-radius:99px;background:var(--brand)}
+.od-count.done .pg-bar i{background:var(--live)}
+.od-count p{margin:0;font-size:13px;color:var(--muted)}
+.od-quick{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px;align-items:center}
+.od-quick .btn{flex:1 1 auto}
+.od-sec{margin-top:22px}
+.od-h{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-bottom:6px}
+.od-h h3{font-size:17px;margin:0}
+.od-h .link{background:none;border:0;padding:0;font:inherit;font-weight:700;color:var(--brand);cursor:pointer}
+.od-row{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;padding:11px 0;border-bottom:1px solid var(--line);background:none;border-left:0;border-right:0;border-top:0;text-align:left;font:inherit;color:inherit}
+.od-row.tap{cursor:pointer}
+.od-row strong{display:block;font-size:15px}
+.od-row small{display:block;color:var(--muted);font-size:13px;margin-top:2px}
+.od-empty{font-size:13px;margin:6px 0}
+.ofc{font-style:normal;font-size:12px;font-weight:700;color:var(--brand);background:color-mix(in srgb,var(--brand) 12%,transparent);padding:2px 7px;border-radius:99px;white-space:nowrap;vertical-align:middle}
+.ct-head{display:flex;gap:14px;align-items:center;margin-top:16px}
+.ct-head h3{margin:0;font-size:22px}
+.ct-head p{margin:4px 0 0;font-size:14px}
+.ct-logo{width:72px;height:72px;border-radius:18px;object-fit:cover;flex:none;font-size:24px}
+.ct-logo.sm{width:40px;height:40px;border-radius:12px;font-size:15px}
+.ct-about{margin:12px 0 0;font-size:15px;line-height:1.45}
+.ct-venue{font-size:14px;color:var(--muted)}
+.ct-staff{display:grid;gap:8px}
+.ct-logo-edit{display:flex;align-items:center;gap:12px;margin-bottom:12px}
+.ct-logo-edit .ct-logo{width:56px;height:56px}
+.ct-banner{display:flex;align-items:center;gap:12px;width:100%;margin-top:14px;padding:12px;border-radius:16px;border:1px solid var(--line);background:var(--surface);text-align:left;font:inherit;color:inherit;cursor:pointer}
+.ct-banner span:nth-child(2){flex:1;min-width:0}
+.ct-banner b{display:block}
+.ct-banner small{display:block;color:var(--muted);font-size:13px}
+.ofc.big{font-size:13px;padding:3px 9px}

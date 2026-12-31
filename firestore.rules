@@ -32,6 +32,8 @@ service cloud.firestore {
     function blockedBy(uid) { return exists(/databases/$(database)/documents/users/$(uid)/blocked/$(me())); }
     function sports() { return ['Basketball', 'Flag football', 'Football']; }
     function formats() { return ['1v1', '2v2', '3v3', '4v4', '5v5', '6v6', '7v7', '8v8', '9v9', '11v11']; }
+    function seriesDoc(id) { return get(/databases/$(database)/documents/series/$(id)).data; }
+    function centerDoc(id) { return get(/databases/$(database)/documents/centers/$(id)).data; }
     function leagueDoc(lid) { return get(/databases/$(database)/documents/leagues/$(lid)).data; }
     // Optional "In school" / "Out of school" on the player card.
     function schoolOk() { return !('school' in data()) || data().school in ['In school', 'Out of school']; }
@@ -296,7 +298,7 @@ service cloud.firestore {
 
       allow read: if signedIn();
       allow create: if canPlay() && signedIn()
-        && data().keys().hasOnly(['hostUid', 'hostName', 'sport', 'format', 'need', 'venue', 'venueLat', 'venueLng', 'city', 'when', 'home', 'away', 'players', 'status', 'homeTeamId', 'homeTeamName', 'awayTeamId', 'awayTeamName', 'leagueId', 'leagueName', 'challengedUid', 'placeId', 'mode', 'balls', 'createdAt'])
+        && data().keys().hasOnly(['hostUid', 'hostName', 'sport', 'format', 'need', 'venue', 'venueLat', 'venueLng', 'city', 'when', 'home', 'away', 'players', 'status', 'homeTeamId', 'homeTeamName', 'awayTeamId', 'awayTeamName', 'leagueId', 'leagueName', 'challengedUid', 'placeId', 'mode', 'balls', 'createdAt', 'organized', 'seriesId', 'centerId', 'centerName'])
         // Game ball: the person posting says if they'll bring one.
         && (data().get('balls', []) == [] || data().balls == [me()])
         && (!('placeId' in data()) || str(data().placeId, 1, 40))
@@ -315,7 +317,15 @@ service cloud.firestore {
         && (!('venueLat' in data()) || (data().venueLat is number && data().venueLat >= -90 && data().venueLat <= 90
             && data().venueLng is number && data().venueLng >= -180 && data().venueLng <= 180))
         && data().hostUid == me()
-        && data().home == [me()] && data().away == [] && data().players == [me()]
+        // Organizer-run pickup game: the person posting runs it and isn't one of the players.
+        && (data().get('organized', false) == true
+            ? (data().home == [] && data().away == [] && data().players == [] && data().get('leagueId', null) == null
+               && !('challengedUid' in data()) && !('homeTeamId' in data()) && !('awayTeamId' in data()))
+            : (data().home == [me()] && data().away == [] && data().players == [me()] && !('organized' in data())))
+        // A weekly repeating game you set up, and games posted for a rec center you help run.
+        && (!('seriesId' in data()) || (str(data().seriesId, 1, 40) && seriesDoc(data().seriesId).hostUid == me()))
+        && (!('centerId' in data()) || (str(data().centerId, 1, 40) && me() in centerDoc(data().centerId).staff && str(data().centerName, 1, 60)))
+        && ('centerId' in data() || !('centerName' in data()))
         && data().status == 'open'
         && data().sport in sports()
         && data().format in formats()
@@ -346,7 +356,7 @@ service cloud.firestore {
         // Live score: a player in the game keeps the scoreboard, and friends watching see it update.
         || (resource.data.status in ['open', 'disputed']
           && changedOnly(['live'])
-          && (inGame('home') || inGame('away'))
+          && (inGame('home') || inGame('away') || (resource.data.get('organized', false) == true && resource.data.hostUid == me()))
           && resource.data.when <= request.time + duration.value(30, 'm')
           && data().live.keys().hasOnly(['h', 'a', 'by', 'at'])
           && data().live.h is int && data().live.h >= 0 && data().live.h <= 999
@@ -377,6 +387,18 @@ service cloud.firestore {
           && data().report.home is int && data().report.home >= 0 && data().report.home <= 999
           && data().report.away is int && data().report.away >= 0 && data().report.away <= 999
           && data().report.at == request.time)
+        // Organizer-run game: the organizer (not a player) enters the final score, and it counts right away.
+        || (resource.data.get('organized', false) == true && resource.data.hostUid == me()
+          && resource.data.status in ['open', 'disputed', 'reported']
+          && changedOnly(['status', 'report', 'responseBy'])
+          && data().status == 'confirmed' && data().responseBy == me()
+          && resource.data.when <= request.time
+          && resource.data.home.size() > 0 && resource.data.away.size() > 0
+          && data().report.keys().hasOnly(['by', 'side', 'home', 'away', 'at'])
+          && data().report.by == me() && data().report.side == 'host'
+          && data().report.home is int && data().report.home >= 0 && data().report.home <= 999
+          && data().report.away is int && data().report.away >= 0 && data().report.away <= 999
+          && data().report.at == request.time)
         // Someone on the OTHER side confirms or disputes it.
         || (resource.data.status == 'reported'
           && changedOnly(['status', 'responseBy', 'confirmKids'])
@@ -387,6 +409,60 @@ service cloud.firestore {
           && inGame(otherSide(resource.data.report.side)))
       );
       allow delete: if signedIn() && resource.data.hostUid == me() && resource.data.status == 'open';
+    }
+
+    // ───────── Repeating games ─────────
+    // "Every Tuesday at 6 PM": the server posts each week's game a week ahead (Texas time) and records lastWhen.
+    match /series/{sid} {
+      function seriesOk() {
+        return data().keys().hasOnly(['hostUid', 'hostName', 'sport', 'format', 'mode', 'need', 'venue', 'venueLat', 'venueLng', 'placeId', 'city', 'day', 'hour', 'minute', 'organized', 'centerId', 'centerName', 'active', 'firstWhen', 'createdAt'])
+          && data().hostUid == me() && str(data().hostName, 1, 40)
+          && data().sport in ['Basketball', 'Flag football'] && data().format in formats()
+          && (!('mode' in data()) || str(data().mode, 1, 10))
+          && str(data().need, 1, 40) && str(data().venue, 2, 100) && str(data().city, 2, 40)
+          && (!('placeId' in data()) || str(data().placeId, 1, 40))
+          && (!('venueLat' in data()) || (data().venueLat is number && data().venueLng is number))
+          && data().day is int && data().day >= 0 && data().day <= 6
+          && data().hour is int && data().hour >= 0 && data().hour <= 23
+          && data().minute is int && data().minute >= 0 && data().minute <= 59
+          && data().organized is bool && data().active is bool
+          && data().firstWhen is timestamp
+          && (!('centerId' in data()) || (str(data().centerId, 1, 40) && me() in centerDoc(data().centerId).staff && str(data().centerName, 1, 60)));
+      }
+      allow read: if signedIn();
+      allow create: if canPlay() && signedIn() && seriesOk() && data().active == true;
+      // Pause or start again (only the person who set it up).
+      allow update: if canPlay() && signedIn() && resource.data.hostUid == me() && changedOnly(['active']) && data().active is bool;
+      allow delete: if signedIn() && resource.data.hostUid == me();
+    }
+
+    // ───────── Rec center pages ─────────
+    // A rec center (or gym, school, league) with its own page: name, logo, its court, and the staff who run it.
+    // "Official" is only set by the owner of NextMatch (server); followers is a count kept by the server.
+    match /centers/{cid} {
+      function centerOk() {
+        return data().keys().hasOnly(['name', 'city', 'about', 'logo', 'venue', 'placeId', 'ownerUid', 'staff', 'official', 'followers', 'createdAt'])
+          && str(data().name, 2, 60) && str(data().city, 2, 40)
+          && str(data().get('about', ''), 0, 300) && str(data().get('venue', ''), 0, 100)
+          && (!('placeId' in data()) || str(data().placeId, 1, 40))
+          && (data().get('logo', '') == '' || (data().logo is string && data().logo.size() < 60000 && data().logo.matches('data:image/jpeg;base64,[A-Za-z0-9+/=]+')))
+          && data().staff is list && data().staff.size() >= 1 && data().staff.size() <= 10 && data().ownerUid in data().staff;
+      }
+      allow read: if signedIn();
+      allow create: if canPlay() && signedIn() && centerOk() && data().ownerUid == me() && data().staff == [me()]
+        && !('official' in data()) && !('followers' in data());
+      // Staff edit the page; only the person who made it adds or removes staff.
+      allow update: if signedIn() && me() in resource.data.staff && centerOk()
+        && changedOnly(['name', 'city', 'about', 'logo', 'venue', 'placeId', 'staff'])
+        && data().ownerUid == resource.data.ownerUid
+        && (same('staff') || resource.data.ownerUid == me());
+      allow delete: if signedIn() && resource.data.ownerUid == me();
+      // Following a rec center (you, and only you, follow or unfollow).
+      match /fans/{uid} {
+        allow read: if signedIn();
+        allow create: if isMe(uid) && data().keys().hasOnly(['at']) && data().at == request.time;
+        allow delete: if isMe(uid);
+      }
     }
 
     // ───────── Chats between a player and a team (the team's captain answers) ─────────

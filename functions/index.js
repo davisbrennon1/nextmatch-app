@@ -10,6 +10,7 @@ const lib = require('./lib');
 const venues = require('./venues');
 const launch = require('./launch');
 const iap = require('./iap');
+const org = require('./organizer');
 const { onRequest } = require('firebase-functions/v2/https');
 
 setGlobalOptions({ region: 'us-central1', maxInstances: 10 });
@@ -47,6 +48,8 @@ exports.commentCreated = onDocumentCreated('posts/{pid}/comments/{cid}', ev => l
 exports.commentDeleted = onDocumentDeleted('posts/{pid}/comments/{cid}', ev => lib.onCommentDeleted(ev.params.pid));
 exports.leagueCreated = onDocumentCreated('leagues/{lid}', ev => lib.onLeagueCreated(ev.params.lid, ev.data.data()));
 exports.pgClaim = onDocumentCreated('pgEntries/{eid}/claims/{uid}', ev => lib.onPgClaim(ev.params.eid, ev.params.uid));
+exports.centerFan = onDocumentCreated('centers/{cid}/fans/{uid}', ev => org.onCenterFan(ev.params.cid, 1));
+exports.centerUnfan = onDocumentDeleted('centers/{cid}/fans/{uid}', ev => org.onCenterFan(ev.params.cid, -1));
 exports.reportFiled = onDocumentCreated('reports/{rid}', ev => lib.onReport(ev.data.data()));
 
 exports.gameReminders = onSchedule({ schedule: 'every 15 minutes', timeZone: 'America/Chicago' }, async () => {
@@ -60,6 +63,8 @@ exports.gameReminders = onSchedule({ schedule: 'every 15 minutes', timeZone: 'Am
   await iap.launchFreeBackfill(lib.notify).catch(e => console.error('launch month', e));
   // Once a month: organizers on the organizer plan need 8 games a month.
   await iap.organizerCheck(lib.notify).catch(e => console.error('organizer check', e));
+  // Repeating games: post each one's next game once it's less than a week away.
+  await org.postSeriesGames().catch(e => console.error('repeating games', e));
   // Once a week (first run after Monday starts): 250 bonus points for each city's Player of the week.
   await lib.awardPlayerOfWeek().catch(e => console.error('player of the week', e));
   return lib.sendReminders();
@@ -114,4 +119,10 @@ exports.compList = onCall(async req => {
   if (!req.auth || !(await iap.isAdmin(req.auth.uid, req.auth.token?.email))) throw new HttpsError('permission-denied', 'Only the owner can do this.');
   const { getFirestore } = require('firebase-admin/firestore');
   return { people: await iap.compList(async e => { const u = await adminAuth().getUserByEmail(e); const d = (await getFirestore().doc(`users/${u.uid}`).get()).data(); return { name: d?.name || '', signedUp: !!d } }) };
+});
+
+// The NextMatch owner marks a rec center page Official.
+exports.centerOfficial = onCall(async req => {
+  if (!req.auth || !(await iap.isAdmin(req.auth.uid, req.auth.token?.email))) throw new HttpsError('permission-denied', 'Only the owner can do this.');
+  try { return await org.setOfficial(String(req.data?.id || ''), req.data?.on !== false) } catch (e) { throw new HttpsError('not-found', e.message) }
 });

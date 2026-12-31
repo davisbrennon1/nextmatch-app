@@ -376,5 +376,37 @@ check('weeks start on Monday', lib.weekKey(new Date('2026-12-06T18:00:00Z')) ===
   check('a bad email is refused', /email address/.test(bad));
   await admin(db => setDoc(doc(db, 'config/app'), { paywall: false }, { merge: true })); }
 
+console.log('— Organizer tools');
+{ const org = require('../functions/organizer.js');
+  for (const u of ['oa', 'ob', 'oc']) await setDoc(doc(as(u), 'users', u), user(u.toUpperCase()));
+  // An organizer-run game: the organizer enters the score and players get their points.
+  await admin(db => setDoc(doc(db, 'games/og1'), { hostUid: 'oa', hostName: 'OA', sport: 'Basketball', format: '1v1', need: 'Open run', venue: 'Pan Am', city: 'Austin', when: Timestamp.fromDate(new Date(Date.now() - 36e5)), home: ['ob'], away: ['oc'], players: ['ob', 'oc'], balls: [], status: 'open', organized: true, createdAt: Timestamp.now() }));
+  await updateDoc(doc(as('oa'), 'games/og1'), { status: 'confirmed', responseBy: 'oa', report: { by: 'oa', side: 'host', home: 11, away: 6, at: serverTimestamp() } });
+  const fin = await waitFor(async () => { const g = await read('games/og1'); return g?.status === 'final' ? g : null });
+  const ob = await read('users/ob'), oa = await read('users/oa');
+  check('organizer’s score makes the game final', !!fin && fin.final?.winner === 'home', JSON.stringify(fin?.final));
+  check('players get points from an organizer-run game', (ob.rp || 0) >= 100 && ob.wins === 1, JSON.stringify({ rp: ob.rp, w: ob.wins }));
+  check('the organizer gets no player points', !(oa.rp > 0));
+  // Weekly games: posted once it's less than a week away, once per week.
+  const soonT = new Date(Date.now() + 2 * 36e5), p = org.tzParts(soonT);
+  await admin(db => setDoc(doc(db, 'series/w1'), { hostUid: 'oa', hostName: 'OA', sport: 'Basketball', format: '5v5', need: 'Need players', venue: 'Pan Am', city: 'Austin', day: p.wd, hour: p.h, minute: p.mi, organized: true, active: true, firstWhen: Timestamp.fromDate(new Date(Date.now() - 6 * 864e5)), centerId: 'cx', centerName: 'Pan Am Rec' }));
+  const n1 = await org.postSeriesGames();
+  const games = (await admin(async db => (await getDocs(collection(db, 'games'))).docs.map(d => ({ id: d.id, ...d.data() })))).filter(g => g.seriesId === 'w1');
+  check('weekly game posts the next one', n1 >= 1 && games.length === 1 && games[0].organized === true && games[0].players.length === 0 && games[0].centerName === 'Pan Am Rec', JSON.stringify(games.map(g => g.id)));
+  check('posted for the right day and time (Texas)', games[0] && Math.abs(games[0].when.toMillis() - soonT.getTime()) < 6e4, games[0]?.when.toDate().toISOString());
+  check('the same week isn’t posted twice', (await org.postSeriesGames()) === 0);
+  const w1 = await read('series/w1');
+  check('the weekly game remembers when it last posted', w1.lastWhen && Math.abs(w1.lastWhen.toMillis() - soonT.getTime()) < 6e4);
+  await admin(db => updateDoc(doc(db, 'series/w1'), { active: false, lastWhen: null }));
+  check('a paused weekly game posts nothing', (await org.postSeriesGames()) === 0);
+  const next = org.nextMeeting({ day: 2, hour: 18, minute: 0 }, new Date('2027-07-01T12:00:00Z'));
+  check('Tuesday 6 PM in summer is 11 PM UTC', next.toISOString() === '2027-07-06T23:00:00.000Z', next.toISOString());
+  // Rec center followers.
+  await admin(db => setDoc(doc(db, 'centers/cx'), { name: 'Pan Am Rec', city: 'Austin', ownerUid: 'oa', staff: ['oa'], followers: 0 }));
+  await setDoc(doc(as('ob'), 'centers/cx/fans/ob'), { at: serverTimestamp() });
+  check('following a rec center counts', !!(await waitFor(async () => (await read('centers/cx'))?.followers === 1)));
+  await org.setOfficial('cx', true);
+  check('the owner marks it Official', (await read('centers/cx')).official === true); }
+
 console.log(`\n${pass} passed, ${failN} failed`);
 await env.cleanup(); process.exit(failN ? 1 : 0);

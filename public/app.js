@@ -860,6 +860,10 @@ function enterApp(user, data) {
   if (READY || S.tab !== 'today' || location.hash.length > 1) reveal(); else waitForToday(reveal);
   subs.push(onSnapshot(doc(db, 'users', S.uid), d => { if (d.exists()) { const cityChanged = S.me?.city !== d.data().city; S.me = { id: S.uid, ...d.data() }; if (cityChanged || !citySubs.length) subscribeCity(); renderSoon(); pgWatch() } }, fail('your profile')));
   pgSubscribe(); iapStart();
+  // Organizer tools: games I host, my weekly games and the rec center pages I help run.
+  subs.push(onSnapshot(query(collection(db, 'games'), where('hostUid', '==', S.uid), limit(150)), q => { S.hosted = q.docs.map(d => ({ id: d.id, ...d.data() })); drawOrgDash() }, fail('hosted games')));
+  subs.push(onSnapshot(query(collection(db, 'series'), where('hostUid', '==', S.uid), limit(30)), q => { S.mySeries = q.docs.map(d => ({ id: d.id, ...d.data() })); drawOrgDash() }, fail('weekly games')));
+  subs.push(onSnapshot(query(collection(db, 'centers'), where('staff', 'array-contains', S.uid), limit(10)), q => { S.myCenters = q.docs.map(d => ({ id: d.id, ...d.data() })); drawOrgDash() }, fail('rec centers')));
   subs.push(onSnapshot(doc(db, 'config', 'launchFree'), d => { S.launchFreeCount = d.data()?.count || 0 }, () => { }));
   subs.push(onSnapshot(doc(db, 'config', 'app'), d => { const on = !!d.data()?.paywall, adm = (d.data()?.admins || []).map(x => String(x).toLowerCase()), isAdm = adm.includes(S.uid.toLowerCase()) || adm.includes((auth.currentUser?.email || '').toLowerCase()); if (on !== S.paywall || isAdm !== !!S.admin) { S.paywall = on; S.admin = isAdm; renderSoon() } }, () => { }));
   subs.push(onSnapshot(query(collection(db, 'posts'), orderBy('createdAt', 'desc'), limit(120)), q => { S.posts = q.docs.map(d => ({ id: d.id, ...d.data() })); S.loaded.posts = true; preloadPosts(S.posts); ensureUsers(S.posts.map(p => p.uid)); renderSoon() }, fail('posts')));
@@ -1166,8 +1170,11 @@ function drawGameSheet() {
   if (g.status === 'declined') result = `<div class="result-box bad"><div class="label">Challenge declined</div><p>${esc(nameOf(g.responseBy))} said no to this one.</p></div>`;
   else if (challengeForMe(g)) result = `<div class="result-box"><div class="label">${g.challengedUid === S.uid ? 'You’ve been challenged' : 'Your team has been challenged'}</div><p>${esc(g.hostName)} wants to play ${esc(g.format)}${modeById(g.mode) ? ': <b>' + esc(modeById(g.mode).name) + '</b>' : ''}. Check the rules below, then accept to take the other side.</p></div>`;
   else if (g.status === 'final' && (g.final.youth || youth)) result = `<div class="result-box final"><div class="label">Final · confirmed by both coaches</div><div class="final-score">${g.final.home}–${g.final.away}</div><p>${g.final.winner ? esc(sideName(g, g.final.winner)) + ' wins.' : 'A draw.'} Kids’ points are in the ${L ? `<button class="link" onclick="closeSheet();openLeague('${L.id}')">${esc(L.name)}</button>` : 'season'} leaders.</p></div>`;
-  else if (g.status === 'final') result = `<div class="result-box final"><div class="label">Final · confirmed by both sides</div><div class="final-score">${g.final.home}–${g.final.away}</div><p>${g.final.winner ? esc(sideName(g, g.final.winner)) + ' wins.' : 'A draw.'}</p><div class="earned">${['home', 'away'].map(s => `<div class="earned-side"><span class="label">${esc(sideName(g, s))}${g.final.winner === s ? ' · Win' : ''}</span>${(g[s] || []).map(u => `<div class="earned-row ${u === S.uid ? 'me' : ''}"><span>${esc(nameOf(u))}${u === S.uid ? ' (you)' : ''}<small>${g.final.winner === s ? WIN_POINTS + ' win + ' : ''}${scoredBy(g, u, s)} scored</small></span><b>+${earnedBy(g, u, s)}</b></div>`).join('')}</div>`).join('')}</div><p class="muted" style="font-size:12px;margin-top:8px">Player points earned in this game.</p>${sideOf(g) ? `<button class="btn btn-primary btn-sm" style="margin-top:12px" onclick="shareGame('${g.id}')">${ic('camera')} Post the result</button>` : ''}</div>`;
+  else if (g.status === 'final') result = `<div class="result-box final"><div class="label">Final · ${g.report?.side === 'host' ? 'entered by the organizer' : 'confirmed by both sides'}</div><div class="final-score">${g.final.home}–${g.final.away}</div><p>${g.final.winner ? esc(sideName(g, g.final.winner)) + ' wins.' : 'A draw.'}</p><div class="earned">${['home', 'away'].map(s => `<div class="earned-side"><span class="label">${esc(sideName(g, s))}${g.final.winner === s ? ' · Win' : ''}</span>${(g[s] || []).map(u => `<div class="earned-row ${u === S.uid ? 'me' : ''}"><span>${esc(nameOf(u))}${u === S.uid ? ' (you)' : ''}<small>${g.final.winner === s ? WIN_POINTS + ' win + ' : ''}${scoredBy(g, u, s)} scored</small></span><b>+${earnedBy(g, u, s)}</b></div>`).join('')}</div>`).join('')}</div><p class="muted" style="font-size:12px;margin-top:8px">Player points earned in this game.</p>${sideOf(g) ? `<button class="btn btn-primary btn-sm" style="margin-top:12px" onclick="shareGame('${g.id}')">${ic('camera')} Post the result</button>` : ''}</div>`;
   else if (g.status === 'confirmed') result = `<div class="result-box"><div class="label">Score confirmed</div><div class="final-score">${g.report.home}–${g.report.away}</div><p>Awarding player points…</p></div>`;
+  else if (g.organized && host && started(g) && ['open', 'disputed', 'reported'].includes(g.status)) result = g.home.length && g.away.length
+    ? `<div class="result-box"><div class="label">You’re running this game: enter the final score</div><p class="muted" style="font-size:13px;margin-bottom:10px">It counts right away (no one has to confirm), and players get their points.</p><form class="rf" onsubmit="orgScore(event,'${g.id}')"><div class="score-form"><label for="oh"><span>${esc(sideName(g, 'home'))}</span><input id="oh" type="number" inputmode="numeric" min="0" max="999" required></label><span class="dash">–</span><label for="oa"><span>${esc(sideName(g, 'away'))}</span><input id="oa" type="number" inputmode="numeric" min="0" max="999" required></label></div><div class="actions" style="justify-content:flex-start"><button class="btn btn-primary">Save final score</button></div></form></div>`
+    : `<div class="result-box"><div class="label">Waiting for players</div><p>Both sides need at least one player before you can enter a score.</p></div>`;
   else if (g.status === 'reported') {
     const r = g.report;
     result = `<div class="result-box warn"><div class="label">Score reported by ${esc(nameOf(r.by))}</div><div class="final-score">${r.home}–${r.away}</div><p>${esc(sideName(g, 'home'))} ${r.home}, ${esc(sideName(g, 'away'))} ${r.away}.</p>${r.players && !youth ? `<p class="muted" style="font-size:13px;margin-top:4px">Points: ${breakdown(g, 'home', r.players)} | ${breakdown(g, 'away', r.players)}</p>` : ''}${needsMyConfirm(g) && youth ? `<p style="margin-top:6px">Does ${r.home}–${r.away} match what happened? Add your players’ points, then confirm.</p><form id="cfk">${kidInputs('ck', 'Your players’ points')}<div class="actions" style="justify-content:flex-start"><button class="btn btn-primary btn-sm">✓ Confirm ${r.home}–${r.away}</button><button type="button" class="btn btn-ghost btn-sm" onclick="respond('${g.id}','disputed')">Dispute</button></div></form>` : needsMyConfirm(g) ? `<p style="margin-top:6px">Do the scores match what happened? Points are awarded once you confirm.</p><div class="actions" style="justify-content:flex-start"><button class="btn btn-primary btn-sm" onclick="respond('${g.id}','confirmed')">✓ Confirm ${r.home}–${r.away}</button><button class="btn btn-ghost btn-sm" onclick="respond('${g.id}','disputed')">Dispute</button></div>` : sd ? `<p class="muted" style="margin-top:6px">Waiting for someone on the ${other(r.side)} side to confirm.</p>` : ''}</div>`;
@@ -1175,7 +1182,7 @@ function drawGameSheet() {
     const ready = g.home.length && g.away.length;
     result = `<div class="result-box ${g.status === 'disputed' ? 'bad' : ''}">${g.status === 'disputed' ? `<div class="label">Score disputed</div><p style="margin-bottom:10px">The last report (${g.report.home}–${g.report.away}) was disputed. Agree on the score, then report it again.</p>` : '<div class="label">Report the final score</div>'}${ready && youth ? `<form id="rfy" class="rf"><div class="score-form"><label for="rh"><span>${esc(sideName(g, 'home'))}</span><input id="rh" type="number" inputmode="numeric" min="0" max="999" required></label><span class="dash">–</span><label for="ra"><span>${esc(sideName(g, 'away'))}</span><input id="ra" type="number" inputmode="numeric" min="0" max="999" required></label></div>${kidInputs('rk', 'Your players’ points')}<button class="btn btn-primary btn-sm" style="margin-top:12px">Submit final score</button></form><p class="muted" style="font-size:12px;margin-top:8px">The other coach confirms the score and adds their players’ points.</p>` : ready ? `<form id="rf" class="rf"><div class="rf-sides">${['home', 'away'].map(s => `<fieldset class="rf-side"><legend><span>${esc(sideName(g, s))}</span><b id="rt-${s}">0</b></legend>${g[s].map(u => `<label class="rf-p" for="rp-${u}"><span>${esc(nameOf(u))}${u === S.uid ? ' (you)' : ''}</span><input id="rp-${u}" data-side="${s}" data-uid="${u}" type="number" inputmode="numeric" min="0" max="999" placeholder="0" aria-label="Points scored by ${esc(nameOf(u))}"></label>`).join('')}</fieldset>`).join('')}</div><button class="btn btn-primary btn-sm" style="margin-top:12px">Submit final score</button></form><p class="muted" style="font-size:12px;margin-top:8px">Enter the points each player scored. Team totals add up for you. The other side confirms before anyone gets points.</p>` : '<p class="muted">Both sides need at least one player before a score can be reported.</p>'}</div>`;
   }
-  $('#sheetbody').innerHTML = `<div style="display:flex;justify-content:space-between;gap:10px;align-items:start"><span class="sportbar ${sportCls(g.sport)}"><span class="dot"></span>${esc(g.sport)} · ${esc(g.format)}${modeById(g.mode) ? ' · ' + esc(modeById(g.mode).name) : ''}</span><span style="display:flex;gap:4px"><button class="more" aria-label="Share a link to this game" onclick="shareGameLink('${g.id}')">${ic('share')}</button><button class="more" aria-label="More options" onclick="moreMenu('game','${g.id}','${g.hostUid}')">⋯</button></span></div>${g.leagueId ? `<button class="league-link" onclick="closeSheet();openLeague('${g.leagueId}')">${ic(L?.type === 'tournament' ? 'trophy' : 'today')} ${esc(g.leagueName || 'Season game')} ›</button>` : ''}<h2 style="margin-top:8px">${esc(gameTitle(g))}</h2><div style="display:grid;gap:4px;font-size:14px;margin-top:10px"><span>◷ ${dayLabel(w)}, ${timeOf(w)}</span><span>⌖ ${esc(g.venue)}, ${esc(g.city)} · <a class="link" href="${mapsLink(g)}" target="_blank" rel="noopener">Directions ↗</a></span>${wxLine(g)}<span style="color:var(--gold);font-weight:700">Win: +${WIN_POINTS} player points, plus 1 for every point you score</span></div>${liveBox(g)}${result}${ballLine(g)}<div class="sides-grid">${col('home')}${col('away')}</div>${modeById(g.mode) ? `<details class="mode-rules" open><summary class="label">Rules · ${esc(modeById(g.mode).name)}</summary>${rulesHTML(modeById(g.mode))}</details>` : `<p class="muted" style="font-size:13px;margin-top:12px">${OLD_RULES[g.sport] || ''}</p>`}<div class="actions">${challengeForMe(g) ? `<button class="btn btn-ghost" onclick="declineChallenge('${g.id}')">Decline</button><button class="btn btn-primary" onclick="closeSheet();acceptChallenge('${g.id}')">Accept challenge</button>` : ''}${host && g.status === 'open' ? `<button class="btn btn-ghost" onclick="cancelGame('${g.id}')">Cancel game</button>` : ''}${sd && !host && g.status === 'open' ? `<button class="btn btn-ghost" onclick="leaveGame('${g.id}')">Leave game</button>` : ''}${sd && !['final', 'confirmed'].includes(g.status) ? `<button class="btn btn-primary" onclick="startGame('${g.id}')">Open scoreboard</button>` : sd && g.status === 'final' && !g.leagueId ? `<button class="btn btn-ghost" onclick="closeSheet()">Close</button><button class="btn btn-primary" onclick="rematch('${g.id}')">↻ Rematch</button>` : `<button class="btn btn-ghost" onclick="closeSheet()">Close</button>`}</div>`;
+  $('#sheetbody').innerHTML = `<div style="display:flex;justify-content:space-between;gap:10px;align-items:start"><span class="sportbar ${sportCls(g.sport)}"><span class="dot"></span>${esc(g.sport)} · ${esc(g.format)}${modeById(g.mode) ? ' · ' + esc(modeById(g.mode).name) : ''}</span><span style="display:flex;gap:4px"><button class="more" aria-label="Share a link to this game" onclick="shareGameLink('${g.id}')">${ic('share')}</button><button class="more" aria-label="More options" onclick="moreMenu('game','${g.id}','${g.hostUid}')">⋯</button></span></div>${g.centerId ? `<button class="league-link" onclick="openCenter('${g.centerId}')">🏟 ${esc(g.centerName || 'Rec center')} ›</button>` : ''}${g.organized ? `<p class="org-line">Organized by ${esc(g.hostName)}${host ? ' (you, not playing)' : ''}${g.seriesId ? ' · every week' : ''}</p>` : g.seriesId ? '<p class="org-line">Every week</p>' : ''}${g.leagueId ? `<button class="league-link" onclick="closeSheet();openLeague('${g.leagueId}')">${ic(L?.type === 'tournament' ? 'trophy' : 'today')} ${esc(g.leagueName || 'Season game')} ›</button>` : ''}<h2 style="margin-top:8px">${esc(gameTitle(g))}</h2><div style="display:grid;gap:4px;font-size:14px;margin-top:10px"><span>◷ ${dayLabel(w)}, ${timeOf(w)}</span><span>⌖ ${esc(g.venue)}, ${esc(g.city)} · <a class="link" href="${mapsLink(g)}" target="_blank" rel="noopener">Directions ↗</a></span>${wxLine(g)}<span style="color:var(--gold);font-weight:700">Win: +${WIN_POINTS} player points, plus 1 for every point you score</span></div>${liveBox(g)}${result}${ballLine(g)}<div class="sides-grid">${col('home')}${col('away')}</div>${modeById(g.mode) ? `<details class="mode-rules" open><summary class="label">Rules · ${esc(modeById(g.mode).name)}</summary>${rulesHTML(modeById(g.mode))}</details>` : `<p class="muted" style="font-size:13px;margin-top:12px">${OLD_RULES[g.sport] || ''}</p>`}<div class="actions">${challengeForMe(g) ? `<button class="btn btn-ghost" onclick="declineChallenge('${g.id}')">Decline</button><button class="btn btn-primary" onclick="closeSheet();acceptChallenge('${g.id}')">Accept challenge</button>` : ''}${host && g.status === 'open' ? `<button class="btn btn-ghost" onclick="cancelGame('${g.id}')">Cancel game</button>` : ''}${sd && !host && g.status === 'open' ? `<button class="btn btn-ghost" onclick="leaveGame('${g.id}')">Leave game</button>` : ''}${sd && !['final', 'confirmed'].includes(g.status) ? `<button class="btn btn-primary" onclick="startGame('${g.id}')">Open scoreboard</button>` : sd && g.status === 'final' && !g.leagueId ? `<button class="btn btn-ghost" onclick="closeSheet()">Close</button><button class="btn btn-primary" onclick="rematch('${g.id}')">↻ Rematch</button>` : `<button class="btn btn-ghost" onclick="closeSheet()">Close</button>`}</div>`;
   // Youth forms: keep typed values, show totals, check they add up.
   const kidsOf = (form, prefix) => { const m = {}; let sum = 0, bad = false; form.querySelectorAll('input[data-kid]').forEach(i => { const v = i.value.trim() === '' ? 0 : Number(i.value); if (!Number.isInteger(v) || v < 0 || v > 999) bad = true; m[i.dataset.kid] = v; sum += v }); const t = document.getElementById(prefix + '-total'); if (t) t.textContent = sum; return { m, sum, bad } };
   const fy = $('#rfy');
@@ -1237,6 +1244,13 @@ async function reportScore(id, h, a, players = null, kids = null) {
   if (kids) report.kids = kids;
   try { await updateDoc(doc(db, 'games', id), { status: 'reported', report }); toast('Score sent. The other side will be asked to confirm.') }
   catch (e) { console.error(e); toast('Couldn’t submit the score. Try again.') }
+}
+// Organizer-run game: the organizer's score counts right away.
+async function orgScore(ev, id) {
+  ev.preventDefault(); const h = parseInt($('#oh').value, 10), a = parseInt($('#oa').value, 10);
+  if (!Number.isInteger(h) || !Number.isInteger(a) || h < 0 || a < 0 || h > 999 || a > 999) return toast('Enter both scores as whole numbers.');
+  try { await updateDoc(doc(db, 'games', id), { status: 'confirmed', responseBy: S.uid, report: { by: S.uid, side: 'host', home: h, away: a, at: serverTimestamp() } }); toast('Final score saved. Players get their points.') }
+  catch (e) { console.error(e); toast('Couldn’t save the score. Try again.') }
 }
 async function respond(id, status, kids = null) {
   try { await updateDoc(doc(db, 'games', id), { status, responseBy: S.uid, ...(kids && status === 'confirmed' ? { confirmKids: kids } : {}) }); toast(status === 'confirmed' ? 'Confirmed. Points are on the way.' : 'Disputed. Talk it out, then report again.') }
@@ -1342,11 +1356,13 @@ function postGame(vs = '', vsTeam = '', leagueId = '', vsUid = '', preset = null
   <form id="pg">
   <select id="pgs" hidden>${sports0.map(s => `<option value="${s}" ${sport0 === s ? 'selected' : ''}>${s === 'Football' ? 'Tackle (youth)' : s}</option>`).join('')}</select>
   <select id="pgl" hidden></select><select id="pgf" hidden></select><select id="pgm" hidden></select><select id="pgt" hidden></select><select id="pgo" hidden></select>
+  <select id="pgc" hidden><option value="">Me</option>${vs ? '' : (S.myCenters || []).map(c => `<option value="${c.id}" ${preset?.centerId === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select>
+  <select id="pgr" hidden><option value="">Just this once</option>${vs ? '' : `<option value="week" ${preset?.repeat ? 'selected' : ''}>Every week, same day and time</option>`}</select>
   <select id="pgn" hidden>${(vs ? ['Challenge: ' + vs] : ['Open challenge', 'Need players', 'Team challenge', 'Casual run']).map(x => `<option>${esc(x.slice(0, 40))}</option>`).join('')}</select>
-  ${sec('pgs', 'Sport')}${sec('pgl', 'Season or tournament')}${sec('pgf', 'Game size')}<div class="pg-sec" id="pgm-sec"><div class="pg-h">Game mode</div><div class="bubs" id="pgm-b" role="radiogroup" aria-label="Game mode"></div><div class="mode-rules" id="pgm-rules"></div></div>${sec('pgn', 'Type of game')}${sec('pgt', 'Play as')}${sec('pgo', 'Opponent team')}
+  ${sec('pgs', 'Sport')}${sec('pgl', 'Season or tournament')}${sec('pgf', 'Game size')}<div class="pg-sec" id="pgm-sec"><div class="pg-h">Game mode</div><div class="bubs" id="pgm-b" role="radiogroup" aria-label="Game mode"></div><div class="mode-rules" id="pgm-rules"></div></div>${sec('pgn', 'Type of game')}${sec('pgc', 'Post as')}${sec('pgt', 'Play as')}${sec('pgo', 'Opponent team')}
   <div class="pg-sec"><label class="pg-h" for="pgv">Where</label><div class="cityfield venuefield"><input id="pgv" required minlength="2" maxlength="100" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="pgv-list" placeholder="Search courts, fields and parks"><div class="city-sug" id="pgv-list" role="listbox" hidden></div></div><div class="venue-quick" id="pgv-quick" aria-label="Quick picks"></div><p class="muted venue-hint" id="pgv-hint">Looking up courts and fields in ${esc(myCity())}…</p></div>
   <div class="pg-sec"><div class="pg-h">When</div><div class="bubs" id="pgday-b" role="radiogroup" aria-label="Day"></div><div class="bubs" id="pgtime-b" role="radiogroup" aria-label="Time" style="margin-top:8px"></div><div id="pgd-wrap" hidden style="margin-top:10px"><input id="pgd" type="datetime-local" required value="${local}" aria-label="Exact day and time"></div><p class="pg-clash" id="pg-clash" role="status" hidden></p></div>
-  <div class="pg-sec ball-q"><div class="pg-h">${ballIcon('')} Do you have a game ball?</div><div class="bubs" id="pgball" role="radiogroup" aria-label="Do you have a game ball?"><button type="button" class="bub" data-b="1" aria-pressed="false">Yes, I’ll bring one</button><button type="button" class="bub" data-b="0" aria-pressed="false">No</button></div><p class="muted ball-note">Someone needs to bring a ball${vs ? ` · ${esc(vs.split(' ')[0])} will be asked too` : ''}. If you both bring one, pick which to use when you get there.</p></div>
+  ${sec('pgr', 'Repeat')}<div class="pg-sec ball-q"><div class="pg-h">${ballIcon('')} Do you have a game ball?</div><div class="bubs" id="pgball" role="radiogroup" aria-label="Do you have a game ball?"><button type="button" class="bub" data-b="1" aria-pressed="false">Yes, I’ll bring one</button><button type="button" class="bub" data-b="0" aria-pressed="false">No</button></div><p class="muted ball-note">Someone needs to bring a ball${vs ? ` · ${esc(vs.split(' ')[0])} will be asked too` : ''}. If you both bring one, pick which to use when you get there.</p></div>
   <p id="pgerr" class="auth-err" hidden></p>
   <div class="pg-foot"><div class="pg-sum" id="pg-sum"></div><button class="btn btn-primary" id="pggo">${vs ? 'Send challenge' : 'Post game'}</button></div></form>`, 'postgame');
   // Day and time bubbles write the hidden date field.
@@ -1363,11 +1379,11 @@ function postGame(vs = '', vsTeam = '', leagueId = '', vsUid = '', preset = null
   $('#pgd').oninput = () => syncAll();
   // One row of bubbles per hidden select; a row with a single fixed choice is hidden.
   function syncAll() {
-    ['pgs', 'pgl', 'pgf', 'pgm', 'pgn', 'pgt', 'pgo'].forEach(id => {
+    ['pgs', 'pgl', 'pgf', 'pgm', 'pgn', 'pgc', 'pgt', 'pgo', 'pgr'].forEach(id => {
       const sel = $('#' + id), box = $('#' + id + '-b'); if (!sel || !box) return;
       const opts = [...sel.options];
       box.innerHTML = opts.map(o => `<button type="button" class="bub ${id === 'pgs' ? 'big ' + sportCls(o.value === 'Football' ? 'Flag football' : o.value) : ''} ${o.selected ? 'on' : ''}" aria-pressed="${o.selected}" data-v="${esc(o.value)}">${id === 'pgs' ? `` : ''}${esc(o.textContent)}</button>`).join('');
-      $('#' + id + '-sec').hidden = id === 'pgl' ? $('#pgl-sec').dataset.off === '1' : (['pgt', 'pgo', 'pgn'].includes(id) && opts.length <= 1);
+      $('#' + id + '-sec').hidden = id === 'pgl' ? $('#pgl-sec').dataset.off === '1' : (['pgt', 'pgo', 'pgn', 'pgc', 'pgr'].includes(id) && opts.length <= 1) || (id === 'pgr' && !!lid) || (id === 'pgo' && $('#pgt').value === '__org');
       box.onclick = e => { const b = e.target.closest('[data-v]'); if (!b) return; sel.value = b.dataset.v; sel.dispatchEvent(new Event('change')); syncAll() };
     });
     drawWhen();
@@ -1392,7 +1408,7 @@ function postGame(vs = '', vsTeam = '', leagueId = '', vsUid = '', preset = null
     const opp = L ? L.teamIds.filter(t => !myTeamIds().has(t)).map(t => ({ id: t, name: L.teamNames?.[t] || 'Team' })) : S.teams.filter(t => t.sport === sp && !t.youth && !myTeamIds().has(t.id) && ok(t.captainUid));
     $('#pgf').innerHTML = (L ? [L.format] : FORMATS[sp]).map(f => `<option ${f === fmt0 || f === L?.format ? 'selected' : ''}>${f}</option>`).join('');
     fillModes();
-    $('#pgt').innerHTML = (L ? '' : `<option value="">Just me (pickup)</option>`) + mineT.map(t => `<option value="${t.id}">${esc(t.name)}</option>`).join('');
+    $('#pgt').innerHTML = (L ? '' : `<option value="">Just me (pickup)</option>`) + mineT.map(t => `<option value="${t.id}">${esc(t.name)}</option>`).join('') + (L || vs ? '' : `<option value="__org" ${preset?.organize ? 'selected' : ''}>I’m organizing, not playing</option>`);
     $('#pgo').innerHTML = (L ? '' : `<option value="">Anyone</option>`) + opp.map(t => `<option value="${t.id}" ${t.id === vsTeam ? 'selected' : ''}>${esc(t.name)}</option>`).join('');
     $('#pgo-sec .pg-h').textContent = L ? 'Opponent' : 'Opponent team (optional)';
     const need = L ? (L.type === 'tournament' ? 'Tournament game' : 'Season game') : null;
@@ -1419,22 +1435,191 @@ function postGame(vs = '', vsTeam = '', leagueId = '', vsUid = '', preset = null
     e.preventDefault(); const when = new Date($('#pgd').value), venue = $('#pgv').value.trim(), err = $('#pgerr');
     if (venue.length < 2) { err.hidden = false; err.textContent = 'Add where you’re playing.'; return }
     if (isNaN(when) || when < Date.now() - 6e4) { err.hidden = false; err.textContent = 'Pick a time in the future.'; return }
-    const ht = $('#pgt').value, at = $('#pgo').value, L = lid && S.leagueCache[lid];
+    const org = $('#pgt').value === '__org', ht = org ? '' : $('#pgt').value, at = org ? '' : $('#pgo').value, L = lid && S.leagueCache[lid];
+    const center = (S.myCenters || []).find(c => c.id === $('#pgc').value), weekly = !L && $('#pgr').value === 'week';
     if ($('#pgs').value === 'Football' && !L) { err.hidden = false; err.textContent = 'Tackle football games are played in a youth season. Enter your team in one first.'; return }
     if (L && (!ht || !at)) { err.hidden = false; err.textContent = `Pick your team and an opponent from ${L.name}.`; return }
     const ballAns = $('#pgball .on')?.dataset.b; if (ballAns === undefined) { err.hidden = false; err.textContent = 'Answer: do you have a game ball?'; $('#pgball').scrollIntoView({ block: 'center', behavior: 'smooth' }); return }
     $('#pggo').disabled = true;
     try {
-      const g = { hostUid: S.uid, hostName: myName(), sport: $('#pgs').value, format: $('#pgf').value, ...($('#pgm').value ? { mode: $('#pgm').value } : {}), need: $('#pgn').value, venue, city: myCity(), when: Timestamp.fromDate(when), home: [S.uid], away: [], players: [S.uid], balls: ballAns === '1' ? [S.uid] : [], status: 'open', createdAt: serverTimestamp() };
+      const g = { hostUid: S.uid, hostName: myName(), sport: $('#pgs').value, format: $('#pgf').value, ...($('#pgm').value ? { mode: $('#pgm').value } : {}), need: $('#pgn').value, venue, city: myCity(), when: Timestamp.fromDate(when), home: org ? [] : [S.uid], away: [], players: org ? [] : [S.uid], balls: ballAns === '1' && !org ? [S.uid] : [], status: 'open', createdAt: serverTimestamp() };
+      if (org) g.organized = true;
+      if (center) Object.assign(g, { centerId: center.id, centerName: center.name });
       const spot = venueBox.picked() || (preset?.venue && venue === preset.venue.name && Number.isFinite(preset.venue.lat) ? preset.venue : null); if (spot) Object.assign(g, { venueLat: spot.lat, venueLng: spot.lng });
       if (ht) Object.assign(g, { homeTeamId: ht, homeTeamName: S.teamCache[ht].name });
       if (at) Object.assign(g, { awayTeamId: at, awayTeamName: L ? L.teamNames?.[at] || 'Team' : S.teamCache[at].name });
       if (L) Object.assign(g, { leagueId: L.id, leagueName: L.name });
       if (vsUid && !L) g.challengedUid = vsUid;
       if (preset?.placeId && preset.venue && venue === preset.venue.name) g.placeId = preset.placeId;
-      await addDoc(collection(db, 'games'), g); closeSheet(); go('play', { play: 'games', sport: 'All', fmt: 'All' }); toast(g.challengedUid ? 'Challenge sent to ' + vs.split(' ')[0] + '.' : at && !L ? 'Challenge sent to ' + g.awayTeamName + '.' : 'Game posted.');
+      // Every week: save the repeating game first; the server posts each next one a week ahead.
+      if (weekly) {
+        const keep = ['hostUid', 'hostName', 'sport', 'format', 'mode', 'need', 'venue', 'venueLat', 'venueLng', 'placeId', 'city', 'centerId', 'centerName'];
+        const sr = await addDoc(collection(db, 'series'), { ...Object.fromEntries(keep.filter(k => g[k] !== undefined).map(k => [k, g[k]])), day: when.getDay(), hour: when.getHours(), minute: when.getMinutes(), organized: org, active: true, firstWhen: g.when, createdAt: serverTimestamp() });
+        g.seriesId = sr.id;
+      }
+      await addDoc(collection(db, 'games'), g); closeSheet(); go('play', { play: 'games', sport: 'All', fmt: 'All' }); toast(weekly ? `Posted. A new game goes up every ${when.toLocaleDateString('en-US', { weekday: 'long' })} at ${timeOf(when)}.` : g.challengedUid ? 'Challenge sent to ' + vs.split(' ')[0] + '.' : at && !L ? 'Challenge sent to ' + g.awayTeamName + '.' : 'Game posted.');
     } catch (x) { console.error(x); err.hidden = false; err.textContent = 'Couldn’t post the game. Check your connection and try again.'; $('#pggo').disabled = false }
   };
+}
+
+/* ================= Organizer tools: dashboard, repeating games, rec center pages ================= */
+// Organizer dashboard: everything you run in one place, with this month's count toward the organizer plan.
+const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const seriesWhen = s => { const d = new Date(); d.setHours(s.hour, s.minute, 0, 0); return `Every ${DAYS[s.day]} · ${timeOf(d)}` };
+const OD = { leagueGames: [], entries: [], loaded: false };
+const myOrgLeagues = () => (S.staffLeagues || []).filter(l => l.organizerUid === S.uid);
+const gameSize = g => 2 * (parseInt(g.format, 10) || 0);
+function orgMonthCount() {
+  const now = new Date(), from = new Date(now.getFullYear(), now.getMonth(), 1).getTime(), ids = new Set();
+  [...(S.hosted || []), ...OD.leagueGames].forEach(g => { const t = toDate(g.finalAt).getTime(); if (g.status === 'final' && t >= from) ids.add(g.id) });
+  return ids.size;
+}
+function orgDash() {
+  sheet(`<div class="pg-top"><button type="button" class="sp-back" aria-label="Back" onclick="closeSheet()">‹</button><div style="min-width:0"><div class="label">Organizer</div><h2>Dashboard</h2></div></div><div id="od" class="od"></div>`, 'postgame');
+  $('#sb').dataset.page = 'orgdash'; drawOrgDash(); loadOrgDash();
+}
+async function loadOrgDash() {
+  const ls = myOrgLeagues().slice(0, 10);
+  try {
+    const games = await Promise.all(ls.map(l => getDocs(query(collection(db, 'games'), where('leagueId', '==', l.id), limit(200))).then(r => r.docs.map(d => ({ id: d.id, ...d.data() }))).catch(() => [])));
+    const ents = await Promise.all(ls.map(l => getDocs(collection(db, 'leagues', l.id, 'entries')).then(r => r.docs.map(d => ({ id: d.id, league: l, ...d.data() })).filter(e => !(l.teamIds || []).includes(e.id))).catch(() => [])));
+    Object.assign(OD, { leagueGames: games.flat(), entries: ents.flat(), loaded: true });
+  } catch (e) { console.error(e) }
+  drawOrgDash();
+}
+function drawOrgDash() {
+  const box = $('#od'); if (!box || $('#sb')?.dataset.page !== 'orgdash') return;
+  const now = Date.now(), hosted = S.hosted || [], onPlan = myPlan() === 'organizer', n = orgMonthCount();
+  const upcoming = hosted.filter(g => toDate(g.when) > now - 2 * 36e5 && ['open', 'reported', 'disputed'].includes(g.status)).sort((a, b) => toDate(a.when) - toDate(b.when));
+  const toScore = hosted.filter(g => g.organized && started(g) && ['open', 'disputed', 'reported'].includes(g.status) && g.home.length && g.away.length);
+  const noBall = upcoming.filter(g => !started(g) && toDate(g.when) - now < 864e5 && !(g.balls || []).length);
+  const leagues = myOrgLeagues().filter(l => leagueStatus(l) !== 'Finished');
+  const todo = [
+    ...OD.entries.map(e => [`<b>${esc(e.teamName)}</b> wants to enter ${esc(e.league.name)}`, `closeSheet();openLeague('${e.league.id}')`, 'Review']),
+    ...toScore.map(g => [`Enter the final score: <b>${esc(g.format)} ${esc(g.sport.toLowerCase())}</b>, ${dayLabel(toDate(g.when))}`, `openGame('${g.id}')`, 'Enter']),
+    ...noBall.map(g => [`No one has a game ball yet for ${dayLabel(toDate(g.when)).toLowerCase()} at ${timeOf(toDate(g.when))}`, `openGame('${g.id}')`, 'Open']),
+  ];
+  const row = (title, sub, act, btn, k) => `<div class="od-row" data-k="${k}"><div style="min-width:0"><strong>${title}</strong>${sub ? `<small>${sub}</small>` : ''}</div>${btn ? `<button class="btn btn-ghost btn-sm" onclick="${act}">${btn}</button>` : ''}</div>`;
+  const sec = (title, body, add = '') => `<section class="od-sec"><div class="od-h"><h3>${title}</h3>${add}</div>${body}</section>`;
+  const pct = Math.min(100, n / ORG_GAMES * 100);
+  box.innerHTML = `
+    <div class="od-count ${n >= ORG_GAMES ? 'done' : ''}"><div><div class="label">Games organized this month</div><b>${n}<small> of ${ORG_GAMES}</small></b></div><span class="pg-bar"><i style="width:${pct.toFixed(0)}%"></i></span>
+      <p>${onPlan ? (n >= ORG_GAMES ? 'You’re set for the organizer price this month.' : `${ORG_GAMES - n} more finished game${ORG_GAMES - n === 1 ? '' : 's'} this month keep${ORG_GAMES - n === 1 ? 's' : ''} your organizer price.`) + (S.me?.orgShort ? ' Last month came up short, so this month counts.' : '') : 'Games you host or run in your tournaments and seasons count once they’re final.'}</p></div>
+    <div class="od-quick"><button class="btn btn-primary" onclick="postGame('','','','',{organize:true})">Post a game</button><button class="btn btn-ghost" onclick="postGame('','','','',{organize:true,repeat:true})">Weekly game</button><button class="btn btn-ghost" onclick="closeSheet();createLeague('tournament')">Tournament</button><button class="btn btn-ghost" onclick="closeSheet();createLeague('season')">Season</button></div>
+    ${sec('Waiting on you', todo.length ? todo.map((t, i) => row(t[0], '', t[1], t[2], 'todo' + i)).join('') : `<p class="muted od-empty">${OD.loaded ? 'Nothing right now.' : 'Checking…'}</p>`)}
+    ${sec('Coming up', upcoming.length ? upcoming.slice(0, 12).map(g => row(`${esc(g.format)} ${esc(g.sport)}${g.centerName ? ' · ' + esc(g.centerName) : ''}`, `${dayLabel(toDate(g.when))}, ${timeOf(toDate(g.when))} · ${esc(g.venue)} · ${g.players.length}/${gameSize(g)} players${g.organized ? ' · you’re organizing' : ''}`, `openGame('${g.id}')`, 'Open', g.id)).join('') : '<p class="muted od-empty">No games coming up. Post one, or set up a weekly game.</p>')}
+    ${sec('Weekly games', (S.mySeries || []).length ? S.mySeries.map(x => row(`${esc(x.format)} ${esc(x.sport)} · ${esc(x.venue)}`, `${seriesWhen(x)}${x.centerName ? ' · ' + esc(x.centerName) : ''}${x.active ? '' : ' · paused'}`, `seriesMenu('${x.id}')`, x.active ? 'Manage' : 'Paused', x.id)).join('') : '<p class="muted od-empty">Set a game once and it’s posted every week, a week ahead.</p>', `<button class="link" onclick="postGame('','','','',{organize:true,repeat:true})">＋ New</button>`)}
+    ${sec('Tournaments and seasons', leagues.length ? leagues.map(l => row(esc(l.name), `${l.type === 'tournament' ? 'Tournament' : 'Season'} · ${leagueStatus(l)} · ${(l.teamIds || []).length} teams`, `closeSheet();openLeague('${l.id}')`, 'Open', l.id)).join('') : '<p class="muted od-empty">None running right now.</p>')}
+    ${sec('Rec center pages', ((S.myCenters || []).length ? S.myCenters.map(c => row(`${esc(c.name)}${c.official ? ' <i class="ofc">✓ Official</i>' : ''}`, `${esc(c.city)} · ${c.followers || 0} follower${c.followers === 1 ? '' : 's'}`, `openCenter('${c.id}')`, 'Open', c.id)).join('') : '<p class="muted od-empty">Run games for a rec center, gym or school? Give it its own page that players can follow.</p>'), `<button class="link" onclick="editCenter()">＋ New page</button>`)}`;
+}
+// Pause, start again or stop a weekly game.
+function seriesMenu(id) {
+  const x = (S.mySeries || []).find(s => s.id === id); if (!x) return;
+  sheet(`<h2>${esc(x.format)} ${esc(x.sport)}</h2><p class="muted" style="margin-top:4px">${seriesWhen(x)} · ${esc(x.venue)}</p><p class="muted" style="font-size:13px;margin-top:10px">Each week’s game is posted a week ahead. Games already posted stay up; cancel one from its game page.</p>
+    <div class="actions" style="flex-direction:column;align-items:stretch"><button class="btn btn-ghost" onclick="seriesSet('${id}',${!x.active})">${x.active ? 'Pause it' : 'Start it again'}</button><button class="btn btn-ghost danger" onclick="seriesDelete('${id}')">Stop for good</button><button class="btn btn-ghost" onclick="orgDash()">Back</button></div>`);
+}
+async function seriesSet(id, active) { try { await updateDoc(doc(db, 'series', id), { active }); toast(active ? 'Started again.' : 'Paused. No new games until you start it again.'); orgDash() } catch (e) { console.error(e); toast('Couldn’t change it. Try again.') } }
+async function seriesDelete(id) { if (!confirm('Stop this weekly game for good? Games already posted stay up.')) return; try { await deleteDoc(doc(db, 'series', id)); toast('Stopped.'); orgDash() } catch (e) { console.error(e); toast('Couldn’t stop it. Try again.') } }
+
+// Rec center page: name, logo, Official badge (set by NextMatch), its court, weekly games, upcoming games,
+// tournaments and seasons run by its staff. Players follow it; staff post games as the center.
+const CENTERS = {};
+async function openCenter(id) {
+  sheet(`<div class="pg-top"><button type="button" class="sp-back" aria-label="Back" onclick="closeSheet()">‹</button><div style="min-width:0"><div class="label">Rec center</div><h2>Loading…</h2></div></div><div class="od"><div class="loading" style="height:120px;margin-top:16px"></div></div>`, 'postgame');
+  $('#sb').dataset.page = 'center'; $('#sb').dataset.center = id;
+  try {
+    const snap = await getDoc(doc(db, 'centers', id)); if (!snap.exists()) { closeSheet(); return toast('That page is gone.') }
+    const c = { id, ...snap.data() }, staff = (c.staff || []).slice(0, 10);
+    const [fan, games, series, leagues, people] = await Promise.all([
+      getDoc(doc(db, 'centers', id, 'fans', S.uid)).then(d => d.exists()).catch(() => false),
+      getDocs(query(collection(db, 'games'), where('centerId', '==', id), limit(80))).then(r => r.docs.map(d => ({ id: d.id, ...d.data() }))).catch(() => []),
+      getDocs(query(collection(db, 'series'), where('centerId', '==', id), limit(30))).then(r => r.docs.map(d => ({ id: d.id, ...d.data() }))).catch(() => []),
+      getDocs(query(collection(db, 'leagues'), where('organizerUid', 'in', staff), limit(30))).then(r => r.docs.map(d => ({ id: d.id, ...d.data() }))).catch(() => []),
+      Promise.all(staff.map(u => getDoc(doc(db, 'users', u)).then(d => ({ id: u, ...(d.data() || {}) })).catch(() => ({ id: u })))),
+    ]);
+    CENTERS[id] = { c, fan, games, series, leagues, people }; drawCenter(id);
+  } catch (e) { console.error(e); toast('Couldn’t open that page. Try again.') }
+}
+function drawCenter(id) {
+  const X = CENTERS[id], b = $('#sb'); if (!X || !b || b.dataset.page !== 'center' || b.dataset.center !== id) return;
+  const { c, fan, games, series, leagues, people } = X, staff = (c.staff || []).includes(S.uid), owner = c.ownerUid === S.uid, now = Date.now();
+  const up = games.filter(g => toDate(g.when) > now - 2 * 36e5 && g.status === 'open').sort((a, b) => toDate(a.when) - toDate(b.when));
+  const ls = leagues.filter(l => leagueStatus(l) !== 'Finished'), place = c.placeId && placeById(c.placeId);
+  const logo = c.logo ? `<img class="ct-logo" src="${esc(c.logo)}" alt="${esc(c.name)} logo">` : avatar(c.name, 'ct-logo');
+  const row = (title, sub, act, k) => `<button class="od-row tap" data-k="${k}" onclick="${act}"><div style="min-width:0"><strong>${title}</strong><small>${sub}</small></div><span class="muted">›</span></button>`;
+  $('#sheetbody').innerHTML = `<div class="pg-top"><button type="button" class="sp-back" aria-label="Back" onclick="closeSheet()">‹</button><div style="min-width:0"><div class="label">Rec center</div><h2>${esc(c.name)}</h2></div></div>
+  <div class="od">
+    <div class="ct-head">${logo}<div style="min-width:0">${c.official ? '<i class="ofc big">✓ Official rec center</i>' : '<span class="muted" style="font-size:13px">Rec center page</span>'}<p class="muted">${esc(c.city)} · ${c.followers || 0} follower${c.followers === 1 ? '' : 's'}</p></div></div>
+    ${c.about ? `<p class="ct-about">${esc(c.about)}</p>` : ''}
+    <div class="od-quick"><button class="btn ${fan ? 'btn-ghost' : 'btn-primary'}" onclick="followCenter('${id}',${!fan})">${fan ? '✓ Following' : 'Follow'}</button>${place ? `<button class="btn btn-ghost" onclick="openPlace('${place.id}')">📍 ${esc(place.name)}</button>` : c.venue ? `<span class="ct-venue">📍 ${esc(c.venue)}</span>` : ''}</div>
+    ${staff ? `<div class="od-quick"><button class="btn btn-primary" onclick="postGame('','','','',{organize:true,centerId:'${id}'})">Post a game</button><button class="btn btn-ghost" onclick="postGame('','','','',{organize:true,repeat:true,centerId:'${id}'})">Weekly game</button><button class="btn btn-ghost" onclick="editCenter('${id}')">Edit page</button>${owner ? `<button class="btn btn-ghost" onclick="centerStaff('${id}')">Staff</button>` : ''}</div>` : ''}
+    ${S.admin ? `<div class="od-quick"><button class="btn btn-ghost" onclick="setCenterOfficial('${id}',${!c.official})">${c.official ? 'Remove Official badge' : 'Mark as Official'}</button><small class="muted">Owner only</small></div>` : ''}
+    <section class="od-sec"><div class="od-h"><h3>Every week</h3></div>${series.filter(x => x.active).length ? series.filter(x => x.active).map(x => `<div class="od-row" data-k="${x.id}"><div style="min-width:0"><strong>${esc(x.format)} ${esc(x.sport)}${x.organized ? '' : ' · with ' + esc(x.hostName)}</strong><small>${seriesWhen(x)} · ${esc(x.venue)}</small></div></div>`).join('') : '<p class="muted od-empty">No weekly games yet.</p>'}</section>
+    <section class="od-sec"><div class="od-h"><h3>Upcoming games</h3></div>${up.length ? up.slice(0, 15).map(g => row(`${esc(g.format)} ${esc(g.sport)} · ${esc(g.need)}`, `${dayLabel(toDate(g.when))}, ${timeOf(toDate(g.when))} · ${esc(g.venue)} · ${g.players.length}/${gameSize(g)} players`, `openGame('${g.id}')`, g.id)).join('') : '<p class="muted od-empty">No games posted right now.</p>'}</section>
+    <section class="od-sec"><div class="od-h"><h3>Tournaments and seasons</h3></div>${ls.length ? ls.map(l => row(esc(l.name), `${l.type === 'tournament' ? 'Tournament' : 'Season'} · ${leagueStatus(l)} · ${(l.teamIds || []).length} teams`, `closeSheet();openLeague('${l.id}')`, l.id)).join('') : '<p class="muted od-empty">None right now.</p>'}</section>
+    <section class="od-sec"><div class="od-h"><h3>Staff</h3></div><div class="ct-staff">${people.map(p => `<button class="pill-row" onclick="closeSheet();openProfile('${p.id}')">${avatar(p.name || 'Staff', '', p.photo || '')}<span><strong>${esc(p.name || 'Staff')}</strong><small>${p.id === c.ownerUid ? 'Runs this page' : 'Staff'}</small></span></button>`).join('')}</div></section>
+  </div>`;
+}
+async function followCenter(id, on) {
+  const X = CENTERS[id]; if (!X) return;
+  try { if (on) await setDoc(doc(db, 'centers', id, 'fans', S.uid), { at: serverTimestamp() }); else await deleteDoc(doc(db, 'centers', id, 'fans', S.uid)); X.fan = on; X.c.followers = Math.max(0, (X.c.followers || 0) + (on ? 1 : -1)); drawCenter(id); toast(on ? `Following ${X.c.name}.` : 'Unfollowed.') }
+  catch (e) { console.error(e); toast('Couldn’t change that. Try again.') }
+}
+async function setCenterOfficial(id, on) {
+  try { await httpsCallable(fns, 'centerOfficial')({ id, on }); CENTERS[id].c.official = on; drawCenter(id); toast(on ? 'Marked Official.' : 'Official badge removed.') }
+  catch (e) { console.error(e); toast(e?.message || 'Couldn’t change it.') }
+}
+// Make or edit a rec center page.
+function editCenter(id = '') {
+  if (!id && needPlan()) return;
+  const c = id ? CENTERS[id]?.c || (S.myCenters || []).find(x => x.id === id) : null;
+  const places = (S.places || []).filter(p => !p.osm && !p.hidden).sort((a, b) => a.name.localeCompare(b.name));
+  sheet(`<h2>${c ? 'Edit page' : 'New rec center page'}</h2><p class="muted" style="font-size:13px;margin-top:4px">For a rec center, gym, school or league. Players can follow it and see every game you post for it. NextMatch adds the ✓ Official badge once we’ve checked it’s really them.</p>
+    <form id="ctf" style="margin-top:12px">
+      <div class="ct-logo-edit"><span id="ctl-prev">${c?.logo ? `<img class="ct-logo" src="${esc(c.logo)}" alt="">` : '<span class="ct-logo ct-initials">Logo</span>'}</span><label class="btn btn-ghost btn-sm" for="ctl">Add logo<input id="ctl" type="file" accept="image/*" hidden></label></div>
+      <label class="field"><span>Name</span><input id="ctn" required minlength="2" maxlength="60" value="${esc(c?.name || '')}" placeholder="Pan Am Recreation Center"></label>
+      <label class="field"><span>Court or field</span><select id="ctp"><option value="">Pick from the Map (optional)</option>${places.map(p => `<option value="${p.id}" ${c?.placeId === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label>
+      <label class="field"><span>Address or where to find you</span><input id="ctv" maxlength="100" value="${esc(c?.venue || '')}" placeholder="2100 E 3rd St"></label>
+      <label class="field"><span>About</span><textarea id="cta" maxlength="300" rows="3" placeholder="Open runs, leagues, hours…">${esc(c?.about || '')}</textarea></label>
+      <p id="cterr" class="auth-err" hidden></p>
+      <div class="actions"><button type="button" class="btn btn-ghost" onclick="${id ? `openCenter('${id}')` : 'orgDash()'}">Cancel</button><button class="btn btn-primary" id="ctgo">${c ? 'Save' : 'Make the page'}</button></div>
+    </form>`);
+  let logo = c?.logo || '';
+  $('#ctl').onchange = async e => { const f = e.target.files[0]; if (!f) return; try { const bmp = await decodeImage(f); logo = await encodeImage(bmp, 256, { crop: 'square', quality: 0.8, limit: 55000 }); bmp.close?.(); $('#ctl-prev').innerHTML = `<img class="ct-logo" src="${logo}" alt="">` } catch { toast('That picture didn’t work. Try another.') } };
+  $('#ctf').onsubmit = async e => {
+    e.preventDefault(); $('#ctgo').disabled = true;
+    const d = { name: $('#ctn').value.trim(), city: c?.city || myCity(), about: $('#cta').value.trim(), logo, venue: $('#ctv').value.trim() };
+    if ($('#ctp').value) d.placeId = $('#ctp').value;
+    try {
+      if (c) { const { id: _i, placeId: _p, ...rest } = c; await setDoc(doc(db, 'centers', id), { ...rest, ...d }); delete CENTERS[id]; toast('Saved.'); openCenter(id) }
+      else { const r = await addDoc(collection(db, 'centers'), { ...d, ownerUid: S.uid, staff: [S.uid], createdAt: serverTimestamp() }); toast('Your page is up.'); openCenter(r.id) }
+    } catch (x) { console.error(x); $('#cterr').hidden = false; $('#cterr').textContent = 'Couldn’t save the page. Check the name and try again.'; $('#ctgo').disabled = false }
+  };
+}
+// Staff (only the person who made the page): add someone by name, or remove them.
+function centerStaff(id) {
+  const X = CENTERS[id]; if (!X) return;
+  const draw = (found = []) => {
+    $('#sheetbody').innerHTML = `<h2>Staff</h2><p class="muted" style="font-size:13px;margin-top:4px">Staff can post games for ${esc(X.c.name)}, run its weekly games and edit the page. Up to 10.</p>
+      <div style="margin-top:12px">${X.people.map(p => `<div class="od-row" data-k="${p.id}"><div style="min-width:0"><strong>${esc(p.name || 'Staff')}</strong><small>${p.id === X.c.ownerUid ? 'Runs this page' : 'Staff'}</small></div>${p.id === X.c.ownerUid ? '' : `<button class="btn btn-ghost btn-sm" onclick="centerStaffSet('${id}','${p.id}',false)">Remove</button>`}</div>`).join('')}</div>
+      <label class="field" style="margin-top:14px"><span>Add someone</span><input id="cts" placeholder="Type their name" autocomplete="off"></label><div id="cts-r">${found.map(p => `<div class="od-row"><div style="min-width:0"><strong>${esc(p.name)}</strong><small>${esc(p.city || '')}</small></div><button class="btn btn-ghost btn-sm" onclick="centerStaffSet('${id}','${p.id}',true)">Add</button></div>`).join('')}</div>
+      <div class="actions"><button class="btn btn-ghost" onclick="openCenter('${id}')">Done</button></div>`;
+    const q = $('#cts'); let tm; q.oninput = () => { clearTimeout(tm); tm = setTimeout(async () => { const v = q.value.trim(); if (v.length < 2) return; const r = (await remoteNames('users', v.toLowerCase())).filter(p => !(X.c.staff || []).includes(p.id)); const keep = q.value; draw(r); $('#cts').value = keep; $('#cts').focus() }, 300) };
+  };
+  sheet('<h2>Staff</h2>'); draw();
+}
+async function centerStaffSet(id, uid, on) {
+  const X = CENTERS[id]; if (!X) return;
+  if (on && (X.c.staff || []).length >= 10) return toast('Up to 10 staff.');
+  try { await updateDoc(doc(db, 'centers', id), { staff: on ? arrayUnion(uid) : arrayRemove(uid) }); delete CENTERS[id]; toast(on ? 'Added.' : 'Removed.'); await openCenter(id); centerStaff(id) }
+  catch (e) { console.error(e); toast('Couldn’t change the staff. Try again.') }
+}
+// A rec center that uses this court: a link at the top of the court's page.
+const CENTER_AT = {};
+async function placeCenter(p) {
+  if (!(p.id in CENTER_AT)) { try { const r = await getDocs(query(collection(db, 'centers'), where('placeId', '==', p.id), limit(1))); CENTER_AT[p.id] = r.docs[0] ? { id: r.docs[0].id, ...r.docs[0].data() } : null } catch { CENTER_AT[p.id] = null } }
+  const c = CENTER_AT[p.id], box = $('#pl-center'); if (!box || !c) return;
+  box.innerHTML = `<button class="ct-banner" onclick="openCenter('${c.id}')">${c.logo ? `<img class="ct-logo sm" src="${esc(c.logo)}" alt="">` : avatar(c.name, 'ct-logo sm')}<span><b>${esc(c.name)}${c.official ? ' <i class="ofc">✓ Official</i>' : ''}</b><small>Runs games here · see their schedule</small></span><span class="muted">›</span></button>`;
 }
 
 /* ================= Search page: courts and fields, players, teams ================= */
@@ -1821,11 +2006,12 @@ async function openPlace(id) {
     ${p.notes ? `<div class="pf-row"><span class="pf-ic">✎</span><span>${esc(p.notes)}</span></div>` : ''}
     ${p.osm ? '' : `<div class="here-box" id="pl-here">${hereHTML(p, (S.here || []).filter(h => h.place === p.id))}</div>`}
     ${p.osm ? `<div class="result-box unconf-box" style="margin-top:12px"><div class="label">Not confirmed yet</div><p>This spot was found on the map, but no player has confirmed it. Been here? Confirm what it is and it shows up in color for everyone.</p><div class="row" style="margin-top:10px;flex-wrap:wrap;gap:8px">${(p.sports?.length ? p.sports : ['Basketball', 'Flag football']).filter(x => SPORT_PIN[x]).map(x => `<button class="btn btn-primary btn-sm" onclick="confirmPlace('${x}')">${SPORT_PIN[x]} Yes, it’s a ${x === 'Basketball' ? 'basketball court' : 'football field'}</button>`).join('')}<button class="btn btn-ghost btn-sm" onclick="addPlace(window._venue)">＋ Add pictures and details</button></div></div>` : `<div class="pf-row"><span class="pf-ic">${ic('users')}</span><span>Added by ${p.addedBy === 'nextmatch' ? '<b>NextMatch</b> · launch court' : `<button class="link" onclick="closeSheet();openProfile('${p.addedBy}')">${esc(mine ? 'you' : p.addedByName)}</button>`}</span></div>`}
+    <div id="pl-center"></div>
     <div class="sec" style="margin-top:16px"><h2 style="font-size:20px">NextMatch schedule</h2></div><div id="pl-sched"><p class="muted" style="font-size:13px">Looking up games…</p></div>
     <div class="sec" style="margin-top:16px"><h2 style="font-size:20px">Players who’ve played here</h2></div><div id="pl-players"><p class="muted" style="font-size:13px">Looking up games…</p></div>
     <div class="actions">${p.osm ? '' : `<label class="btn btn-ghost" for="ph-add">${ic('camera')} Add pictures<input id="ph-add" type="file" accept="image/*" multiple hidden></label>`}<button class="btn btn-primary" onclick="postGame('','','','',{sport:'${sport}',venue:window._venue,placeId:'${p.osm ? '' : p.id}'})">＋ Post a game here</button></div>`;
   sheet(body([]), 'place'); $('#sb').dataset.place = p.id;
-  const draw = photos => { const b = $('#sheetbody'); if (!b || $('#sb')?.dataset.kind !== 'place') return; b.innerHTML = body(photos); bindPhotoAdd(p); playersHere(p); placeSchedule(p); if (!p.osm) loadHere(p) };
+  const draw = photos => { const b = $('#sheetbody'); if (!b || $('#sb')?.dataset.kind !== 'place') return; b.innerHTML = body(photos); bindPhotoAdd(p); playersHere(p); placeSchedule(p); placeCenter(p); if (!p.osm) loadHere(p) };
   if (p.osm) return draw([]);
   draw([]);
   try { const r = await getDocs(query(collection(db, 'places', p.id, 'photos'), orderBy('at', 'desc'), limit(12))); draw(r.docs.map(d => ({ id: d.id, ...d.data() })).filter(x => !x.hidden && ok(x.uid))) } catch (e) { console.error(e) }
@@ -2760,7 +2946,7 @@ function renameTeam() {
 function shareTeam() { const url = SITE + '/#team/' + S.team; (navigator.share ? navigator.share({ title: S.teamCache[S.team].name, text: 'Join my team on NextMatch', url }) : navigator.clipboard.writeText(url).then(() => toast('Invite link copied.'))).catch(() => { }) }
 
 /* ================= Create menu, posts, workouts ================= */
-const createOpts = () => [['play', 'Quick challenge', 'Challenge a player or post an open match', 'openQuickChallenge()'], ['heart', 'Friends', 'Your friends: challenge or message them', 'openFriends()'], ['camera', 'Create a post', FEATURES.uploads ? 'Photo or video from your game' : 'Photos and highlights from your game', "newPost('Highlight')"], ['users', 'Create a team', 'Roster and team chat', 'createTeam()'], ['trophy', 'Create a tournament', 'Bracket, entry fee and prize', "createLeague('tournament')"], ['today', 'Create a season', 'Standings and a schedule', "createLeague('season')"], ...(FEATURES.workouts ? [['dumbbell', 'Log a workout', 'Training and fitness points', "newPost('Training')"]] : []), ['whistle', 'Practice scoreboard', 'Run the clock and score', 'startGame()']];
+const createOpts = () => [['play', 'Quick challenge', 'Challenge a player or post an open match', 'openQuickChallenge()'], ['heart', 'Friends', 'Your friends: challenge or message them', 'openFriends()'], ['camera', 'Create a post', FEATURES.uploads ? 'Photo or video from your game' : 'Photos and highlights from your game', "newPost('Highlight')"], ['users', 'Create a team', 'Roster and team chat', 'createTeam()'], ['trophy', 'Create a tournament', 'Bracket, entry fee and prize', "createLeague('tournament')"], ['today', 'Create a season', 'Standings and a schedule', "createLeague('season')"], ...(FEATURES.workouts ? [['dumbbell', 'Log a workout', 'Training and fitness points', "newPost('Training')"]] : []), ['whistle', 'Practice scoreboard', 'Run the clock and score', 'startGame()'], ['trophy', 'Organizer dashboard', 'Your games, weekly games, tournaments and rec center pages', 'orgDash()']];
 // Quick challenge from the ＋ menu: the same two choices as on the Today page.
 function openQuickChallenge() { if (needPlan()) return; sheet(`<h2>Quick challenge</h2><p class="muted" style="margin-bottom:14px">Who are you playing?</p><div class="qc-grid">${qcOptions()}</div>`) }
 // Phones: the choices pop up above the ＋ button, each in its own rounded box, and ＋ turns into ✕.
@@ -4597,4 +4783,4 @@ $('#citybtn').onclick = () => openCityPicker();
 let wide = window.innerWidth >= 960; window.addEventListener('resize', () => { if (wide !== (window.innerWidth >= 960)) { wide = !wide; render() } });
 
 // Inline onclick handlers in the templates call these.
-Object.assign(window, { bracketScore, setSchedule, playoffSheet, startPlayoffs, mediaSize, mapsAppSheet, setMapsApp, potwInfo, pgCelebrate, pgClaim, pgUnclaim, pgChoose, pgAdmin, pgAdminCopy, refreshFeed, sharePost, shareOutside, editPost, openPostById, acceptWithBall, toggleBall, autoHereSheet, setAutoHere, addFromList, rematch, shareGameLink, checkIn, checkOut, deleteAccountSheet, openPlans, subscribe, restorePurchases, redeemCode, manageSub, compAdmin, organizerApply, orgRequests, setRole, openInvite, shareInvite, toggleWatch, openWatchlist, addFriend, declineFriend, unfriend, openFriends, openThemes, applyLook, toggleReplies, closeReelComments, replyTo, voteComment, challengeFrom, makeResultCard, CARD_THEMES, vidSound, shareFromSB, shareGame, openEditor, confirmPlace, practiceSetup, practicePick, practiceStart, toggleInboxWho, switchInbox, openChat, messageTeam, sendMedia, openQuickChallenge, openCamera, changePhoto, removePhoto, setBracket, pickWinner, togglePaid, togglePrizePaid, mapFilter, openPlace, addPlace, placeMenu, photoMenu, deletePhoto, deletePlace, pfTab, closeCreate, openSettings, backToSettings, openCityPicker, openSearch, closeSearch, pickPlayer, pickTeam, pickPlace, pickRecent, removeRecent, clearRecents, SEARCH, acceptChallenge, declineChallenge, createLeague, openLeague, enterLeague, approveEntry, declineEntry, shareLeague, addKid, approveKid, removeKid, go, render, S, routeTo, setCity, pickScorer, cancelPick, openCreate, openGame, joinGame, leaveGame, cancelGame, postGame, respond, newPost, doWorkout, like, deletePost, share, openComments, delComment, follow, openReels, closeOverlay, editMe, doSignOut, openProfile, openThread, startGame, clockToggle, addPts, undoPts, nextPer, finish, closeSB, reopenSB, submitFromSB, closeSheet, interest, createTeam, openTeam, requestJoin, cancelRequest, approve, decline, removeMember, leaveTeam, renameTeam, shareTeam, openNotifs, clearNotifs, enablePush, moreMenu, reportSheet, blockSheet, unblock, manageBlocked });
+Object.assign(window, { bracketScore, setSchedule, playoffSheet, startPlayoffs, mediaSize, mapsAppSheet, setMapsApp, potwInfo, pgCelebrate, pgClaim, pgUnclaim, pgChoose, pgAdmin, pgAdminCopy, refreshFeed, sharePost, shareOutside, editPost, openPostById, acceptWithBall, toggleBall, autoHereSheet, setAutoHere, addFromList, rematch, shareGameLink, checkIn, checkOut, deleteAccountSheet, openPlans, subscribe, restorePurchases, redeemCode, manageSub, compAdmin, organizerApply, orgRequests, orgDash, seriesMenu, seriesSet, seriesDelete, openCenter, followCenter, setCenterOfficial, editCenter, centerStaff, centerStaffSet, orgScore, setRole, openInvite, shareInvite, toggleWatch, openWatchlist, addFriend, declineFriend, unfriend, openFriends, openThemes, applyLook, toggleReplies, closeReelComments, replyTo, voteComment, challengeFrom, makeResultCard, CARD_THEMES, vidSound, shareFromSB, shareGame, openEditor, confirmPlace, practiceSetup, practicePick, practiceStart, toggleInboxWho, switchInbox, openChat, messageTeam, sendMedia, openQuickChallenge, openCamera, changePhoto, removePhoto, setBracket, pickWinner, togglePaid, togglePrizePaid, mapFilter, openPlace, addPlace, placeMenu, photoMenu, deletePhoto, deletePlace, pfTab, closeCreate, openSettings, backToSettings, openCityPicker, openSearch, closeSearch, pickPlayer, pickTeam, pickPlace, pickRecent, removeRecent, clearRecents, SEARCH, acceptChallenge, declineChallenge, createLeague, openLeague, enterLeague, approveEntry, declineEntry, shareLeague, addKid, approveKid, removeKid, go, render, S, routeTo, setCity, pickScorer, cancelPick, openCreate, openGame, joinGame, leaveGame, cancelGame, postGame, respond, newPost, doWorkout, like, deletePost, share, openComments, delComment, follow, openReels, closeOverlay, editMe, doSignOut, openProfile, openThread, startGame, clockToggle, addPts, undoPts, nextPer, finish, closeSB, reopenSB, submitFromSB, closeSheet, interest, createTeam, openTeam, requestJoin, cancelRequest, approve, decline, removeMember, leaveTeam, renameTeam, shareTeam, openNotifs, clearNotifs, enablePush, moreMenu, reportSheet, blockSheet, unblock, manageBlocked });
