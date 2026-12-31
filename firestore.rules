@@ -100,7 +100,7 @@ service cloud.firestore {
         && data().adult == true
         && schoolOk();
       allow update: if isMe(uid)
-        && changedOnly(['name', 'city', 'sports', 'school', 'tournamentInterest', 'photo', 'bio', 'schoolName', 'position', 'heightIn', 'weightLb', 'pinnedChats', 'mutedChats', 'hiddenChats', 'lastActive', 'showSchool', 'role', 'organizerApply'])
+        && changedOnly(['name', 'city', 'sports', 'school', 'tournamentInterest', 'photo', 'bio', 'schoolName', 'position', 'heightIn', 'weightLb', 'pinnedChats', 'mutedChats', 'hiddenChats', 'lastActive', 'showSchool', 'role', 'organizerApply', 'notif', 'favPlaces'])
         && data().get('role', 'player') in ['player', 'scout', 'viewer']
         && (!('showSchool' in data()) || data().showSchool is bool)
         // "On the app now": only ever the current time.
@@ -111,7 +111,11 @@ service cloud.firestore {
         && str(data().name, 2, 40)
         && str(data().city, 2, 40)
         && data().sports is list && data().sports.size() <= 2
-        && data().get('tournamentInterest', []).size() <= 10;
+        && data().get('tournamentInterest', []).size() <= 10
+        // Settings → Notifications switches, and starred courts.
+        && (!('notif' in data()) || (data().notif is map && data().notif.keys().hasOnly(['games', 'friends', 'courts', 'ranks', 'teams', 'feed', 'quiet'])
+            && data().notif.values().hasOnly([true, false])))
+        && (!('favPlaces' in data()) || (data().favPlaces is list && data().favPlaces.size() <= 20));
 
       // Friends: "Add friend" saves who you added (to) and who you are (from). When both have added each other,
       // you're friends. The person you added can turn the request down (delete it).

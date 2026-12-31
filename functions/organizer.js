@@ -46,7 +46,7 @@ function gameFor(sid, s, when) {
 }
 
 // Run by the 15-minute job: post every active series' next game once it's less than a week away.
-async function postSeriesGames(now = new Date()) {
+async function postSeriesGames(now = new Date(), onPosted = null) {
   const paywall = (await db().doc('config/app').get()).data()?.paywall === true;
   const list = await db().collection('series').where('active', '==', true).get();
   let posted = 0;
@@ -60,7 +60,7 @@ async function postSeriesGames(now = new Date()) {
     const u = (await db().doc(`users/${s.hostUid}`).get()).data(); if (!u) continue;
     if (paywall && !(u.paidUntil?.toMillis?.() > now.getTime())) continue;
     const ref = db().doc(`games/${d.id}_${dayId(when)}`);
-    try { await ref.create(gameFor(d.id, s, when)); posted++ } catch (e) { if (e.code !== 6) throw e } // 6 = already posted
+    try { const g = gameFor(d.id, s, when); await ref.create(g); posted++; if (onPosted) await onPosted(d.id, ref.id, g).catch(e => console.error('weekly game alert', e)) } catch (e) { if (e.code !== 6) throw e } // 6 = already posted
     await d.ref.update({ lastWhen: Timestamp.fromDate(when) });
   }
   return posted;

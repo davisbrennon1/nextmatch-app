@@ -187,6 +187,15 @@ in `inviteCodes/{code}`; a sign-up with a code counts for the inviter only once 
 - "Set your own rules" basketball mode (`bown`, any size): scoring 1s & 2s or 2s & 3s, play to 11/15/21 or none, time limit
   none/5–30 min or any 1–90 (`OWN` in postGame, saved as `custom {inc, to, min}`, built by `customMode`; `modeFull(g)` gives a
   game's mode with it). Rules check it (`ownRules` in firestore.rules); weekly games copy it. Not offered in practice scoreboard.
+- More alerts (`functions/alerts.js`): new open game in your city (city players of that sport, the host's friends, the
+  team, rec center fans), games that need players (1–3 h before), friend joined a game, game full / changed / canceled
+  (`gameDeleted`), next weekly game is up (`onSeriesPosted` via `postSeriesGames`), the day before: no ball / rain or heat
+  (Open-Meteo), organizer: enter the score, tournament last call, new court in your city, crowd at a starred court
+  (`favPlaces`, ★ on court pages, `checkIn`), like milestones, bracket/schedule out, daily city rank moves (`cityRank`),
+  close to a title (`tierNear`) or golden ticket (`pgNear`), Friday Player of the week race, Saturday nudge, Monday recap
+  (flags in `config/alerts`). `lib.notify` follows Settings → Notifications (`notif.{games,friends,courts,ranks,teams,feed,
+  quiet}` on the user, `openNotifSettings`; `ALERT_GROUP` in lib.js), quiet hours 10 PM–8 AM Texas except `URGENT` types,
+  and at most 3 "near you" alerts a day (`alertDay`). The bell always gets it; only the push is held back.
 - Rematch button on finished games; share button on every game (link `/#game/{id}`).
 
 ## Organizer tools
@@ -222,7 +231,7 @@ App Store screenshots (1320×2868) are in `marketing/app-store/`.
 
 - `node --check public/app.js`
 - Each App Store update needs a higher `MARKETING_VERSION` in `mobile/ios/App/App.xcodeproj/project.pbxproj` (now 1.1); Fill in App Store page makes that version in App Store Connect if none is open.
-- `npm test` runs 379 security-rule checks and 118 server-code checks (needs Java and
+- `npm test` runs 384 security-rule checks and 130 server-code checks (needs Java and
   `npm install` in the root and in `functions/`). GitHub Actions runs the same on every push.
 - Pushing to `main` publishes the live site once the owner has finished the README's
   "Automatic publishing" setup. Server code is published by hand: `firebase deploy --only functions`.

@@ -11,14 +11,24 @@ const venues = require('./venues');
 const launch = require('./launch');
 const iap = require('./iap');
 const org = require('./organizer');
+const alerts = require('./alerts');
 const { onRequest } = require('firebase-functions/v2/https');
 
 setGlobalOptions({ region: 'us-central1', maxInstances: 10 });
 
-exports.gameCreated = onDocumentCreated('games/{gid}', ev => lib.onGameCreated(ev.data.data(), ev.data.ref));
+exports.gameCreated = onDocumentCreated('games/{gid}', async ev => {
+  await lib.onGameCreated(ev.data.data(), ev.data.ref);
+  // Open games: city players, friends, team, rec center followers.
+  await alerts.onGameCreated(ev.params.gid, ev.data.data()).catch(e => console.error('open game alert', e));
+});
+exports.gameDeleted = onDocumentDeleted('games/{gid}', ev => alerts.onGameDeleted(ev.params.gid, ev.data.data()));
+exports.placeCreated = onDocumentCreated('places/{pid}', ev => alerts.onPlaceCreated(ev.params.pid, ev.data.data()));
+exports.checkIn = onDocumentCreated('places/{pid}/here/{uid}', ev => alerts.onCheckIn(ev.params.pid, ev.params.uid));
 
-exports.gameUpdated = onDocumentUpdated('games/{gid}', ev =>
-  lib.onGameUpdated(ev.data.before.data(), ev.data.after.data(), ev.data.after.ref));
+exports.gameUpdated = onDocumentUpdated('games/{gid}', async ev => {
+  await lib.onGameUpdated(ev.data.before.data(), ev.data.after.data(), ev.data.after.ref);
+  await alerts.onGameUpdated(ev.params.gid, ev.data.before.data(), ev.data.after.data()).catch(e => console.error('game alerts', e));
+});
 
 exports.directMessage = onDocumentCreated('conversations/{cid}/messages/{mid}', ev =>
   lib.onDirectMessage(ev.params.cid, ev.data.data()));
@@ -33,7 +43,10 @@ exports.leagueEntry = onDocumentCreated('leagues/{lid}/entries/{teamId}', ev => 
 exports.teamUpdated = onDocumentUpdated('teams/{tid}', ev => lib.onTeamUpdated(ev.params.tid, ev.data.before.data(), ev.data.after.data()));
 exports.leagueMessage = onDocumentCreated('leagues/{lid}/messages/{mid}', ev => lib.onLeagueMessage(ev.params.lid, ev.data.data()));
 exports.teamInboxMessage = onDocumentCreated('teamInbox/{cid}/messages/{mid}', ev => lib.onTeamInboxMessage(ev.params.cid, ev.data.data()));
-exports.leagueUpdated = onDocumentUpdated('leagues/{lid}', ev => lib.onLeagueUpdated(ev.params.lid, ev.data.before.data(), ev.data.after.data()));
+exports.leagueUpdated = onDocumentUpdated('leagues/{lid}', async ev => {
+  await lib.onLeagueUpdated(ev.params.lid, ev.data.before.data(), ev.data.after.data());
+  await alerts.onLeagueUpdated(ev.params.lid, ev.data.before.data(), ev.data.after.data()).catch(e => console.error('league alerts', e));
+});
 exports.kidAdded = onDocumentCreated('teams/{tid}/kids/{kidId}', ev => lib.onKidAdded(ev.params.tid, ev.params.kidId, ev.data.data()));
 
 exports.payment = onDocumentCreated('payments/{pid}', ev => lib.onPayment(ev.params.pid, ev.data.data()));
@@ -43,7 +56,10 @@ exports.userCreated = onDocumentCreated('users/{uid}', async ev => {
   await iap.launchFreeForNewUser(ev.params.uid, lib.notify).catch(e => console.error('launch month', e)); return lib.onUserCreated(ev.params.uid, ev.data.data()) });
 exports.followCreated = onDocumentCreated('users/{uid}/following/{other}', ev => lib.onFollowCreated(ev.params.uid, ev.params.other));
 exports.postCreated = onDocumentCreated('posts/{pid}', ev => lib.onPostCreated(ev.params.pid, ev.data.data()));
-exports.postUpdated = onDocumentUpdated('posts/{pid}', ev => lib.onPostUpdated(ev.params.pid, ev.data.before.data(), ev.data.after.data()));
+exports.postUpdated = onDocumentUpdated('posts/{pid}', async ev => {
+  await lib.onPostUpdated(ev.params.pid, ev.data.before.data(), ev.data.after.data());
+  await alerts.onPostLikes(ev.params.pid, ev.data.before.data(), ev.data.after.data()).catch(e => console.error('like alerts', e));
+});
 exports.commentCreated = onDocumentCreated('posts/{pid}/comments/{cid}', ev => lib.onComment(ev.params.pid, ev.data.data()));
 exports.commentDeleted = onDocumentDeleted('posts/{pid}/comments/{cid}', ev => lib.onCommentDeleted(ev.params.pid));
 exports.leagueCreated = onDocumentCreated('leagues/{lid}', ev => lib.onLeagueCreated(ev.params.lid, ev.data.data()));
@@ -64,9 +80,11 @@ exports.gameReminders = onSchedule({ schedule: 'every 15 minutes', timeZone: 'Am
   // Once a month: organizers on the organizer plan need 8 games a month.
   await iap.organizerCheck(lib.notify).catch(e => console.error('organizer check', e));
   // Repeating games: post each one's next game once it's less than a week away.
-  await org.postSeriesGames().catch(e => console.error('repeating games', e));
+  await org.postSeriesGames(new Date(), alerts.onSeriesPosted).catch(e => console.error('repeating games', e));
   // Once a week (first run after Monday starts): 250 bonus points for each city's Player of the week.
   await lib.awardPlayerOfWeek().catch(e => console.error('player of the week', e));
+  // Games that need players, the day before (ball, weather), rankings, the weekly recap.
+  await alerts.runJobs().catch(e => console.error('alerts', e));
   return lib.sendReminders();
 });
 

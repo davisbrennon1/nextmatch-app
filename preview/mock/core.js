@@ -554,6 +554,9 @@ function seed() {
   const n = (id, type, title, body, link, read, ago) => put(`users/you/notifications/${id}`, { type, title, body, link, read, at: ts(now - ago) });
   n('nf-like', 'like', 'Marcus Williams liked your post', 'Run it back Saturday.', 'notifications', false, 20 * 60000);
   n('nf-cm', 'comment', 'Devin Carter commented on your post', 'Saturday. You and me.', 'notifications', false, 45 * 60000);
+  n('nf-open', 'open', '🏀 New 3v3 game in Austin', 'Givens Rec Center, Sat 10:00 AM. 4 spots open. Tap to join.', 'notifications', false, 8 * 60000);
+  n('nf-fg', 'friendgame', 'Marcus Williams is playing 2v2 Fri', 'Zilker Park courts, Fri 6:00 PM. 1 spot left. Join them.', 'notifications', false, 2 * 3600000);
+  n('nf-rank', 'rank', 'You’re #4 in Austin now', 'Up 2 from #6. Keep it going.', 'notifications', true, 20 * 3600000);
   n('nf-tour', 'tournament', 'New tournament near you: ATX Hoops Classic', 'Basketball · 3v3 · $20 entry. Tap to see it.', 'notifications', false, 3 * 3600000);
   n('n1', 'confirm', 'Confirm the final score', 'Devin Carter reported Devin Carter 21, Jordan Davis 18. Confirm it or dispute it.', 'game/needsconfirm', false, 20 * H);
   n('n2', 'team', 'Chris Evans wants to join Eastside Buckets', 'Open the team to approve or decline.', 'team/eastside', false, 3 * H);

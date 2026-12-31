@@ -408,5 +408,39 @@ console.log('— Organizer tools');
   await org.setOfficial('cx', true);
   check('the owner marks it Official', (await read('centers/cx')).official === true); }
 
+console.log('— Alerts: open games, switches, daily limit, changes, cancel');
+{ const A = require('../functions/alerts.js');
+  const soon = Timestamp.fromDate(new Date(Date.now() + 5 * 36e5));
+  for (const n of ['pa', 'pb', 'pc', 'pd']) await admin(db => setDoc(doc(db, 'users', n), { name: n.toUpperCase(), city: 'Waco', sports: ['Basketball'], rp: 0 }));
+  await admin(db => updateDoc(doc(db, 'users/pc'), { notif: { games: false } }));
+  await admin(db => updateDoc(doc(db, 'users/pd'), { alertDay: { k: lib.dayKey(), n: 3 } }));
+  const og = { hostUid: 'pa', hostName: 'PA', sport: 'Basketball', format: '3v3', need: 'Casual run', venue: 'Cameron Park', city: 'Waco', when: soon, home: ['pa'], away: [], players: ['pa'], balls: [], status: 'open' };
+  await A.onGameCreated('ag1', og);
+  const nb = (await notifs('pb')).find(n => n.type === 'open');
+  check('a new open game alerts city players', !!nb && /New 3v3 game in Waco/.test(nb.title) && /5 spots open/.test(nb.body), JSON.stringify(nb));
+  check('no alert to the person who posted it', !(await notifs('pa')).some(n => n.type === 'open'));
+  check('"Games near you" switched off: no alert', !(await notifs('pc')).some(n => n.type === 'open'));
+  check('3 nearby alerts a day at most', !(await notifs('pd')).some(n => n.type === 'open'));
+  await A.onGameCreated('ag2', { ...og, city: 'Tyler' });
+  check('players in other cities aren’t alerted', (await notifs('pb')).filter(n => n.type === 'open').length === 1);
+  const later = Timestamp.fromDate(new Date(Date.now() + 8 * 36e5));
+  await A.onGameUpdated('ag1', { ...og, players: ['pa', 'pb'] }, { ...og, players: ['pa', 'pb'], when: later });
+  check('players hear when the time changes', (await notifs('pb')).some(n => n.type === 'changed' && /New time/.test(n.body)));
+  await A.onGameDeleted('ag1', { ...og, players: ['pa', 'pb'] });
+  check('players hear when the game is canceled', (await notifs('pb')).some(n => n.type === 'canceled'));
+  const full = { ...og, format: '1v1', players: ['pa'], home: ['pa'] };
+  await A.onGameUpdated('ag3', full, { ...full, players: ['pa', 'pb'], away: ['pb'] });
+  check('everyone hears when the game is full', (await notifs('pa')).some(n => n.type === 'full'));
+  await A.onPostLikes('px', { uid: 'pa', likedBy: Array(9).fill('x') }, { uid: 'pa', likedBy: Array(10).fill('x'), caption: 'Dunk' });
+  check('a post hitting 10 likes is celebrated', (await notifs('pa')).some(n => n.type === 'likes' && /10 likes/.test(n.title)));
+  check('quiet hours: 11 PM Texas is quiet, noon is not', lib.quietNow(new Date('2027-03-02T05:00:00Z')) && !lib.quietNow(new Date('2027-03-02T18:00:00Z')));
+  // Rankings once a day: moving up.
+  await admin(db => updateDoc(doc(db, 'users/pb'), { rp: 900, cityRank: 3 }));
+  await admin(db => updateDoc(doc(db, 'users/pa'), { rp: 100, cityRank: 1 }));
+  await A.rankJobs(new Date('2027-03-02T18:00:00Z'));
+  check('moving up in your city rankings', (await notifs('pb')).some(n => n.type === 'rank' && /#1 in Waco/.test(n.title)));
+  check('close to the next title', (await notifs('pb')).some(n => n.type === 'tier' && /100 points from Contender/.test(n.title)));
+}
+
 console.log(`\n${pass} passed, ${failN} failed`);
 await env.cleanup(); process.exit(failN ? 1 : 0);

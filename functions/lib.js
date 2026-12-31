@@ -164,14 +164,43 @@ async function pushTo(uids, n) {
   }
 }
 
-// In-app notification (the bell) plus a push message.
-async function notify(uids, n, { push = true } = {}) {
-  const list = [...new Set(uids)].filter(Boolean);
+// Which switch in Settings → Notifications each kind of alert follows (notif.{group} on the user; missing = on).
+const ALERT_GROUP = { open: 'games', need: 'games', friendgame: 'friends', series: 'games', center: 'games', full: 'games', join: 'games',
+  courts: 'courts', here: 'courts', rank: 'ranks', tier: 'ranks', potw: 'ranks', pgnear: 'ranks', recap: 'ranks', play: 'ranks',
+  like: 'feed', likes: 'feed', comment: 'feed', tag: 'feed', share: 'feed', friendreq: 'friends', team: 'teams', tournament: 'teams', bracket: 'teams', signup: 'teams' };
+// About your own game soon: these still ring during quiet hours.
+const URGENT = new Set(['reminder', 'changed', 'canceled', 'ball', 'weather']);
+// "Games near you" alerts (not your own games): at most this many pushes a day each.
+const NEARBY = new Set(['open', 'need', 'friendgame', 'center']), NEARBY_MAX = 3;
+const quietNow = (now = new Date()) => { const h = +new Intl.DateTimeFormat('en-US', { timeZone: TZ, hourCycle: 'h23', hour: 'numeric' }).format(now); return h >= 22 || h < 8 };
+const dayKey = (now = new Date()) => new Intl.DateTimeFormat('en-CA', { timeZone: TZ }).format(now);
+
+// In-app notification (the bell) plus a push message. The bell always gets it; the push follows the player's
+// switches (Settings → Notifications), quiet hours (10 PM to 8 AM Texas time, unless it's about their own game
+// soon) and, for games near you, the daily limit. Nearby alerts past the limit are skipped completely.
+async function notify(uids, n, { push = true, now = new Date() } = {}) {
+  let list = [...new Set(uids)].filter(Boolean);
   if (!list.length) return;
-  const batch = db().batch();
-  list.forEach(uid => batch.set(db().collection(`users/${uid}/notifications`).doc(), { type: n.type, title: n.title, body: n.body, link: n.item || n.link || '', read: false, at: FieldValue.serverTimestamp() }));
-  await batch.commit();
-  if (push) await pushTo(list, n);
+  const group = ALERT_GROUP[n.type], loud = [];
+  const docs = list.length ? await db().getAll(...list.map(u => db().doc(`users/${u}`))) : [];
+  const day = dayKey(now), keep = [];
+  for (const d of docs) {
+    const u = d.data() || {}, prefs = u.notif || {};
+    let ring = push && !(group && prefs[group] === false) && !(quietNow(now) && prefs.quiet !== false && !URGENT.has(n.type));
+    if (NEARBY.has(n.type)) {
+      const c = u.alertDay?.k === day ? u.alertDay.n || 0 : 0;
+      if (c >= NEARBY_MAX || (group && prefs[group] === false)) continue;
+      if (ring) await d.ref.set({ alertDay: { k: day, n: c + 1 } }, { merge: true }).catch(() => { });
+    }
+    keep.push(d.id); if (ring) loud.push(d.id);
+  }
+  list = keep; if (!list.length) return;
+  for (let i = 0; i < list.length; i += 400) {
+    const batch = db().batch();
+    list.slice(i, i + 400).forEach(uid => batch.set(db().collection(`users/${uid}/notifications`).doc(), { type: n.type, title: n.title, body: n.body, link: n.item || n.link || '', read: false, at: FieldValue.serverTimestamp() }));
+    await batch.commit();
+  }
+  if (loud.length) await pushTo(loud, n);
 }
 
 // Both sides agreed on the score: award points exactly once.
@@ -479,4 +508,4 @@ async function deleteAccountData(uid) {
   await d.recursiveDelete(d.doc(`users/${uid}`));
 }
 
-module.exports = { onPgClaim, PG_EVENTS, awardPlayerOfWeek, POTW_BONUS, deleteAccountData, onUserCreated, onPayment, INVITE_GOAL, onFollowCreated, onPostCreated, onPostUpdated, onComment, onCommentDeleted, backfillCommentCounts, onLeagueCreated, syncLeaguePlayers, onTeamUpdated, onLeagueMessage, onTeamInboxMessage, onGameCreated, onLeagueEntry, onLeagueUpdated, onKidAdded, WIN_POINTS, earnedFor, splitResult, seasonKey, weekKey, weeklyStreak, sportStats, backfillSportStats, awardResult, onGameUpdated, onDirectMessage, onTeamMessage, onTeamRequest, onReport, sendReminders, notify };
+module.exports = { onPgClaim, PG_EVENTS, awardPlayerOfWeek, POTW_BONUS, deleteAccountData, onUserCreated, onPayment, INVITE_GOAL, onFollowCreated, onPostCreated, onPostUpdated, onComment, onCommentDeleted, backfillCommentCounts, onLeagueCreated, syncLeaguePlayers, onTeamUpdated, onLeagueMessage, onTeamInboxMessage, onGameCreated, onLeagueEntry, onLeagueUpdated, onKidAdded, WIN_POINTS, earnedFor, splitResult, seasonKey, weekKey, weeklyStreak, sportStats, backfillSportStats, awardResult, onGameUpdated, onDirectMessage, onTeamMessage, onTeamRequest, onReport, sendReminders, notify, quietNow, dayKey, nameOf, when };

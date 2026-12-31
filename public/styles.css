@@ -1772,3 +1772,11 @@ html.is-offline .topbar::after{content:"Offline · scores and messages will send
 .own-rules{display:grid;gap:6px;margin:4px 0 12px}
 .own-rules .label{margin-top:6px}
 .own-rules input{width:100%;max-width:220px}
+/* Settings → Notifications switches, court star */
+.nf-switch{cursor:pointer}
+.switch{appearance:none;-webkit-appearance:none;width:46px;height:28px;border-radius:999px;background:var(--surface-2);border:1px solid var(--line);position:relative;flex:none;transition:background-color .15s}
+.switch::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:var(--muted);transition:transform .15s,background-color .15s}
+.switch:checked{background:var(--brand);border-color:var(--brand)}
+.switch:checked::after{transform:translateX(18px);background:var(--brand-ink)}
+.fav-court{margin:8px 0 2px}
+.fav-court.on{background:var(--brand);color:var(--brand-ink);border-color:var(--brand)}

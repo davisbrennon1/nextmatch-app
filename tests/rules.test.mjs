@@ -172,6 +172,11 @@ await t('place owner can delete any picture of it', assertSucceeds(deleteDoc(doc
 await t('game linked to a place', assertSucceeds(setDoc(doc(A, 'games/gp1'), game('alice', { placeId: 'pl1', venue: 'Pease Park Courts' }))));
 await t('games at a place query', assertSucceeds(getDocs(query(collection(B, 'games'), where('placeId', '==', 'pl1')))));
 await t('game with a game mode', assertSucceeds(setDoc(doc(A, 'games/gm1'), game('alice', { mode: 'b11' }))));
+await t('notification switches save', assertSucceeds(updateDoc(doc(A, 'users/alice'), { notif: { games: false, quiet: true } })));
+await t('notification switches: only known ones', assertFails(updateDoc(doc(A, 'users/alice'), { notif: { spam: true } })));
+await t('star a court', assertSucceeds(updateDoc(doc(A, 'users/alice'), { favPlaces: ['p1', 'p2'] })));
+await t('star at most 20 courts', assertFails(updateDoc(doc(A, 'users/alice'), { favPlaces: Array.from({ length: 21 }, (_, i) => 'p' + i) })));
+await t('players can’t set their own city rank', assertFails(updateDoc(doc(A, 'users/alice'), { cityRank: 1 })));
 await t('game with an unknown game mode', assertFails(setDoc(doc(A, 'games/gm2'), game('alice', { mode: 'anything goes' }))));
 await t('game with your own rules (1s & 2s, to 11, 10 min)', assertSucceeds(setDoc(doc(A, 'games/gm3'), game('alice', { mode: 'bown', custom: { inc: 2, to: 11, min: 10 } }))));
 await t('own rules: time limit only', assertSucceeds(setDoc(doc(A, 'games/gm4'), game('alice', { mode: 'bown', custom: { inc: 3, to: 0, min: 25 } }))));
