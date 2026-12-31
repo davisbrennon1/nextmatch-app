@@ -30,13 +30,15 @@ If the app starts using a new Firebase function, add it to the matching file in 
 the Training feed tab and workout posts are hidden (the code and rules are still there).
 The owner asked to take workouts out for now; flip it to `true` to bring them back.
 
-## Winter theme
+## Looks (themes)
 
-The owner asked for a white and ice-blue winter look "for now". It is one block at the end of
-`public/styles.css` ("Winter theme"), plus the colors in `public/index.html` (theme-color) and
-`public/manifest.webmanifest`. It applies in light and dark mode. Falling snow and the "Winter Season" badge on Today
-are `FEATURES.winter` in `public/config.js`. Delete the block (and restore
-`#0c1217` in those two files) to go back to the orange look.
+The owner chose one main look for everyone: **Black & Gold** (`gold`, the default in `LOOKS` in app.js). Settings → App theme
+offers only three: Black & Gold, Gym Print (light: off-white, black, orange, tall headlines) and Neon Arcade. A saved look that
+is no longer offered falls back to Black & Gold. Start-up is black and gold too: `theme-color` in index.html, the first-visit
+paint in index.html's small script, `manifest.webmanifest`, `mobile/capacitor.config.json`, the iPhone launch screen
+(`LaunchScreen.storyboard`, `Splash.imageset`) and the app icon (`public/icon.svg`, PNGs in `public/` and `AppIcon.appiconset`).
+The old winter colors are still the base block at the end of `public/styles.css`, under every look. Snow and the
+"Winter Season" badge are off (`FEATURES.winter = false`).
 
 ## Map tab
 

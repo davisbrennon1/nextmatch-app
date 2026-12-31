@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
 <title>NextMatch Sports</title>
 <meta name="description" content="Pickup basketball and flag football across Texas. Find a game tonight, run the scoreboard, climb your city.">
-<meta name="theme-color" content="#f2f8fc">
+<meta name="theme-color" content="#0f0e0c">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -17,8 +17,8 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@700;800;900&family=Figtree:ital,wght@0,400;0,500;0,600;0,700;0,800;1,900&family=IBM+Plex+Mono:wght@500;600&family=Pirata+One&display=swap">
 <link rel="stylesheet" href="styles.css">
 <link rel="stylesheet" href="auth.css">
-<script>/* Paint the look you picked right away, before the app loads, so the default winter look never flashes first. app.js saves it (applyLook). */
-try { var lk = JSON.parse(localStorage.getItem('nm-look-cache') || 'null'); if (lk && lk.id && lk.id !== 'winter') { var st = document.createElement('style'); st.id = 'look-css'; st.textContent = lk.css || ''; document.head.appendChild(st); if (lk.font) { var l = document.createElement('link'); l.rel = 'stylesheet'; l.href = lk.font; l.setAttribute('data-look', lk.id); document.head.appendChild(l) } document.documentElement.setAttribute('data-look', lk.id); var m = document.querySelector('meta[name="theme-color"]'); if (m && lk.top) m.setAttribute('content', lk.top) } } catch (e) { }</script>
+<script>/* Paint the look you picked right away, before the app loads, and Black & Gold (the default) on a first visit. app.js saves it (applyLook). */
+try { var lk = JSON.parse(localStorage.getItem('nm-look-cache') || 'null'); if (!lk) { var s0 = document.createElement('style'); s0.textContent = 'body{background:#0a0a0a!important}.onb{background:linear-gradient(135deg,#1a1405,#7a5a0b 45%,#f0c94a)!important}'; document.head.appendChild(s0) } if (lk && lk.id) { var st = document.createElement('style'); st.id = 'look-css'; st.textContent = lk.css || ''; document.head.appendChild(st); if (lk.font) { var l = document.createElement('link'); l.rel = 'stylesheet'; l.href = lk.font; l.setAttribute('data-look', lk.id); document.head.appendChild(l) } document.documentElement.setAttribute('data-look', lk.id); var m = document.querySelector('meta[name="theme-color"]'); if (m && lk.top) m.setAttribute('content', lk.top) } } catch (e) { }</script>
 </head>
 <body>
 <div class="app" id="app" hidden>
