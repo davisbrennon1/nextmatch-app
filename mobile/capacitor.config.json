@@ -4,7 +4,7 @@
   "webDir": "../public",
   "ios": {
     "contentInset": "never",
-    "backgroundColor": "#0a0a0a",
+    "backgroundColor": "#f2f8fc",
     "scheme": "NextMatch"
   },
   "plugins": {
@@ -23,7 +23,7 @@
       ]
     },
     "SplashScreen": {
-      "backgroundColor": "#0a0a0a",
+      "backgroundColor": "#f2f8fc",
       "showSpinner": false,
       "launchAutoHide": false,
       "launchFadeOutDuration": 200

@@ -232,20 +232,63 @@ setInterval(() => document.querySelectorAll('.cd[data-when]').forEach(el => {
 // (the "Winter theme" block in styles.css). Every other look is a small set of colors, fonts and card styles
 // put into one <style> tag at the end of the page. To add a look, add an entry here.
 // sw: three colors for the swatch in the picker. font: Google Fonts families. top/topInk: the top bar.
-// Three looks (owner asked for one main look for everyone): Black & Gold is the default; a saved look that is
-// no longer offered falls back to it.
 const LOOKS = [
-  { id: 'gold', name: 'Black & Gold', group: 'Looks', sw: ['#0a0a0a', '#d4a017', '#f0c94a'], dark: 1,
+  { id: 'winter', name: 'Winter Ice', group: 'Colors', sw: ['#f2f8fc', '#1672b6', '#5ab8ec'], top: '#fbfdff' },
+  { id: 'night', name: 'Night Court', group: 'Colors', sw: ['#0b0f14', '#ff7a1a', '#151b23'], dark: 1,
+    v: '--bg:#0b0f14;--surface:#151b23;--surface-2:#1f2731;--line:#2b3542;--ink:#eef3f7;--muted:#8d9aa8;--brand:#ff7a1a;--brand-ink:#1a0d05;--hoops:#ff7a1a;--flag:#34d399;--gold:#f5b93a',
+    bg: 'radial-gradient(900px 420px at 50% -80px,#ff7a1a33,transparent 70%),radial-gradient(600px 400px at 100% 100%,#1d4ed822,transparent 70%),#0b0f14', top: '#0f141b', ticket: 'linear-gradient(135deg,#c2410c,#ff7a1a 60%,#ffb35c)', tab: '#151b23' },
+  { id: 'hardwood', name: 'Hardwood', group: 'Colors', sw: ['#f3dcba', '#c2410c', '#7c2d12'],
+    v: '--bg:#f5e6cf;--surface:#fffaf3;--surface-2:#f2e1c8;--line:#e5cfae;--ink:#2b1a0c;--muted:#7a5c3e;--brand:#c2410c;--brand-ink:#fff;--hoops:#c2410c;--flag:#15803d;--gold:#a16207',
+    bg: 'repeating-linear-gradient(90deg,#0000 0 118px,#8a5a2b22 118px 120px),repeating-linear-gradient(0deg,#fff0 0 22px,#ffffff33 22px 23px),linear-gradient(180deg,#f3dcba,#e9c99b)', top: '#fff7ec', ticket: 'linear-gradient(135deg,#7c2d12,#c2410c 55%,#f59e0b)', tab: '#fffaf3' },
+  { id: 'turf', name: 'Turf Field', group: 'Colors', sw: ['#e7f3e8', '#15803d', '#4ade80'],
+    v: '--bg:#e7f3e8;--surface:#ffffff;--surface-2:#dcefdf;--line:#c4e2c9;--ink:#0f2a17;--muted:#4b6b54;--brand:#15803d;--brand-ink:#fff;--hoops:#15803d;--flag:#15803d;--gold:#a16207',
+    bg: 'repeating-linear-gradient(180deg,#d6ecd9 0 70px,#e6f4e8 70px 140px)', top: '#f6fbf6', ticket: 'linear-gradient(135deg,#14532d,#16a34a 60%,#4ade80)', tab: '#ffffff' },
+  { id: 'gold', name: 'Black & Gold', group: 'Colors', sw: ['#0a0a0a', '#d4a017', '#f0c94a'], dark: 1,
     v: '--bg:#0a0a0a;--surface:#151412;--surface-2:#201e1a;--line:#353026;--ink:#f6f1e4;--muted:#a89f8c;--brand:#d4a017;--brand-ink:#1a1200;--hoops:#d4a017;--flag:#d4a017;--gold:#f0c94a',
     bg: 'radial-gradient(900px 420px at 50% -100px,#d4a01726,transparent 70%),#0a0a0a', top: '#0f0e0c', ticket: 'linear-gradient(135deg,#1a1405,#7a5a0b 45%,#f0c94a)', tab: '#151412' },
-  { id: 'gymprint', name: 'Gym Print', group: 'Looks', sw: ['#f6f5f1', '#0d0d0d', '#ec6a2c'], font: 'family=Anton&family=Inter:wght@400;500;600;700;800&family=Space+Mono:wght@400;700',
-    v: "--bg:#f6f5f1;--surface:#ffffff;--surface-2:#eceae4;--line:#e0ddd5;--ink:#0d0d0d;--muted:#6b6a66;--brand:#ec6a2c;--brand-ink:#0d0d0d;--hoops:#ec6a2c;--flag:#0d0d0d;--gold:#b8860b;--display:Anton,sans-serif;--body:Inter,sans-serif;--r:22px",
-    bg: '#f6f5f1', top: '#f6f5f1', ticket: 'linear-gradient(180deg,#1a1a1a,#0d0d0d)', tab: '#0d0d0d', tabInk: 1,
-    css: ".topbar{border:0!important}.greet h1,.ticket h2{text-transform:uppercase;letter-spacing:-.5px;line-height:.92;font-size:clamp(34px,10vw,52px)}.card:not(.metal),.post,.game{border:0!important;box-shadow:none!important}.btn{text-transform:uppercase;letter-spacing:2.5px;font-family:'Space Mono',monospace;font-size:13px}.btn-primary{background:#ec6a2c;color:#0d0d0d}.label,.eyebrow,.chip,.seg button{font-family:'Space Mono',monospace;letter-spacing:1.5px;text-transform:uppercase}.ticket{border-radius:28px!important;color:#fff}.ticket .btn[style*=background],.ticket .btn-light{color:#0d0d0d!important}" },
-  { id: 'neon', name: 'Neon Arcade', group: 'Looks', sw: ['#07060f', '#22d3ee', '#a21caf'], dark: 1, font: 'family=Russo+One&family=Chakra+Petch:wght@400;500;600;700',
+  { id: 'streetball', name: 'Streetball Retro', group: 'Colors', sw: ['#f5f1ff', '#7c3aed', '#db2777'],
+    v: '--bg:#f5f1ff;--surface:#ffffff;--surface-2:#ede6ff;--line:#ddd2ff;--ink:#1d1238;--muted:#6a5f8a;--brand:#7c3aed;--brand-ink:#fff;--hoops:#7c3aed;--flag:#0891b2;--gold:#c2410c',
+    bg: 'radial-gradient(500px 360px at 0% 10%,#c4b5fd66,transparent 70%),radial-gradient(500px 400px at 100% 40%,#67e8f966,transparent 70%),radial-gradient(500px 400px at 20% 100%,#f9a8d455,transparent 70%),#f5f1ff', top: '#ffffff', ticket: 'linear-gradient(135deg,#7c3aed,#db2777 55%,#f59e0b)', tab: '#ffffff' },
+  { id: 'sunset', name: 'Sunset Court', group: 'Colors', sw: ['#ffb38a', '#ea580c', '#7e22ce'], font: 'family=Anton&family=DM+Sans:wght@400;500;600;700',
+    v: "--bg:#fff3ea;--surface:#ffffff;--surface-2:#ffe7d6;--line:#ffd3b5;--ink:#3b0d0c;--muted:#8a4b3c;--brand:#ea580c;--brand-ink:#fff;--hoops:#ea580c;--flag:#db2777;--gold:#b45309;--display:Anton,sans-serif;--body:'DM Sans',sans-serif;--r:20px",
+    bg: 'linear-gradient(180deg,#ffb38a 0,#ffd9c2 220px,#fff3ea 520px)', top: '#ffb38a', ticket: 'linear-gradient(160deg,#f97316,#db2777 60%,#7e22ce)', tab: '#ffffff',
+    css: '.card:not(.metal),.post,.game{border:0!important;box-shadow:0 10px 30px #ea580c22!important}' },
+  { id: 'neon', name: 'Neon Arcade', group: 'Styles', sw: ['#07060f', '#22d3ee', '#a21caf'], dark: 1, font: 'family=Russo+One&family=Chakra+Petch:wght@400;500;600;700',
     v: "--bg:#07060f;--surface:#0f0d1f;--surface-2:#191630;--line:#2b2550;--ink:#eef0ff;--muted:#9a96c8;--brand:#22d3ee;--brand-ink:#05121a;--hoops:#22d3ee;--flag:#f0abfc;--gold:#facc15;--display:'Russo One',sans-serif;--body:'Chakra Petch',sans-serif;--r:6px",
     bg: 'radial-gradient(700px 400px at 0 0,#a21caf40,transparent 70%),radial-gradient(700px 500px at 100% 30%,#0891b240,transparent 70%),#07060f', top: '#07060f', ticket: 'linear-gradient(135deg,#1e1b4b,#581c87)', tab: '#0f0d1f',
     css: '.ticket{box-shadow:0 0 0 1px #22d3ee88,0 0 24px #22d3ee55!important}.card:not(.metal),.post,.game{border-color:#22d3ee44!important;box-shadow:0 0 18px #a21caf33!important}.tabbar{border-color:#22d3ee66!important;box-shadow:0 0 22px #22d3ee44!important}.greet h1{text-shadow:0 0 12px #22d3ee88}' },
+  { id: 'poster', name: 'Bold Poster', group: 'Styles', sw: ['#fffbea', '#111111', '#ff5a36'], font: 'family=Archivo+Black&family=Space+Grotesk:wght@400;500;600;700',
+    v: "--bg:#fffbea;--surface:#ffffff;--surface-2:#fff3c4;--line:#111;--ink:#111;--muted:#444;--brand:#111;--brand-ink:#ffe14d;--hoops:#111;--flag:#111;--gold:#111;--display:'Archivo Black',sans-serif;--body:'Space Grotesk',sans-serif;--r:0px",
+    bg: '#fffbea', top: '#ffe14d', ticket: '#ff5a36', tab: '#ffffff',
+    css: '.topbar{border-bottom:3px solid #111!important}.ticket{border:3px solid #111!important;box-shadow:8px 8px 0 #111!important}.card:not(.metal),.post,.game{border:3px solid #111!important;box-shadow:6px 6px 0 #111!important}.card.metal{border:3px solid #111!important;box-shadow:6px 6px 0 #111!important}.tabbar{border:3px solid #111!important;box-shadow:5px 5px 0 #111!important;border-radius:0!important}.tab{border-radius:0!important}.btn,.city{border-radius:0!important}' },
+  { id: 'glass', name: 'Frosted Glass', group: 'Styles', sw: ['#4f46e5', '#db2777', '#ffffff'], dark: 1, font: 'family=Poppins:wght@400;500;600;700;800',
+    v: '--bg:#3b2a8f;--surface:rgba(255,255,255,.12);--surface-2:rgba(255,255,255,.1);--line:rgba(255,255,255,.22);--ink:#fff;--muted:rgba(255,255,255,.75);--brand:#c7d2fe;--brand-ink:#1e1b4b;--hoops:#c7d2fe;--flag:#5eead4;--gold:#fde68a;--display:Poppins,sans-serif;--body:Poppins,sans-serif;--r:24px',
+    bg: 'linear-gradient(160deg,#4f46e5,#7c3aed 45%,#db2777)', top: 'rgba(30,20,90,.55)', ticket: 'rgba(255,255,255,.16)', tab: 'rgba(40,25,110,.7)',
+    css: '.ticket{border:1px solid rgba(255,255,255,.35)}.card:not(.metal),.post,.game{background:rgba(255,255,255,.14)!important;border:1px solid rgba(255,255,255,.3)!important}.sheet,.spage,.chat-page,.rc-sheet{background:#2e2370!important}.greet h1{font-weight:800;letter-spacing:-1px;text-transform:none}' },
+  { id: 'varsity', name: 'Varsity Jersey', group: 'Styles', sw: ['#0b1f3a', '#b91c1c', '#f4f1ea'], font: 'family=Graduate&family=Barlow:wght@400;500;600;700',
+    v: '--bg:#f4f1ea;--surface:#ffffff;--surface-2:#ece6da;--line:#d8cfbf;--ink:#0b1f3a;--muted:#5b6475;--brand:#b91c1c;--brand-ink:#fff;--hoops:#b91c1c;--flag:#0b1f3a;--gold:#b45309;--display:Graduate,serif;--body:Barlow,sans-serif;--r:8px',
+    bg: 'repeating-linear-gradient(135deg,#f4f1ea 0 26px,#efe9dd 26px 52px)', top: '#0b1f3a', topInk: 1, ticket: 'repeating-linear-gradient(90deg,#0b1f3a 0 70%,#b91c1c 70% 74%,#0b1f3a 74% 78%,#b91c1c 78% 82%,#0b1f3a 82%)', tab: '#0b1f3a', tabInk: 1,
+    css: '.card:not(.metal),.post,.game{border:2px solid #0b1f3a!important}.tabbar{border-color:#b91c1c!important}' },
+  { id: 'gymprint', name: 'Gym Print', group: 'Styles', sw: ['#f6f5f1', '#0d0d0d', '#ec6a2c'], font: 'family=Anton&family=Inter:wght@400;500;600;700;800&family=Space+Mono:wght@400;700',
+    v: "--bg:#f6f5f1;--surface:#ffffff;--surface-2:#eceae4;--line:#e0ddd5;--ink:#0d0d0d;--muted:#6b6a66;--brand:#ec6a2c;--brand-ink:#0d0d0d;--hoops:#ec6a2c;--flag:#0d0d0d;--gold:#b8860b;--display:Anton,sans-serif;--body:Inter,sans-serif;--r:22px",
+    bg: '#f6f5f1', top: '#f6f5f1', ticket: 'linear-gradient(180deg,#1a1a1a,#0d0d0d)', tab: '#0d0d0d', tabInk: 1,
+    css: ".topbar{border:0!important}.greet h1,.ticket h2{text-transform:uppercase;letter-spacing:-.5px;line-height:.92;font-size:clamp(34px,10vw,52px)}.card:not(.metal),.post,.game{border:0!important;box-shadow:none!important}.btn{text-transform:uppercase;letter-spacing:2.5px;font-family:'Space Mono',monospace;font-size:13px}.btn-primary{background:#ec6a2c;color:#0d0d0d}.label,.eyebrow,.chip,.seg button{font-family:'Space Mono',monospace;letter-spacing:1.5px;text-transform:uppercase}.ticket{border-radius:28px!important;color:#fff}.ticket .btn[style*=background],.ticket .btn-light{color:#0d0d0d!important}" },
+  { id: 'minimal', name: 'Clean Minimal', group: 'Styles', sw: ['#ffffff', '#0a0a0a', '#f4f4f5'], font: 'family=Manrope:wght@400;500;600;700;800',
+    v: '--bg:#ffffff;--surface:#f6f6f7;--surface-2:#efeff1;--line:#e6e6e9;--ink:#0a0a0a;--muted:#71717a;--brand:#0a0a0a;--brand-ink:#fff;--hoops:#0a0a0a;--flag:#0a0a0a;--gold:#0a0a0a;--display:Manrope,sans-serif;--body:Manrope,sans-serif;--r:20px',
+    bg: '#ffffff', top: '#ffffff', ticket: '#0a0a0a', tab: '#0a0a0a', tabInk: 1,
+    css: '.topbar{border:0!important}.card:not(.metal),.post,.game{border:0!important;box-shadow:none!important}.greet h1,.ticket h2{text-transform:none;letter-spacing:-1.5px;font-weight:800}' },
+  { id: 'consoleblue', name: 'Console Blue', group: 'Gaming', sw: ['#00174d', '#0070d1', '#ffffff'], dark: 1, font: 'family=Exo+2:ital,wght@0,400;0,600;0,800;1,800',
+    v: "--bg:#00174d;--surface:#06265e;--surface-2:#0b3274;--line:#1b4a95;--ink:#ffffff;--muted:#a9c3ee;--brand:#2f9bff;--brand-ink:#00174d;--hoops:#2f9bff;--flag:#4fd1c5;--gold:#ffd166;--display:'Exo 2',sans-serif;--body:'Exo 2',sans-serif;--r:12px",
+    bg: 'radial-gradient(900px 500px at 80% -100px,#0070d155,transparent 70%),radial-gradient(800px 500px at 0 110%,#2f9bff33,transparent 70%),linear-gradient(180deg,#00174d,#002a7a)', top: '#001440', ticket: 'linear-gradient(135deg,#003791,#0070d1 60%,#36a3ff)', tab: '#06265e',
+    css: '.greet h1{font-style:italic;font-weight:800}.tabbar{box-shadow:0 0 24px #2f9bff44!important}' },
+  { id: 'consolegreen', name: 'Console Green', group: 'Gaming', sw: ['#0b0b0b', '#107c10', '#3dd63d'], dark: 1, font: 'family=Titillium+Web:wght@400;600;700;900',
+    v: "--bg:#0b0b0b;--surface:#161616;--surface-2:#202020;--line:#2c2c2c;--ink:#f2f2f2;--muted:#9a9a9a;--brand:#3dd63d;--brand-ink:#041a04;--hoops:#3dd63d;--flag:#3dd63d;--gold:#e5c84a;--display:'Titillium Web',sans-serif;--body:'Titillium Web',sans-serif;--r:4px",
+    bg: 'radial-gradient(800px 420px at 50% -120px,#107c1044,transparent 70%),#0b0b0b', top: '#101010', ticket: 'linear-gradient(135deg,#0a3d0a,#107c10 55%,#3dd63d)', tab: '#161616',
+    css: '.greet h1{font-weight:900;letter-spacing:.5px}.tabbar{border-color:#107c10!important;box-shadow:0 0 22px #3dd63d33!important}.card:not(.metal),.post,.game{border-left:3px solid #107c10!important}' },
+  { id: 'miami', name: 'Miami Nights', group: 'Gaming', sw: ['#1a0b2e', '#ff4fa3', '#ffb347'], dark: 1, font: 'family=Bungee&family=Rubik:wght@400;500;700;800',
+    v: "--bg:#1a0b2e;--surface:rgba(32,14,58,.88);--surface-2:rgba(60,24,96,.7);--line:rgba(255,79,163,.28);--ink:#fff5fb;--muted:#e3b6d4;--brand:#ff4fa3;--brand-ink:#22051a;--hoops:#ff4fa3;--flag:#22d3ee;--gold:#ffb347;--display:Bungee,sans-serif;--body:Rubik,sans-serif;--r:16px",
+    bg: 'linear-gradient(180deg,#1a0b2e 0,#3a0f5c 35%,#8a1d6b 62%,#ff4f8b 82%,#ffb347 100%)', top: '#1a0b2e', ticket: 'linear-gradient(120deg,#ff4fa3,#a855f7 45%,#22d3ee)', tab: 'rgba(26,11,46,.92)',
+    css: '.greet h1{background:linear-gradient(90deg,#ff4fa3,#ffb347);-webkit-background-clip:text;background-clip:text;color:transparent}.greet h1 *{color:transparent}.tabbar{border-color:#ff4fa366!important;box-shadow:0 0 26px #ff4fa355!important}.sheet,.spage,.chat-page,.rc-sheet{background:#1f0d36!important}' },
 ];
 const lookCSS = t => `html:root:not(#nm){${t.v};${t.dark ? 'color-scheme:dark' : 'color-scheme:light'}}
 body{background:${t.bg}!important;background-attachment:fixed!important}
@@ -259,7 +302,7 @@ ${t.css || ''}`;
 function applyLook(id) {
   const t = LOOKS.find(x => x.id === id) || LOOKS[0];
   let st = document.getElementById('look-css'); if (!st) { st = document.createElement('style'); st.id = 'look-css'; document.head.appendChild(st) }
-  st.textContent = lookCSS(t);
+  st.textContent = t.id === 'winter' ? '' : lookCSS(t);
   if (t.font && !document.querySelector(`link[data-look="${t.id}"]`)) { const l = document.createElement('link'); l.rel = 'stylesheet'; l.dataset.look = t.id; l.href = `https://fonts.googleapis.com/css2?${t.font}&display=swap`; document.head.appendChild(l) }
   document.documentElement.dataset.look = t.id;
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', t.top || '#f2f8fc');
@@ -269,7 +312,9 @@ function applyLook(id) {
   try { localStorage.setItem('nm-look', t.id); localStorage.setItem('nm-look-cache', JSON.stringify({ id: t.id, css: st.textContent, font: t.font ? `https://fonts.googleapis.com/css2?${t.font}&display=swap` : '', top: t.top || '#f2f8fc' })) } catch { }
 }
 // A saved look that's no longer offered (Retro Handheld was removed) falls back to the default.
-const currentLook = () => { try { const id = localStorage.getItem('nm-look'); return LOOKS.some(x => x.id === id) ? id : 'gold' } catch { return 'gold' } };
+// Black & Gold was everyone's look for a while; bring those phones back to winter once (a later pick of Black & Gold sticks).
+try { if (localStorage.getItem('nm-look-v') !== '2') { if (localStorage.getItem('nm-look') === 'gold') { localStorage.removeItem('nm-look'); localStorage.removeItem('nm-look-cache') } localStorage.setItem('nm-look-v', '2') } } catch { }
+const currentLook = () => { try { const id = localStorage.getItem('nm-look'); return LOOKS.some(x => x.id === id) ? id : 'winter' } catch { return 'winter' } };
 applyLook(currentLook());
 // Picker: every look as a little preview card, grouped. Tapping one switches the app right away.
 const lookMini = t => { const tk = t.ticket || 'linear-gradient(135deg,#0d5a92,#2b8fd2 60%,#5ab8ec)', bgc = t.bg || 'radial-gradient(400px 200px at 50% -60px,#d6ecfa,transparent 70%),#f2f8fc'; return `<span class="lk-mini" style="background:${bgc}"><i class="lk-top" style="background:${t.top}"></i><i class="lk-tk" style="background:${tk}"></i><i class="lk-card" style="background:${(t.v || '').match(/--surface:([^;]+)/)?.[1] || '#fff'}"></i><i class="lk-tab" style="background:${t.tab || '#fff'}"><b style="background:${t.sw[1]}"></b></i></span>` };
@@ -321,7 +366,7 @@ async function toggleFavPlace(pid) {
 function openThemes() {
   const cur = currentLook(), mini = t => { const tk = t.ticket || 'linear-gradient(135deg,#0d5a92,#2b8fd2 60%,#5ab8ec)', bgc = t.bg || 'radial-gradient(400px 200px at 50% -60px,#d6ecfa,transparent 70%),#f2f8fc'; return `<span class="lk-mini" style="background:${bgc}"><i class="lk-top" style="background:${t.top}"></i><i class="lk-tk" style="background:${tk}"></i><i class="lk-card" style="background:${(t.v || '').match(/--surface:([^;]+)/)?.[1] || '#fff'}"></i><i class="lk-tab" style="background:${t.tab || '#fff'}"><b style="background:${t.sw[1]}"></b></i></span>` };
   const group = g => `<div class="pg-h" style="margin-top:16px">${g}</div><div class="lk-grid">${LOOKS.filter(t => t.group === g).map(t => `<button class="lk ${t.id === cur ? 'on' : ''}" aria-pressed="${t.id === cur}" data-look="${t.id}">${mini(t)}<span class="lk-name">${t.id === cur ? '✓ ' : ''}${esc(t.name)}</span></button>`).join('')}</div>`;
-  sheet(`<div class="pg-top"><button type="button" class="sp-back" aria-label="Back" onclick="openSettings()">‹</button><div><div class="label">Settings</div><h2>App theme</h2></div></div><p class="pg-sub">Pick how NextMatch looks on this phone. It changes right away, and you can switch any time.</p>${group('Looks')}<div style="height:30px"></div>`, 'postgame');
+  sheet(`<div class="pg-top"><button type="button" class="sp-back" aria-label="Back" onclick="openSettings()">‹</button><div><div class="label">Settings</div><h2>App theme</h2></div></div><p class="pg-sub">Pick how NextMatch looks on this phone. It changes right away, and you can switch any time.</p>${['Colors', 'Styles', 'Gaming'].map(group).join('')}<div style="height:30px"></div>`, 'postgame');
   $('#sheetbody').onclick = e => { const b = e.target.closest('button[data-look]'); if (!b) return; applyLook(b.dataset.look); render();
     // Mark the new pick in place (no redraw of the page, so it doesn't jump or slide).
     $('#sheetbody').querySelectorAll('button[data-look]').forEach(x => { const on = x === b, nm = x.querySelector('.lk-name'); x.classList.toggle('on', on); x.setAttribute('aria-pressed', on); if (nm) nm.textContent = (on ? '✓ ' : '') + LOOKS.find(t => t.id === x.dataset.look).name });

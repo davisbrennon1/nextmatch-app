@@ -30,7 +30,7 @@ export const FEATURES = {
   // Weekly fitness challenges, workout posts and fitness points. Off for now.
   workouts: false,
   // Falling snow and the "Winter Season" badge. Turn off after winter (the colors are in styles.css).
-  winter: false
+  winter: true
 };
 
 // Cities people can pick. Empty means every U.S. city and town (from us-cities.js).

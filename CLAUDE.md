@@ -32,13 +32,12 @@ The owner asked to take workouts out for now; flip it to `true` to bring them ba
 
 ## Looks (themes)
 
-The owner chose one main look for everyone: **Black & Gold** (`gold`, the default in `LOOKS` in app.js). Settings → App theme
-offers only three: Black & Gold, Gym Print (light: off-white, black, orange, tall headlines) and Neon Arcade. A saved look that
-is no longer offered falls back to Black & Gold. Start-up is black and gold too: `theme-color` in index.html, the first-visit
-paint in index.html's small script, `manifest.webmanifest`, `mobile/capacitor.config.json`, the iPhone launch screen
-(`LaunchScreen.storyboard`, `Splash.imageset`) and the app icon (`public/icon.svg`, PNGs in `public/` and `AppIcon.appiconset`).
-The old winter colors are still the base block at the end of `public/styles.css`, under every look. Snow and the
-"Winter Season" badge are off (`FEATURES.winter = false`).
+The owner chose the **winter look** (white and ice blue, `winter`, the default in `LOOKS` in app.js) with every theme offered in
+Settings → App theme (16: Colors, Styles, Gaming; Black & Gold, Gym Print and Neon Arcade among them). The winter colors are the
+base block at the end of `public/styles.css`; every other look is put on top by `applyLook`. Start-up is winter too: `theme-color`
+in index.html, `manifest.webmanifest`, `mobile/capacitor.config.json`, the iPhone launch screen (`LaunchScreen.storyboard`,
+`Splash.imageset`) and the winter app icon (`public/icon.svg`, PNGs in `public/` and `AppIcon.appiconset`). Falling snow and the
+"Winter Season" badge on Today are on (`FEATURES.winter` in `public/config.js`). (Black & Gold as the only look was tried and undone.)
 
 ## Map tab
 
