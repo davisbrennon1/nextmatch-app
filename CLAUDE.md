@@ -196,8 +196,9 @@ in `inviteCodes/{code}`; a sign-up with a code counts for the inviter only once 
   quiet}` on the user, `openNotifSettings`; `ALERT_GROUP` in lib.js), quiet hours 11:30 PM–6:30 AM Texas except `URGENT` types,
   and at most 3 "near you" alerts a day (`alertDay`). The bell always gets it; only the push is held back.
 - Voice scoring on the live scoreboard (🎙 Voice, points modes): "2 for Brennon", "three for home", "and one Marcus", "undo".
-  `parseCall` matches numbers and roster names (close spellings count), asks "Who scored?" when only a team is named, and `say()` reads
-  the score back. iPhone app: our own `NMVoice` plugin in `App/WidgetPlugin.swift` (mic stays open, one "heard" event per phrase after a 0.9 s pause, speaks with
+  `parseCall` matches numbers and roster names (close spellings count), asks "Who scored?" when only a team is named (a new call with points
+  replaces that question), "start/stop the clock" works, and `say()` reads
+  the score back. iPhone app: our own `NMVoice` plugin in `App/WidgetPlugin.swift` (mic stays open all game: on-device recognition, restarts itself every 2 s if iPhone stops it, screen kept on; one "heard" event per phrase after a 0.9 s pause, speaks with
   AVSpeechSynthesizer and stops listening while talking; `NSSpeechRecognitionUsageDescription`); browsers: Web Speech.
 - Rematch button on finished games; share button on every game (link `/#game/{id}`).
 

@@ -5217,7 +5217,13 @@ function voiceHeard(text) {
   if (!G || !text) return; VOICE.heard = text;
   if (G.stage !== 1) { drawSB(); return }
   // Answering "Who scored?" with just a name.
-  if (G.pick) { const c = parseCall(`${G.pick.n} for ${text}`); if (c.uid && c.k === G.pick.k) { const n = G.pick.n; pickScorer(c.uid); say(`${n} for ${nameOf(c.uid).split(' ')[0]}. ${G.hs} to ${G.as}.`) } else if (/ (cancel|never ?mind) /.test(' ' + text.toLowerCase() + ' ')) cancelPick(); else say('Who scored?'); return }
+  const low = ' ' + String(text).toLowerCase().replace(/[^a-z0-9 ]+/g, ' ') + ' ';
+  // Clock by voice: "start the clock", "stop the clock", "timeout".
+  if (G.mode.clock && / (start|restart|resume|run) (the )?clock | clock (on|start) /.test(low)) { if (!G.run) clockToggle(); say('Clock started.'); return }
+  if (G.mode.clock && / (stop|pause|hold) (the )?clock | time ?out /.test(low)) { if (G.run) clockToggle(); say('Clock stopped.'); return }
+  // A new call with points in it ("2 for away") replaces an open "Who scored?" question.
+  if (G.pick) { const full = parseCall(text); if (full.undo || full.n) { G.pick = null } }
+  if (G.pick) { const c = parseCall(`${G.pick.n} for ${text}`); if (c.uid && c.k === G.pick.k) { const n = G.pick.n; pickScorer(c.uid); say(`${n} for ${nameOf(c.uid).split(' ')[0]}. ${G.hs} to ${G.as}.`) } else if (/ (cancel|never ?mind) /.test(' ' + text.toLowerCase() + ' ')) cancelPick(); else say(`Say the name of who scored for ${G.pick.k === 'h' ? G.home : G.away}, or say cancel.`); return }
   let c = parseCall(text);
   if (c.ask === 'How many points?' && c.k && VOICE.pend) c = parseCall(`${VOICE.pend} ${text}`);
   VOICE.pend = c.ask === 'Who scored?' ? c.n : 0;
@@ -5238,7 +5244,8 @@ async function voiceOn() {
   if (!voiceOk()) return toast('Voice scoring works in the NextMatch iPhone app, Safari and Chrome.');
   if (NATIVE) {
     // The app's own listener (NMVoice in WidgetPlugin.swift): it keeps the microphone open and sends each phrase.
-    if (!VOICE.wired) { VOICE.wired = true; window.Capacitor.addListener('NMVoice', 'heard', d => { if (VOICE.on && d?.text) voiceHeard(d.text) }) }
+    if (!VOICE.wired) { VOICE.wired = true; window.Capacitor.addListener('NMVoice', 'heard', d => { if (VOICE.on && d?.text) voiceHeard(d.text) });
+      window.Capacitor.addListener('NMVoice', 'state', d => { if (VOICE.on && d?.status === 'error') { VOICE.heard = 'Microphone trouble: ' + (d.message || '') + '. Trying again…'; G && drawSB() } }) }
     try { await cap('NMVoice', 'start') } catch (e) {
       const m = String(e?.message || e);
       if (/speech-denied|mic-denied/.test(m)) return toast('Turn on Microphone and Speech Recognition for NextMatch in iPhone Settings → Apps → NextMatch.');
