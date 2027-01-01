@@ -5207,8 +5207,10 @@ function parseCall(text, g = G) {
   return { k: hit.k, n, uid: hit.uid || null };
 }
 function say(t) {
+  if (NATIVE) { if (t) cap('NMVoice', 'say', { text: t }).catch(() => { }); return }
   try { if (!window.speechSynthesis || !t) return; speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); u.rate = 1.05; u.lang = 'en-US';
-    VOICE.busy = true; const done = () => { VOICE.busy = false; if (VOICE.on && NATIVE) voiceListen() }; u.onend = done; u.onerror = done; if (NATIVE) cap('SpeechRecognition', 'stop').catch(() => { }); speechSynthesis.speak(u); setTimeout(() => VOICE.busy && done(), 6000) } catch (e) { VOICE.busy = false }
+    // The browser would hear the phone talking, so it stops listening until it's done.
+    VOICE.busy = true; const done = () => { if (!VOICE.busy) return; VOICE.busy = false; voiceListen() }; u.onend = done; u.onerror = done; try { VOICE.rec?.abort() } catch (e) { } speechSynthesis.speak(u); setTimeout(() => VOICE.busy && done(), 6000) } catch (e) { VOICE.busy = false }
 }
 // What to do with a phrase once it's heard.
 function voiceHeard(text) {
@@ -5228,29 +5230,32 @@ function voiceHeard(text) {
   if (navigator.vibrate) navigator.vibrate(30);
   say(G.stage === 2 ? `${c.n} for ${who}. ${G.hs > G.as ? G.home : G.away} wins, ${Math.max(G.hs, G.as)} to ${Math.min(G.hs, G.as)}.` : `${c.n} for ${who}. ${G.hs} to ${G.as}.`);
 }
-async function voiceListen() {
-  if (!VOICE.on || VOICE.busy) return;
-  if (NATIVE) { try { await cap('SpeechRecognition', 'stop').catch(() => { }); await cap('SpeechRecognition', 'start', { language: 'en-US', partialResults: true, popup: false, maxResults: 1 }) } catch (e) { console.warn('voice', e); setTimeout(() => VOICE.on && !VOICE.busy && voiceListen(), 1500) } return }
+function voiceListen() {
+  if (!VOICE.on || VOICE.busy || NATIVE) return;
   try { VOICE.rec?.start() } catch (e) { }
 }
 async function voiceOn() {
   if (!voiceOk()) return toast('Voice scoring works in the NextMatch iPhone app, Safari and Chrome.');
   if (NATIVE) {
-    try { const p = await cap('SpeechRecognition', 'requestPermissions'); if (p && p.speechRecognition && p.speechRecognition !== 'granted') return toast('Turn on Speech Recognition and Microphone for NextMatch in iPhone Settings.') } catch (e) { return toast('Voice scoring needs the newest NextMatch app.') }
-    if (!VOICE.wired) { VOICE.wired = true;
-      window.Capacitor.addListener('SpeechRecognition', 'partialResults', d => { const m = (d?.matches || [])[0]; if (!m || !VOICE.on || VOICE.busy) return; VOICE.live = m; clearTimeout(VOICE.t); VOICE.t = setTimeout(() => { const x = VOICE.live; VOICE.live = ''; voiceHeard(x); if (!VOICE.busy) voiceListen() }, 900) });
-      window.Capacitor.addListener('SpeechRecognition', 'listeningState', d => { if (d?.status === 'stopped' && VOICE.on && !VOICE.busy && !VOICE.live) setTimeout(voiceListen, 300) }) }
+    // The app's own listener (NMVoice in WidgetPlugin.swift): it keeps the microphone open and sends each phrase.
+    if (!VOICE.wired) { VOICE.wired = true; window.Capacitor.addListener('NMVoice', 'heard', d => { if (VOICE.on && d?.text) voiceHeard(d.text) }) }
+    try { await cap('NMVoice', 'start') } catch (e) {
+      const m = String(e?.message || e);
+      if (/speech-denied|mic-denied/.test(m)) return toast('Turn on Microphone and Speech Recognition for NextMatch in iPhone Settings → Apps → NextMatch.');
+      if (/not implemented|UNIMPLEMENTED|not available/i.test(m)) return toast('Voice scoring needs the newest NextMatch app. Update it in TestFlight or the App Store.');
+      return toast('The microphone is busy. Close other apps using it and try again.');
+    }
   } else {
     const rec = new (WEB_SR())(); rec.lang = 'en-US'; rec.continuous = true; rec.interimResults = false;
     rec.onresult = e => { if (VOICE.busy) return; const r = e.results[e.results.length - 1]; if (r.isFinal) voiceHeard(r[0].transcript) };
     rec.onerror = e => { if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { VOICE.on = false; toast('Allow the microphone to use voice scoring.'); G && drawSB() } };
-    rec.onend = () => { if (VOICE.on) setTimeout(() => { try { rec.start() } catch (e) { } }, 250) };
+    rec.onend = () => { if (VOICE.on && !VOICE.busy) setTimeout(() => { try { rec.start() } catch (e) { } }, 250) };
     VOICE.rec = rec;
   }
   VOICE.on = true; VOICE.heard = ''; voiceListen(); drawSB();
   say('Voice scoring on. Say two for, and a name.');
 }
-function voiceOff() { if (!VOICE.on) return; VOICE.on = false; VOICE.heard = ''; clearTimeout(VOICE.t); try { VOICE.rec?.stop() } catch (e) { } VOICE.rec = null; if (NATIVE) cap('SpeechRecognition', 'stop').catch(() => { }); try { speechSynthesis.cancel() } catch (e) { } }
+function voiceOff() { if (!VOICE.on) return; VOICE.on = false; VOICE.heard = ''; clearTimeout(VOICE.t); try { VOICE.rec?.stop() } catch (e) { } VOICE.rec = null; if (NATIVE) cap('NMVoice', 'stop').catch(() => { }); else try { speechSynthesis.cancel() } catch (e) { } }
 function voiceToggle() { VOICE.on ? (voiceOff(), drawSB()) : voiceOn() }
 document.addEventListener('visibilitychange', () => { if (document.hidden) voiceOff() });
 

@@ -197,7 +197,8 @@ in `inviteCodes/{code}`; a sign-up with a code counts for the inviter only once 
   and at most 3 "near you" alerts a day (`alertDay`). The bell always gets it; only the push is held back.
 - Voice scoring on the live scoreboard (🎙 Voice, points modes): "2 for Brennon", "three for home", "and one Marcus", "undo".
   `parseCall` matches numbers and roster names (close spellings count), asks "Who scored?" when only a team is named, and `say()` reads
-  the score back. iPhone app: `@capacitor-community/speech-recognition` (`NSSpeechRecognitionUsageDescription`); browsers: Web Speech.
+  the score back. iPhone app: our own `NMVoice` plugin in `App/WidgetPlugin.swift` (mic stays open, one "heard" event per phrase after a 0.9 s pause, speaks with
+  AVSpeechSynthesizer and stops listening while talking; `NSSpeechRecognitionUsageDescription`); browsers: Web Speech.
 - Rematch button on finished games; share button on every game (link `/#game/{id}`).
 
 ## Organizer tools
