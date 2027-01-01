@@ -283,13 +283,13 @@ const NOTIF_GROUPS = [
   ['feed', 'Feed', 'Likes, comments, tags and shares on your posts'],
 ];
 const notifOn = k => (S.me?.notif || {})[k] !== false;
-const notifSummary = () => { const off = NOTIF_GROUPS.filter(([k]) => !notifOn(k)).length; return (off ? `${NOTIF_GROUPS.length - off} of ${NOTIF_GROUPS.length} on` : 'All on') + (notifOn('quiet') ? ' · quiet 10 PM to 8 AM' : '') };
+const notifSummary = () => { const off = NOTIF_GROUPS.filter(([k]) => !notifOn(k)).length; return (off ? `${NOTIF_GROUPS.length - off} of ${NOTIF_GROUPS.length} on` : 'All on') + (notifOn('quiet') ? ' · quiet 11:30 PM to 6:30 AM' : '') };
 function openNotifSettings() {
   const row = ([k, t, d]) => `<label class="setrow nf-switch"><div><strong>${t}</strong><small>${d}</small></div><input type="checkbox" class="switch" data-nk="${k}" ${notifOn(k) ? 'checked' : ''}></label>`;
   sheet(`<div class="pg-top"><button type="button" class="sp-back" aria-label="Back" onclick="openSettings()">‹</button><div><div class="label">Settings</div><h2>Notifications</h2></div></div>
   <p class="pg-sub">Pick what NextMatch tells you about. Your own games (reminders, changes, scores to confirm) and messages always come through.</p>
   ${NOTIF_GROUPS.map(row).join('')}
-  <div class="pg-h" style="margin-top:16px">Quiet hours</div>${row(['quiet', 'No alerts 10 PM to 8 AM', 'They wait in your notifications instead. Alerts about your own game soon still come through.'])}
+  <div class="pg-h" style="margin-top:16px">Quiet hours</div>${row(['quiet', 'No alerts 11:30 PM to 6:30 AM', 'They wait in your notifications instead. Alerts about your own game soon still come through.'])}
   <p class="muted" style="margin-top:12px">Games near you: at most 3 alerts a day, so a busy city doesn’t flood your phone.</p>
   <div class="actions"><button class="btn btn-ghost" onclick="enablePush()">Turn on phone alerts</button></div>`, 'notifset');
   $('#sheetbody').onchange = async e => { const c = e.target.closest('[data-nk]'); if (!c) return;

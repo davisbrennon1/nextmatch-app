@@ -172,11 +172,12 @@ const ALERT_GROUP = { open: 'games', need: 'games', friendgame: 'friends', serie
 const URGENT = new Set(['reminder', 'changed', 'canceled', 'ball', 'weather']);
 // "Games near you" alerts (not your own games): at most this many pushes a day each.
 const NEARBY = new Set(['open', 'need', 'friendgame', 'center']), NEARBY_MAX = 3;
-const quietNow = (now = new Date()) => { const h = +new Intl.DateTimeFormat('en-US', { timeZone: TZ, hourCycle: 'h23', hour: 'numeric' }).format(now); return h >= 22 || h < 8 };
+// Quiet hours: 11:30 PM to 6:30 AM Texas time.
+const quietNow = (now = new Date()) => { const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: TZ, hourCycle: 'h23', hour: 'numeric', minute: 'numeric' }).formatToParts(now).map(x => [x.type, x.value])); const m = +p.hour * 60 + +p.minute; return m >= 23 * 60 + 30 || m < 6 * 60 + 30 };
 const dayKey = (now = new Date()) => new Intl.DateTimeFormat('en-CA', { timeZone: TZ }).format(now);
 
 // In-app notification (the bell) plus a push message. The bell always gets it; the push follows the player's
-// switches (Settings → Notifications), quiet hours (10 PM to 8 AM Texas time, unless it's about their own game
+// switches (Settings → Notifications), quiet hours (11:30 PM to 6:30 AM Texas time, unless it's about their own game
 // soon) and, for games near you, the daily limit. Nearby alerts past the limit are skipped completely.
 async function notify(uids, n, { push = true, now = new Date() } = {}) {
   let list = [...new Set(uids)].filter(Boolean);

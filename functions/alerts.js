@@ -1,6 +1,6 @@
 // More notifications: games near you, friends playing, changes to your games, courts, rankings, weekly recap.
 // Every one goes through lib.notify, which follows the player's switches (Settings → Notifications), quiet
-// hours (10 PM to 8 AM Texas time) and the limit of 3 "games near you" alerts a day.
+// hours (11:30 PM to 6:30 AM Texas time) and the limit of 3 "games near you" alerts a day.
 const { getFirestore, FieldValue, Timestamp } = require('firebase-admin/firestore');
 const lib = require('./lib');
 

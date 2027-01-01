@@ -433,7 +433,8 @@ console.log('— Alerts: open games, switches, daily limit, changes, cancel');
   check('everyone hears when the game is full', (await notifs('pa')).some(n => n.type === 'full'));
   await A.onPostLikes('px', { uid: 'pa', likedBy: Array(9).fill('x') }, { uid: 'pa', likedBy: Array(10).fill('x'), caption: 'Dunk' });
   check('a post hitting 10 likes is celebrated', (await notifs('pa')).some(n => n.type === 'likes' && /10 likes/.test(n.title)));
-  check('quiet hours: 11 PM Texas is quiet, noon is not', lib.quietNow(new Date('2027-03-02T05:00:00Z')) && !lib.quietNow(new Date('2027-03-02T18:00:00Z')));
+  check('quiet hours: 11:45 PM and 6 AM Texas are quiet', lib.quietNow(new Date('2027-03-02T05:45:00Z')) && lib.quietNow(new Date('2027-03-02T12:00:00Z')));
+  check('quiet hours: 11 PM, 7 AM and noon Texas are not', !lib.quietNow(new Date('2027-03-02T05:00:00Z')) && !lib.quietNow(new Date('2027-03-02T13:00:00Z')) && !lib.quietNow(new Date('2027-03-02T18:00:00Z')));
   // Open runs / open gyms and leagues.
   const rn = { hostUid: 'pa', hostName: 'PA', kind: 'gym', sport: 'Basketball', title: '', venue: 'Dewey Rec Center', city: 'Waco', when: soon, endsAt: Timestamp.fromMillis(soon.toMillis() + 3 * 36e5), fee: 5, pay: { how: 'cashapp', to: '$PA' }, going: ['pb'] };
   await A.onRunCreated('rn1', rn);

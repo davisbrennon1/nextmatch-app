@@ -194,7 +194,7 @@ in `inviteCodes/{code}`; a sign-up with a code counts for the inviter only once 
   (`favPlaces`, ★ on court pages, `checkIn`), like milestones, bracket/schedule out, daily city rank moves (`cityRank`),
   close to a title (`tierNear`) or golden ticket (`pgNear`), Friday Player of the week race, Saturday nudge, Monday recap
   (flags in `config/alerts`). `lib.notify` follows Settings → Notifications (`notif.{games,friends,courts,ranks,teams,feed,
-  quiet}` on the user, `openNotifSettings`; `ALERT_GROUP` in lib.js), quiet hours 10 PM–8 AM Texas except `URGENT` types,
+  quiet}` on the user, `openNotifSettings`; `ALERT_GROUP` in lib.js), quiet hours 11:30 PM–6:30 AM Texas except `URGENT` types,
   and at most 3 "near you" alerts a day (`alertDay`). The bell always gets it; only the push is held back.
 - Rematch button on finished games; share button on every game (link `/#game/{id}`).
 
@@ -271,7 +271,7 @@ App Store screenshots (1320×2868) are in `marketing/app-store/`.
 
 - `node --check public/app.js`
 - Each App Store update needs a higher `MARKETING_VERSION` in `mobile/ios/App/App.xcodeproj/project.pbxproj` (now 1.1); Fill in App Store page makes that version in App Store Connect if none is open.
-- `npm test` runs 419 security-rule checks and 140 server-code checks (needs Java and
+- `npm test` runs 419 security-rule checks and 141 server-code checks (needs Java and
   `npm install` in the root and in `functions/`). GitHub Actions runs the same on every push.
 - Pushing to `main` publishes the live site once the owner has finished the README's
   "Automatic publishing" setup. Server code is published by hand: `firebase deploy --only functions`.
