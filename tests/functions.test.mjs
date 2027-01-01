@@ -458,6 +458,7 @@ console.log('— Alerts: open games, switches, daily limit, changes, cancel');
   const W = require('../functions/wallet.js');
   check('Apple Wallet waits until it is set up', (await W.linkFor('pa', 'card')) === null);
   check('Wallet titles match the app', W.tierOf(0) === 'Rookie' && W.tierOf(2500) === 'Starter' && W.tierOf(12000) === 'Legend');
+  check('Wallet card has a metal picture for every title', ['rookie', 'contender', 'starter', 'allcity', 'legend', 'best', 'world'].every(m => ['', '@2x', '@3x'].every(x => fs.existsSync(new URL(`../functions/wallet/card-${m}${x}.png`, import.meta.url)))));
   const WG = require('../functions/widget.js');
   const wt = await WG.tokenFor('pb');
   check('widget key is made once and kept', wt.length === 48 && (await WG.tokenFor('pb')) === wt);

@@ -196,6 +196,9 @@ in `inviteCodes/{code}`; a sign-up with a code counts for the inviter only once 
   (flags in `config/alerts`). `lib.notify` follows Settings → Notifications (`notif.{games,friends,courts,ranks,teams,feed,
   quiet}` on the user, `openNotifSettings`; `ALERT_GROUP` in lib.js), quiet hours 11:30 PM–6:30 AM Texas except `URGENT` types,
   and at most 3 "near you" alerts a day (`alertDay`). The bell always gets it; only the push is held back.
+- Voice scoring on the live scoreboard (🎙 Voice, points modes): "2 for Brennon", "three for home", "and one Marcus", "undo".
+  `parseCall` matches numbers and roster names (close spellings count), asks "Who scored?" when only a team is named, and `say()` reads
+  the score back. iPhone app: `@capacitor-community/speech-recognition` (`NSSpeechRecognitionUsageDescription`); browsers: Web Speech.
 - Rematch button on finished games; share button on every game (link `/#game/{id}`).
 
 ## Organizer tools
@@ -233,7 +236,8 @@ in `inviteCodes/{code}`; a sign-up with a code counts for the inviter only once 
 
 ## Apple Wallet
 
-`functions/wallet.js`: the player card (generic pass: title, points, record, city rank, next game with its court for the
+`functions/wallet.js`: the player card (store card pass wearing the app card's metal: strip picture `functions/wallet/card-{metal}.png`
+for each title plus Best in the City/World with diamonds, drawn from the `.m-*` colors; pass colors in `METAL`, title from `metalOf`; title, points, record, city rank, next game with its court for the
 lock screen, QR to the profile) and golden tickets (event ticket per claimed Proving Ground spot). `walletLink` (callable)
 gives a 10-minute signed link to `wallet/get`; `wallet` (HTTP) is also Apple's pass web service (`/v1/devices/...`,
 `/v1/passes/...`, registrations in `walletReg`, change times in `walletPass`). `wallet.touch(uids)` pushes an update
@@ -271,7 +275,7 @@ App Store screenshots (1320×2868) are in `marketing/app-store/`.
 
 - `node --check public/app.js`
 - Each App Store update needs a higher `MARKETING_VERSION` in `mobile/ios/App/App.xcodeproj/project.pbxproj` (now 1.1); Fill in App Store page makes that version in App Store Connect if none is open.
-- `npm test` runs 419 security-rule checks and 141 server-code checks (needs Java and
+- `npm test` runs 419 security-rule checks and 142 server-code checks (needs Java and
   `npm install` in the root and in `functions/`). GitHub Actions runs the same on every push.
 - Pushing to `main` publishes the live site once the owner has finished the README's
   "Automatic publishing" setup. Server code is published by hand: `firebase deploy --only functions`.

@@ -46,7 +46,9 @@
 	<key>NSCameraUsageDescription</key>
 	<string>Take pictures for your profile, your posts and the courts and fields you add.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Record sound with the videos you post.</string>
+	<string>Record sound with the videos you post, and hear you call the score (like “2 for Jordan”) on the live scoreboard.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Voice scoring: NextMatch listens for calls like “2 for Jordan” while the live scoreboard’s Voice button is on, and updates the score.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>Save pictures and videos you make in NextMatch to your photos.</string>
 	<key>NSPhotoLibraryUsageDescription</key>

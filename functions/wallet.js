@@ -18,6 +18,17 @@ const SITE = () => process.env.SITE_URL || `https://${process.env.GCLOUD_PROJECT
 const BASE = () => `https://us-central1-${process.env.GCLOUD_PROJECT}.cloudfunctions.net/wallet`;
 const TIERS = [['Rookie', 0], ['Contender', 1000], ['Starter', 2500], ['All-City', 5000], ['Legend', 10000]];
 const tierOf = rp => [...TIERS].reverse().find(([, m]) => (rp || 0) >= m)[0];
+// The card wears the same metal as the player card in the app (colors from .m-* in styles.css): the strip picture is
+// the brushed, scratched metal (card-{metal}.png, diamonds for Best in the World), and the rest of the pass matches it.
+const METAL = { rookie: ['rgb(20,24,28)', 'rgb(255,255,255)', 'rgb(200,204,208)'], contender: ['rgb(43,143,210)', 'rgb(8,34,58)', 'rgb(20,60,95)'],
+  starter: ['rgb(11,94,63)', 'rgb(255,255,255)', 'rgb(190,235,215)'], allcity: ['rgb(138,75,23)', 'rgb(255,255,255)', 'rgb(250,220,190)'],
+  legend: ['rgb(230,235,240)', 'rgb(22,33,43)', 'rgb(70,82,94)'], best: ['rgb(247,215,106)', 'rgb(42,28,0)', 'rgb(90,62,6)'], world: ['rgb(247,215,106)', 'rgb(42,28,0)', 'rgb(90,62,6)'] };
+async function metalOf(uid, u) {
+  const top = await db().collection('users').orderBy('rp', 'desc').limit(1).get().catch(() => null);
+  if ((u.rp || 0) > 0 && top?.docs[0]?.id === uid) return ['world', 'Best in the World'];
+  if ((u.rp || 0) > 0 && u.cityRank === 1) return ['best', 'Best in the City'];
+  const t = tierOf(u.rp); return [t.toLowerCase().replace(/[^a-z]/g, ''), t];
+}
 const IMG = Object.fromEntries(fs.readdirSync(path.join(__dirname, 'wallet')).filter(f => f.endsWith('.png')).map(f => [f, fs.readFileSync(path.join(__dirname, 'wallet', f))]));
 
 let CREDS = null, WWDR = null;
@@ -60,9 +71,11 @@ function signManifest(manifest, c, inter) {
   p7.sign({ detached: true });
   return Buffer.from(forge.asn1.toDer(p7.toAsn1()).getBytes(), 'binary');
 }
+// images: file names, or [name in the pass, our file] pairs (the card's strip picks its metal).
 async function pkpass(json, images) {
   const c = await creds(); if (!c) throw new Error('wallet-not-set-up');
-  const files = { 'pass.json': Buffer.from(JSON.stringify(json)), ...Object.fromEntries(images.filter(f => IMG[f]).map(f => [f, IMG[f]])) };
+  const pairs = images.map(f => Array.isArray(f) ? f : [f, f]).filter(([, f]) => IMG[f]);
+  const files = { 'pass.json': Buffer.from(JSON.stringify(json)), ...Object.fromEntries(pairs.map(([n, f]) => [n, IMG[f]])) };
   const manifest = Buffer.from(JSON.stringify(Object.fromEntries(Object.entries(files).map(([n, b]) => [n, crypto.createHash('sha1').update(b).digest('hex')]))));
   return zip({ ...files, 'manifest.json': manifest, signature: signManifest(manifest, c, await wwdr()) });
 }
@@ -81,19 +94,21 @@ const common = (c, serial, description) => ({
 // The player card: name, title, points, record, city rank, next game (and its court for the lock screen).
 async function cardPass(uid) {
   const c = await creds(), u = (await db().doc(`users/${uid}`).get()).data(); if (!u) throw new Error('no-user');
-  const g = await nextGame(uid), serial = `card-${uid}`;
-  const json = { ...common(c, serial, 'NextMatch player card'),
-    generic: {
-      headerFields: [{ key: 'tier', label: 'TITLE', value: tierOf(u.rp) }],
-      primaryFields: [{ key: 'name', label: (u.city || '').split(',')[0].toUpperCase() || 'PLAYER', value: u.name || 'Player' }],
-      secondaryFields: [{ key: 'rp', label: 'PLAYER POINTS', value: u.rp || 0, numberStyle: 'PKNumberStyleDecimal', changeMessage: 'Player points: %@' }, { key: 'rec', label: 'RECORD', value: `${u.wins || 0}-${u.losses || 0}` }, ...(u.cityRank ? [{ key: 'rank', label: 'CITY RANK', value: `#${u.cityRank}`, changeMessage: 'You are %@ in your city' }] : [])],
+  const g = await nextGame(uid), serial = `card-${uid}`, [metal, title] = await metalOf(uid, u), [bg, fg, lb] = METAL[metal] || METAL.rookie;
+  // Store card style: the only pass style with a full-width picture behind the big number, like the app's card.
+  const json = { ...common(c, serial, 'NextMatch player card'), backgroundColor: bg, foregroundColor: fg, labelColor: lb,
+    storeCard: {
+      headerFields: [{ key: 'tier', label: 'TITLE', value: title, changeMessage: 'New title: %@' }],
+      primaryFields: [{ key: 'rp', label: 'PLAYER POINTS', value: u.rp || 0, numberStyle: 'PKNumberStyleDecimal', changeMessage: 'Player points: %@' }],
+      secondaryFields: [{ key: 'name', label: (u.city || '').split(',')[0].toUpperCase() || 'PLAYER', value: u.name || 'Player' }, { key: 'rec', label: 'RECORD', value: `${u.wins || 0}-${u.losses || 0}` }, ...(u.cityRank ? [{ key: 'rank', label: 'CITY RANK', value: `#${u.cityRank}`, changeMessage: 'You are %@ in your city' }] : [])],
       auxiliaryFields: g ? [{ key: 'next', label: 'NEXT GAME', value: `${g.format} · ${whenText(g)}`, changeMessage: 'Next game: %@' }, { key: 'at', label: 'WHERE', value: g.venue }] : [{ key: 'next', label: 'NEXT GAME', value: 'Find one in the app' }],
       backFields: [{ key: 'about', label: 'NextMatch Sports', value: 'Pickup basketball and flag football in Texas. Your card updates after every game.' }, { key: 'link', label: 'Your profile', value: `${SITE()}/#profile/${uid}` }],
     },
     barcodes: [{ format: 'PKBarcodeFormatQR', message: `${SITE()}/#profile/${uid}`, messageEncoding: 'iso-8859-1', altText: 'Scan to see my NextMatch profile' }],
     ...(g ? { relevantDate: g.when.toDate().toISOString(), ...(typeof g.venueLat === 'number' ? { locations: [{ latitude: g.venueLat, longitude: g.venueLng, relevantText: `${g.format} at ${g.venue}, ${whenText(g)}` }] } : {}) } : {}),
   };
-  return pkpass(json, ['icon.png', 'icon@2x.png', 'icon@3x.png', 'logo.png', 'logo@2x.png', 'logo@3x.png']);
+  json.logoText = 'NextMatch'; // drawn in the card's own text color, so it shows on every metal (the gold logo picture wouldn't on gold)
+  return pkpass(json, ['icon.png', 'icon@2x.png', 'icon@3x.png', ['strip.png', `card-${metal}.png`], ['strip@2x.png', `card-${metal}@2x.png`], ['strip@3x.png', `card-${metal}@3x.png`]]);
 }
 // The golden ticket for a Proving Ground spot (only for a player with a claimed spot).
 async function ticketPass(uid, eid, PG_EVENTS) {

@@ -1853,3 +1853,16 @@ html.is-offline .topbar::after{content:"Offline · scores and messages will send
 .ld-empty{margin-top:14px;padding:16px}
 .ld-empty p{font-size:13px;margin:4px 0 10px}
 a.btn{text-decoration:none}
+/* Wallet player card: same metal as the app's card (strip), the rest in the metal's middle color */
+.wp.wp-card{background:var(--m4);color:var(--mi)}
+.wp.wp-card .wp-f small{color:var(--ms)}
+.wp.wp-card .wp-logo{color:var(--mi)}
+.wp.wp-card .wp-f b{color:var(--mi)}
+.wp-metal.card{margin:0 -16px;border-radius:0;padding:18px 16px;box-shadow:none}
+.wp-metal .wp-f b{font-family:var(--display,inherit);font-size:46px;line-height:1}
+.wp.m-legend,.wp.m-best,.wp.m-world{background:var(--m2)}
+/* Voice scoring strip on the scoreboard */
+.sb-voice{display:flex;gap:12px;align-items:center;margin:14px 0 0;padding:10px 14px;border-radius:14px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12)}
+.sb-voice b{display:block;font-size:13px;letter-spacing:.5px}.sb-voice small{display:block;opacity:.8;font-size:13px;margin-top:2px}
+.sb-mic{flex:none;width:14px;height:14px;border-radius:50%;background:#e5484d;box-shadow:0 0 0 0 #e5484d88;animation:micpulse 1.4s infinite}
+@keyframes micpulse{70%{box-shadow:0 0 0 10px #e5484d00}100%{box-shadow:0 0 0 0 #e5484d00}}
