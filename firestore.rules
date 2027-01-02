@@ -413,7 +413,7 @@ service cloud.firestore {
         || (resource.data.status in ['open', 'disputed']
           && changedOnly(['live'])
           && (inGame('home') || inGame('away') || (resource.data.get('organized', false) == true && resource.data.hostUid == me()))
-          && resource.data.when <= request.time + duration.value(30, 'm')
+          && resource.data.when <= request.time + duration.value(60, 'm')
           && data().live.keys().hasOnly(['h', 'a', 'by', 'at'])
           && data().live.h is int && data().live.h >= 0 && data().live.h <= 999
           && data().live.a is int && data().live.a >= 0 && data().live.a <= 999
@@ -429,7 +429,7 @@ service cloud.firestore {
         || (resource.data.status in ['open', 'disputed']
           && changedOnly(['status', 'report', 'responseBy'])
           && data().status == 'reported'
-          && resource.data.when <= request.time
+          && resource.data.when <= request.time + duration.value(60, 'm')
           && resource.data.home.size() > 0 && resource.data.away.size() > 0
           && data().report.keys().hasOnly(['by', 'side', 'home', 'away', 'at', 'players', 'kids'])
           // Youth games: coaches enter each kid's points (checked against the rosters by the server).
@@ -448,7 +448,7 @@ service cloud.firestore {
           && resource.data.status in ['open', 'disputed', 'reported']
           && changedOnly(['status', 'report', 'responseBy'])
           && data().status == 'confirmed' && data().responseBy == me()
-          && resource.data.when <= request.time
+          && resource.data.when <= request.time + duration.value(60, 'm')
           && resource.data.home.size() > 0 && resource.data.away.size() > 0
           && data().report.keys().hasOnly(['by', 'side', 'home', 'away', 'at'])
           && data().report.by == me() && data().report.side == 'host'

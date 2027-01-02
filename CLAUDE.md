@@ -200,6 +200,9 @@ in `inviteCodes/{code}`; a sign-up with a code counts for the inviter only once 
   replaces that question), "start/stop the clock" works, and `say()` reads
   the score back. iPhone app: our own `NMVoice` plugin in `App/WidgetPlugin.swift` (mic stays open all game: on-device recognition, restarts itself every 2 s if iPhone stops it, screen kept on; one "heard" event per phrase after a 0.9 s pause, speaks with
   AVSpeechSynthesizer and stops listening while talking; `NSSpeechRecognitionUsageDescription`); browsers: Web Speech.
+- Starting early and "Now": a game can be scored (report, organizer score, live score) from an hour before its time (`canScore`
+  in app.js, `when <= request.time + 60m` in firestore.rules), so a game started early leaves Today's "Next up" once reported.
+  Post a game / challenge has "⚡ Now" on Today's time row (`nowPick`: the game's time is the moment it's posted).
 - Rematch button on finished games; share button on every game (link `/#game/{id}`).
 
 ## Organizer tools
@@ -276,7 +279,7 @@ App Store screenshots (1320×2868) are in `marketing/app-store/`.
 
 - `node --check public/app.js`
 - Each App Store update needs a higher `MARKETING_VERSION` in `mobile/ios/App/App.xcodeproj/project.pbxproj` (now 1.1); Fill in App Store page makes that version in App Store Connect if none is open.
-- `npm test` runs 419 security-rule checks and 142 server-code checks (needs Java and
+- `npm test` runs 420 security-rule checks and 142 server-code checks (needs Java and
   `npm install` in the root and in `functions/`). GitHub Actions runs the same on every push.
 - Pushing to `main` publishes the live site once the owner has finished the README's
   "Automatic publishing" setup. Server code is published by hand: `firebase deploy --only functions`.

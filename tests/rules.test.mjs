@@ -248,7 +248,10 @@ await t('organizer cannot raise the fee past $1,000', assertFails(updateDoc(doc(
 console.log('— Results');
 await admin(db => setDoc(doc(db, 'games/g3'), { ...game('alice', { format: '2v2' }), home: ['alice', 'carol'], away: ['bob'], players: ['alice', 'carol', 'bob'] }));
 const report = (by, side, h, a) => ({ status: 'reported', report: { by, side, home: h, away: a, at: serverTimestamp() } });
-await t('cannot report before start time', assertFails(updateDoc(doc(A, 'games/g3'), report('alice', 'home', 21, 15))));
+await admin(db => updateDoc(doc(db, 'games/g3'), { when: Timestamp.fromMillis(Date.now() + 2 * 36e5) }));
+await t('cannot report 2 hours before start time', assertFails(updateDoc(doc(A, 'games/g3'), report('alice', 'home', 21, 15))));
+await admin(db => setDoc(doc(db, 'games/g3e'), { ...game('alice', { format: '2v2' }), home: ['alice', 'carol'], away: ['bob'], players: ['alice', 'carol', 'bob'], when: Timestamp.fromMillis(Date.now() + 45 * 6e4) }));
+await t('a game started early can be reported up to an hour before its time', assertSucceeds(updateDoc(doc(A, 'games/g3e'), report('alice', 'home', 21, 15))));
 await admin(db => updateDoc(doc(db, 'games/g3'), { when: past }));
 await t('outsider cannot report', assertFails(updateDoc(doc(D, 'games/g3'), report('dave', 'home', 21, 0))));
 await t('cannot report for the other side', assertFails(updateDoc(doc(A, 'games/g3'), report('alice', 'away', 21, 15))));
