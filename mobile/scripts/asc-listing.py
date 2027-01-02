@@ -71,7 +71,7 @@ def listing():
             raise SystemExit(f'Could not find "{title}" in mobile/APP-STORE.md')
         return m.group(1).strip()
     return {k: block(t) for k, t in [('subtitle', 'Subtitle'), ('promo', 'Promotional Text'), ('keywords', 'Keywords'),
-                                     ('description', 'Description'), ('notes', 'Notes for App Review')]}
+                                     ('description', 'Description'), ('notes', 'Notes for App Review'), ('whatsNew', "What's New")]}
 
 
 def find_app():
@@ -198,11 +198,18 @@ def version_localization(ver):
                 'relationships': {'appStoreVersion': {'data': {'type': 'appStoreVersions', 'id': ver}}}}})['data']['id']
 
 
-@step('Description, promotional text, keywords, support link')
+@step("Description, promotional text, keywords, support link, What's New")
 def texts(loc, text):
     call('PATCH', f'/appStoreVersionLocalizations/{loc}', {'data': {'type': 'appStoreVersionLocalizations', 'id': loc, 'attributes': {
         'description': text['description'], 'promotionalText': text['promo'], 'keywords': text['keywords'], 'supportUrl': SITE}}})
     print('   Saved.')
+    # "What's New" only exists once the app has a version in the store (Apple refuses it on the first one).
+    try:
+        call('PATCH', f'/appStoreVersionLocalizations/{loc}', {'data': {'type': 'appStoreVersionLocalizations', 'id': loc, 'attributes': {
+            'whatsNew': text['whatsNew']}}})
+        print("   What's New saved.")
+    except ApiError as e:
+        print(f"   What's New skipped ({e}).")
 
 
 @step('Screenshots (iPhone 6.9-inch)')

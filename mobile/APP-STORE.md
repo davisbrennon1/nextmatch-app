@@ -147,6 +147,17 @@ Dallas is live! Find pickup basketball and flag football games near you, keep sc
 pickup,basketball,flag football,hoops,court,scoreboard,rankings,league,1v1,3v3,5v5,7v7,Texas,Dallas
 ```
 
+**What's New** (this update; change it for each new version)
+
+```
+• Voice scoring: turn on 🎙 Voice on the live scoreboard and call it out, like "2 for Jordan" or "three for home". It keeps listening all game.
+• Start a game now: tap ⚡ Now when you post a game or send a challenge.
+• Started early? You can send in the final score up to an hour before the game's time.
+• The winter look is back as the default, with every app theme in Settings.
+• Add your player card to Apple Wallet. It takes on your title's metal.
+• Bug fixes and a steadier microphone.
+```
+
 **Description**
 
 ```
