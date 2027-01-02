@@ -53,7 +53,9 @@ public class NMVoicePlugin: CAPPlugin, CAPBridgedPlugin, AVSpeechSynthesizerDele
         CAPPluginMethod(name: "say", returnType: CAPPluginReturnPromise),
     ]
 
-    private let engine = AVAudioEngine()
+    private var engine = AVAudioEngine()   // made fresh each time the microphone starts (old settings after a change crash iPhone)
+    private var interrupted = false
+    private var categorySet = false
     private let synth = AVSpeechSynthesizer()
     private let lock = NSLock()
     private var recognizer: SFSpeechRecognizer?
@@ -92,9 +94,10 @@ public class NMVoicePlugin: CAPPlugin, CAPBridgedPlugin, AVSpeechSynthesizerDele
         UIApplication.shared.isIdleTimerDisabled = true
         if !observing {
             observing = true
-            NotificationCenter.default.addObserver(self, selector: #selector(audioChanged), name: .AVAudioEngineConfigurationChange, object: engine)
-            NotificationCenter.default.addObserver(self, selector: #selector(audioChanged), name: AVAudioSession.interruptionNotification, object: nil)
-            NotificationCenter.default.addObserver(self, selector: #selector(audioChanged), name: AVAudioSession.mediaServicesWereResetNotification, object: nil)
+            NotificationCenter.default.addObserver(self, selector: #selector(audioChanged), name: .AVAudioEngineConfigurationChange, object: nil)
+            NotificationCenter.default.addObserver(self, selector: #selector(interruption), name: AVAudioSession.interruptionNotification, object: nil)
+            NotificationCenter.default.addObserver(self, selector: #selector(mediaReset), name: AVAudioSession.mediaServicesWereResetNotification, object: nil)
+            NotificationCenter.default.addObserver(self, selector: #selector(wentAway), name: UIApplication.didEnterBackgroundNotification, object: nil)
         }
         watchdog?.invalidate()
         watchdog = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in self?.check() }
@@ -104,12 +107,19 @@ public class NMVoicePlugin: CAPPlugin, CAPBridgedPlugin, AVSpeechSynthesizerDele
 
     private func startAudio() throws {
         let session = AVAudioSession.sharedInstance()
-        try session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .allowBluetooth, .duckOthers])
+        if !categorySet {
+            try session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .allowBluetooth, .duckOthers])
+            categorySet = true
+        }
         try session.setActive(true, options: .notifyOthersOnDeactivation)
+        guard session.isInputAvailable else { throw NSError(domain: "NMVoice", code: 1, userInfo: [NSLocalizedDescriptionKey: "No microphone"]) }
+        // A brand-new engine reads the microphone's current settings, so the tap always matches them.
+        if engine.isRunning { engine.stop() }
+        engine.inputNode.removeTap(onBus: 0)
+        engine = AVAudioEngine()
         let input = engine.inputNode
-        input.removeTap(onBus: 0)
         let format = input.outputFormat(forBus: 0)
-        guard format.sampleRate > 0 else { throw NSError(domain: "NMVoice", code: 1, userInfo: [NSLocalizedDescriptionKey: "No microphone"]) }
+        guard format.sampleRate > 0, format.channelCount > 0 else { throw NSError(domain: "NMVoice", code: 1, userInfo: [NSLocalizedDescriptionKey: "Microphone not ready"]) }
         input.installTap(onBus: 0, bufferSize: 1024, format: format) { [weak self] buffer, _ in
             guard let self = self else { return }
             self.lock.lock(); let r = self.request; self.lock.unlock()
@@ -121,24 +131,45 @@ public class NMVoicePlugin: CAPPlugin, CAPBridgedPlugin, AVSpeechSynthesizerDele
 
     // Start the microphone over (after iPhone stopped it).
     private func restartAudio() {
-        guard on else { return }
+        guard on, !interrupted else { return }
         endRound()
-        if engine.isRunning { engine.stop() }
-        engine.inputNode.removeTap(onBus: 0)
         do { try startAudio(); if !speaking { newRound() } }
         catch { notifyListeners("state", data: ["status": "error", "message": error.localizedDescription]) }
     }
 
     @objc private func audioChanged(_ n: Notification) {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
-            guard let self = self, self.on else { return }
+            guard let self = self, self.on, !self.speaking else { return }
             if !self.engine.isRunning { self.restartAudio() }
         }
     }
 
+    // A phone call or Siri takes the microphone: wait, then start again when it's given back.
+    @objc private func interruption(_ n: Notification) {
+        let raw = n.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt ?? 0
+        DispatchQueue.main.async {
+            if AVAudioSession.InterruptionType(rawValue: raw) == .began {
+                self.interrupted = true
+                self.endRound()
+            } else {
+                self.interrupted = false
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { self.restartAudio() }
+            }
+        }
+    }
+
+    @objc private func mediaReset(_ n: Notification) {
+        DispatchQueue.main.async { self.categorySet = false; self.engine = AVAudioEngine(); self.restartAudio() }
+    }
+
+    // Leaving the app ends voice scoring (iPhone doesn't allow listening in the background).
+    @objc private func wentAway(_ n: Notification) {
+        DispatchQueue.main.async { self.shutDown() }
+    }
+
     // Every 2 seconds: keep the microphone and the listening going for the whole game.
     private func check() {
-        guard on else { return }
+        guard on, !interrupted else { return }
         if speaking {
             if Date().timeIntervalSince(speakStarted) > 8 { speaking = false } else { return }
         }
@@ -225,8 +256,14 @@ public class NMVoicePlugin: CAPPlugin, CAPBridgedPlugin, AVSpeechSynthesizerDele
     }
 
     @objc func stop(_ call: CAPPluginCall) {
-        DispatchQueue.main.async {
+        DispatchQueue.main.async { self.shutDown(); call.resolve() }
+    }
+
+    private func shutDown() {
+        guard on || engine.isRunning else { return }
+        do {
             self.on = false
+            self.interrupted = false
             self.speaking = false
             self.watchdog?.invalidate(); self.watchdog = nil
             self.endRound()
@@ -235,7 +272,6 @@ public class NMVoicePlugin: CAPPlugin, CAPBridgedPlugin, AVSpeechSynthesizerDele
             self.engine.inputNode.removeTap(onBus: 0)
             UIApplication.shared.isIdleTimerDisabled = false
             try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
-            call.resolve()
         }
     }
 }
