@@ -1,0 +1,20 @@
+name: Get TestFlight crash reports
+# Prints the newest crash reports testers sent from TestFlight. Runs by itself when this file changes.
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/crashes.yml']
+jobs:
+  crashes:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install 'pyjwt[crypto]'
+      - env:
+          KEY: ${{ secrets.APPSTORE_API_KEY }}
+          KEY_ID: ${{ secrets.APPSTORE_KEY_ID }}
+          ISSUER: ${{ secrets.APPSTORE_ISSUER_ID }}
+          BUNDLE_ID: com.nextmatch.sports
+        run: |
+          printf '%s\n' "$KEY" > "$RUNNER_TEMP/key.p8"
+          KEY_PATH="$RUNNER_TEMP/key.p8" python3 mobile/scripts/asc-crashes.py
