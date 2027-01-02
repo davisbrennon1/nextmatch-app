@@ -5062,7 +5062,9 @@ const NEAR_M = 120, LEFT_M = 350;
 function metersBetween(a, b, c, d) { const r = x => x * Math.PI / 180, dl = r(c - a), dg = r(d - b), h = Math.sin(dl / 2) ** 2 + Math.cos(r(a)) * Math.cos(r(c)) * Math.sin(dg / 2) ** 2; return 12742e3 * Math.asin(Math.sqrt(h)) }
 let courtBusy = false;
 async function courtCheck(force = false) {
-  const mode = autoHereMode(); if (mode === 'off' || !S.uid || !navigator.geolocation || courtBusy || document.visibilityState !== 'visible') return;
+  const mode = autoHereMode(), here0 = myHere();
+  // With Off, location is only used to check you out of a court you checked into yourself (never to check in).
+  if ((mode === 'off' && (!here0 || force)) || !S.uid || !navigator.geolocation || courtBusy || document.visibilityState !== 'visible') return;
   // Never pop up the phone's location question by itself; only once you've turned this on in Settings.
   if (!force && NATIVE) { try { if ((await cap('Geolocation', 'checkPermissions')).location !== 'granted') return } catch { return } }
   else if (!force && navigator.permissions) { try { if ((await navigator.permissions.query({ name: 'geolocation' })).state !== 'granted') return } catch { } }
@@ -5074,6 +5076,7 @@ async function courtCheck(force = false) {
     const here = myHere(), at = here && placeById(here.place);
     // Left the court you were checked in at.
     if (here && at && Number.isFinite(at.lat) && metersBetween(lat, lng, at.lat, at.lng) > LEFT_M + accuracy) { await checkOut(here.place); toast(`You left ${at.name}, so you’re checked out.`); return }
+    if (mode === 'off') return;
     if (!near || near.m > NEAR_M + Math.min(accuracy, 100)) return;
     const p = near.p;
     if (here?.place === p.id) { if (Date.now() - toDate(here.at) > 36e5) await setDoc(doc(db, 'places', p.id, 'here', S.uid), { uid: S.uid, name: myName(), place: p.id, placeName: p.name.slice(0, 80), city: p.city || myCity(), at: serverTimestamp() }); return }
@@ -5090,7 +5093,7 @@ function askCheckIn(p) {
 function autoHereSheet() {
   const m = autoHereMode(), opt = (k, t, d) => `<button class="ah-opt ${m === k ? 'on' : ''}" aria-pressed="${m === k}" onclick="setAutoHere('${k}')"><b>${t}</b><small>${d}</small></button>`;
   sheet(`<h2>Court check-in</h2><p class="muted" style="font-size:14px;margin:6px 0 14px">Uses your phone’s location while NextMatch is open. Friends only see the court’s name, never where you are. Check-ins end by themselves after 3 hours.</p>
-  <div style="display:grid;gap:10px">${opt('auto', 'Automatic', 'Checks you in when you get to a court, and out when you leave.')}${opt('ask', 'Ask me', 'Asks “Check in?” when you’re at a court. Checks you out when you leave.')}${opt('off', 'Off', 'Only when you tap “I’m here” on a court. Doesn’t use location.')}</div>
+  <div style="display:grid;gap:10px">${opt('auto', 'Automatic', 'Checks you in when you get to a court, and out when you leave.')}${opt('ask', 'Ask me', 'Asks “Check in?” when you’re at a court. Checks you out when you leave.')}${opt('off', 'Off', 'Only when you tap “I’m here” on a court. If NextMatch can use your location, it still checks you out when you leave.')}</div>
 <div class="actions"><button class="btn btn-ghost" onclick="openSettings()">Done</button></div>`);
 }
 function setAutoHere(k) { ls.set('autoHere', k); autoHereSheet(); if (k !== 'off') courtCheck(true) }
